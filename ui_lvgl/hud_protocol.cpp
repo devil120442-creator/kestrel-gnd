@@ -106,10 +106,11 @@ std::vector<uint8_t> encode(const HudData& data) {
         w.flag(p.recording); w.flag(p.rec_dot); w.flag(p.wifi); w.flag(p.debug);
         // The arm wipe's front, over the frame (-kBleed..kFrameEnd, ui/canopy.hpp).
         w.fraction(std::clamp((p.arm_front + canopy::kBleed) / (canopy::kFrameEnd + canopy::kBleed), 0.0f, 1.0f));
-        for (int alert : {p.detail1_alert, p.detail2_alert, p.lower_alert, p.supply_alert, p.primary_alert, p.upper_alert, p.state_alert}) {
+        for (int alert : {p.detail1_alert, p.detail2_alert, p.lower_alert, p.supply_alert, p.primary_alert, p.upper_alert, p.state_alert, p.gps_alert}) {
             if (alert < 0 || alert > 2) throw std::runtime_error("Invalid HUD alert");
             w.u(alert,1);
         }
+        w.text(p.gps); w.text(p.gps_unit);
     }
     // ARENA, last: a recording made before it decodes without (decode_data).
     if (data.arena_style < 0 || data.arena_style > 2) throw std::runtime_error("Invalid HUD arena style");
@@ -158,10 +159,11 @@ HudData decode_data(const std::vector<uint8_t>& bytes) {
         for (auto* text : {&p.detail1_tail, &p.detail2_tail, &p.rec_failed, &p.state_old}) *text = r.text();
         p.recording = r.flag(); p.rec_dot = r.flag(); p.wifi = r.flag(); p.debug = r.flag();
         p.arm_front = r.fraction() * (canopy::kFrameEnd + canopy::kBleed) - canopy::kBleed;
-        for (auto* alert : {&p.detail1_alert, &p.detail2_alert, &p.lower_alert, &p.supply_alert, &p.primary_alert, &p.upper_alert, &p.state_alert}) {
+        for (auto* alert : {&p.detail1_alert, &p.detail2_alert, &p.lower_alert, &p.supply_alert, &p.primary_alert, &p.upper_alert, &p.state_alert, &p.gps_alert}) {
             *alert = int(r.u(1));
             if (*alert > 2) throw std::runtime_error("Invalid HUD alert");
         }
+        p.gps = r.text(); p.gps_unit = r.text();
     }
     if (r.at < bytes.size()) {
         data.arena_style = int(r.u(1));
@@ -223,7 +225,7 @@ Frame decode_frame(const std::vector<uint8_t>& bytes) {
     r.end(); if (f.slot > 1) throw std::runtime_error("Invalid HUD frame slot"); return f;
 }
 bool send(int socket, Type type, uint64_t sequence, const std::vector<uint8_t>& payload, int fd) {
-    Writer w; w.u(magic, 4); w.u(5, 2); w.u(uint16_t(type), 2); w.u(sequence, 8);
+    Writer w; w.u(magic, 4); w.u(6, 2); w.u(uint16_t(type), 2); w.u(sequence, 8);
     w.out.insert(w.out.end(), payload.begin(), payload.end());
     if (w.out.size() > max_packet) throw std::runtime_error("Oversized HUD packet");
     iovec io{w.out.data(), w.out.size()}; msghdr msg{}; msg.msg_iov = &io; msg.msg_iovlen = 1;
@@ -258,7 +260,7 @@ bool receive(int socket, Packet& packet) {
     }
     if (!fds.empty()) packet.fd = fds[0];
     packet.payload.assign(buffer, buffer + n); Reader r{packet.payload};
-    if (r.u(4) != magic || r.u(2) != 5) throw std::runtime_error("Unsupported HUD protocol");
+    if (r.u(4) != magic || r.u(2) != 6) throw std::runtime_error("Unsupported HUD protocol");
     const auto type = r.u(2); if (type < 1 || type > 5) throw std::runtime_error("Invalid HUD message type");
     packet.type = Type(type); packet.sequence = r.u(8);
     packet.payload.erase(packet.payload.begin(), packet.payload.begin() + r.at); return true;

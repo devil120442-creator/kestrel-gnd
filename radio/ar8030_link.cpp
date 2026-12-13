@@ -1,5 +1,6 @@
 // The AR8030 link: its construction, what it is as a radio::Link (the
 // commands carried out between its steps, what it holds), and its loop.
+#include "base/ar_request.hpp"
 #include "radio/ar8030_link_detail.hpp"
 #include "radio/native_pairing.hpp"
 #include "radio/link_recovery.hpp"
@@ -235,6 +236,11 @@ void Ar8030Link::run() {
         bb_watchdog_alive();   // the loop is still going round
         if (air_info_clear_.exchange(false)) clear_air_info();   // the link went down (on_link_event)
         model_.take_commands(*this);   // the menu's, since the last pass
+        // HUD > AR Gates turned on or off: told to an air unit that takes it (ar=1).
+        if (air_ar_ && ar_said_ >= 0 && (g_ar_gates.load(std::memory_order_relaxed) ? 1 : 0) != ar_said_) {
+            ar_said_ = -1;
+            request_setting(CAM_AR, 0);
+        }
         bw_poll();
         if (sockfd < 0) {
             if (!connect_bb()) {

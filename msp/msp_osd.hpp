@@ -36,6 +36,10 @@ struct MspOsdCmd {
 };
 
 class MspOsd {
+    public:
+        struct FcImuAnswer { uint64_t us; int16_t acc[3], gyro[3]; };   // (take_fc_imu)
+        // The groups of polled values (MspTelem::Group), by bit: a stamp for each.
+        static constexpr int kTelemGroups = 7;
     private:
         std::mutex mtx;
         
@@ -97,6 +101,7 @@ class MspOsd {
         // (+ right side down), pitch (+ nose down), yaw (+ nose left), and when it came. The
         // reactive HUD's input when no camera IMU is sending (fc_rate_locked).
         int16_t  fc_gyro_[3] = {0, 0, 0};
+        std::vector<FcImuAnswer> fc_imu_q_;   // (take_fc_imu)
         uint64_t fc_gyro_us_ = 0;
         // MSP_FC_VARIANT (2), polled once a second: the firmware's 4 letters ("BTFL", "INAV"),
         // and from them its gyro's units a deg/s (motion::FcImuFeed::gyro_per_dps).
@@ -155,7 +160,7 @@ class MspOsd {
         uint64_t timer_moved_us = 0;
         // Polled values (msp_telem.hpp), each group stamped when it last came.
         MspTelem mt_;
-        uint64_t mt_us_[6] = {0, 0, 0, 0, 0, 0};    // by MspTelem::Group, bit 0 first
+        uint64_t mt_us_[kTelemGroups] = {};          // by MspTelem::Group, bit 0 first
         uint64_t msp_frame_us_ = 0;
         std::atomic<uint32_t> n_msp_{0}, n_msp_bytes_{0};
         void apply_polled_locked(unsigned groups);
@@ -190,6 +195,14 @@ class MspOsd {
         // The camera's saved tilt, degrees up (settings), and the tilt to save when arming has changed it.
         void set_cam_tilt(int deg);
         bool take_cam_tilt_to_save(int* deg);
+        // The camera's uptilt in use, degrees (learned at arming, or the saved one).
+        double cam_tilt_deg();
+        // What the air unit polls the flight controller for (msp/msp_telem.hpp), and when
+        // each group of it last came (get_time_us; 0: never), indexed by the group's bit.
+        MspTelemState polled(uint64_t us[kTelemGroups]);
+        // MSP_RAW_IMU answers as they came (this machine's clock, us), for the AR gates'
+        // recording: taken by take_fc_imu, the oldest dropped past 256.
+        void take_fc_imu(std::vector<FcImuAnswer>* out);
         MspOsd();
         void parse_byte(uint8_t b);
         void parse_bytes(const uint8_t* p, size_t size);

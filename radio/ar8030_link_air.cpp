@@ -1,6 +1,7 @@
 // The AR8030 link and the air unit: the handshake and its config frame, the
 // air unit's status, version, info and announcements, its camera's settings
 // and the settings sent to it.
+#include "base/ar_request.hpp"
 #include "base/camera_lead.hpp"
 #include "radio/ar8030_link_detail.hpp"
 #include <poll.h>
@@ -58,6 +59,8 @@ void Ar8030Link::clear_air_info() {
     }
     g_camera_lead_mfps = 0;           // no air unit's camera to hold (DISPLAY > Refresh Sync LEAD)
     air_camlock_ = false;
+    air_ar_ = false;
+    ar_said_ = -1;
     lead_on_said_ = false;
     air_strips_now_ = air_strips_max_ = 0;
     air_run_.clear();
@@ -891,6 +894,7 @@ void Ar8030Link::apply_pending_settings() {
             case CAM_STRIPS:    cmd = sky::CMD_KA_STRIPS;      name = "strips a picture"; break;
             case CAM_ANTIFLICKER: cmd = sky::CMD_KA_ANTIFLICKER; name = "anti-flicker Hz"; break;
             case CAM_CAM_LOCK:  cmd = sky::CMD_KA_CAM_LOCK;    name = "camera lock"; break;
+            case CAM_AR:        cmd = sky::CMD_KA_AR;          name = "AR gates"; break;
             case CAM_WORK_LIST: cmd = sky::CMD_SET_WORK_CHAN_LIST; name = "work channels"; break;
             case CAM_HOP_ON:    cmd = sky::CMD_SET_BB_FREQ;    name = "own hopping on, from kHz"; break;
             case CAM_HOP_OFF:   cmd = sky::CMD_SET_BB_FREQ;    name = "own hopping off, at kHz"; break;
@@ -926,6 +930,13 @@ void Ar8030Link::apply_pending_settings() {
                 it = it->first == CAM_CAM_LOCK ? settings_q_.erase(it) : it + 1;
             if (!air_camlock_) continue;
         }
+        // The AR gates only to an air unit that takes them (ar=1): one send says the
+        // latest, as with the camera lock.
+        if (item.first == CAM_AR) {
+            for (auto it = settings_q_.begin(); it != settings_q_.end();)
+                it = it->first == CAM_AR ? settings_q_.erase(it) : it + 1;
+            if (!air_ar_) continue;
+        }
         // ar_ldy_gnd 0x89060 builds this one as {cmd 0x23, len 1}: a single
         // byte, unlike most camera settings, which are a u32.
         // Payload width differs per command: ar_ldy_gnd 0x88fd8 writes cmd 0x22
@@ -949,6 +960,9 @@ void Ar8030Link::apply_pending_settings() {
             // the FPV stream, the only channel this menu ever controls.
             uint8_t v[2] = { 0, (uint8_t)item.second };
             f = sky_proto.build(cmd, v, sizeof(v));
+        } else if (item.first == CAM_AR) {
+            ar_said_ = g_ar_gates.load(std::memory_order_relaxed) ? 1 : 0;
+            f = sky_proto.build_u8(cmd, (uint8_t)ar_said_);
         } else if (item.first == CAM_STANDBY || item.first == CAM_BW ||
                    item.first == CAM_MAX_BW || item.first == CAM_AIR_LOGS || item.first == CAM_STRIPS ||
                    item.first == CAM_ANTIFLICKER) {
@@ -1119,7 +1133,9 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
         static_assert(kAirFeatStrips == air::kFeatStrips, "the canopy menu lists Strips by this bit");
         uint16_t xf = 0;
         uint32_t camlock_mfps = 0;
+        bool ar = false;
         for (const auto &e : kv) {
+            if (e.first == "ar" && e.second == "1") ar = true;   // takes KA_CMD_AR (a flag: the bits are taken)
             if (e.first == "864p144" && e.second == "1") xf |= kAirFeat864p144;
             if (e.first == "720p90" && e.second == "1") xf |= kAirFeat720p90;
             if (e.first == "pwr400" && e.second == "1") xf |= kAirFeatPwr400;
@@ -1163,6 +1179,10 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
         air_camlock_ = camlock_mfps != 0;
         g_camera_lead_mfps.store(camlock_mfps, std::memory_order_relaxed);
         if (new_camlock && g_camera_lead.load()) request_setting(CAM_CAM_LOCK, 0);
+        // The AR gates (ar=1): when its info first says so, whether they are raced.
+        const bool new_ar = ar && !air_ar_;
+        air_ar_ = ar;
+        if (new_ar) { ar_said_ = -1; request_setting(CAM_AR, 0); }
     }
     // The camera settings it applies, where it lists them (cam_ctrl=: the P1
     // fewer than all, the Lites all with Lock current; cam= from an older
@@ -1197,6 +1217,7 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
                 if (air_info_feat_ & kAirFeatMaxExp) request_setting(CAM_MAX_EXP_US, max_exp_us.load());
                 if (air_info_feat_ & kAirFeatAntiFlicker) request_setting(CAM_ANTIFLICKER, antiflicker_hz.load());
                 if (air_camlock_ && g_camera_lead.load()) request_setting(CAM_CAM_LOCK, 0);
+                if (air_ar_) { ar_said_ = -1; request_setting(CAM_AR, 0); }
             }
             air_run_ = it->second;
         } else if (it->first == "camlock") {

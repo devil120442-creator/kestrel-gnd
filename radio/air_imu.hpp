@@ -14,7 +14,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <vector>
 
+#include "base/fc_answers.hpp"
 #include "system/air/imu.hpp"
 
 namespace radio {
@@ -24,5 +26,14 @@ namespace radio {
 // samples filled in; rx_ms and camera_angle are the caller's. True if it was the
 // air unit's IMU.
 bool read_imu_sei(const uint8_t* nal, size_t len, const std::function<void(air::ImuBatch&)>& emit);
+
+// The flight controller's polled answers, as kestrel-air sends them beside the IMU's
+// (UUID "kestrel-air-MSP1", src/unit/fc.c): each with the time it came on the air
+// unit's CLOCK_MONOTONIC.
+//   UUID | u8 version 1 | u8 flags (1: answers dropped before) | u16 picture | u64 capture
+//   PTS (us) | u8 n | n x { i32 us after the PTS | u16 MSP command | u8 size | size bytes }
+// Each answer goes to emit (base/fc_answers.hpp keeps them for the AR gates).
+using MspAnswer = base::FcAnswer;
+bool read_msp_sei(const uint8_t* nal, size_t len, const std::function<void(const MspAnswer&)>& emit);
 
 }  // namespace radio

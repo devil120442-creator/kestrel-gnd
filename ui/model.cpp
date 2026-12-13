@@ -183,13 +183,15 @@ std::vector<MenuRow> Model::rows(uint64_t now) const {
         return result;
     }
     if (tab == 2) {
-        // The shared HUD tab (ui/menu_rows.hpp); the trick rows are this
-        // receiver's controls.
+        // The shared HUD tab (ui/menu_rows.hpp); the trick and AR rows are
+        // this receiver's controls.
         std::vector<MenuRow> result;
         for (auto& row : hud_rows(preferences(), hud_caps(now))) {
             if (!row.external) result.push_back(std::move(row));
             else if (row.id == "trick_mode") result.push_back(unavailable(row.id, row.name, row.help));
             else if (row.id == "trick_library" && backend.trick_library) result.push_back(unavailable(row.id, row.name, row.help));
+            // AR Gates and AR Courses: the VRX Pro's own (hud/osd_ar.cpp), only where its caps offer them.
+            else if (row.id == "ar_gates" || row.id == "ar_courses") result.push_back(unavailable(row.id, row.name, row.help));
         }
         // HUD > Stats (ui_lvgl/view_stats.cpp): only where this receiver offers it;
         // the VRX Pro opens its stats from the gallery's STATS tile instead.

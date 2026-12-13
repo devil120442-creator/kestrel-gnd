@@ -34,6 +34,7 @@ int main() {
     CHECK(feed(t, 106, g) == MspTelem::G_GPS);
     CHECK(t.state().fix == 2 && t.state().sats == 11 && t.state().lat > 45.49 && t.state().lon < -73.59);
     CHECK(t.state().gps_speed_kmh > 35.9f && t.state().gps_speed_kmh < 36.1f);
+    CHECK(t.state().gps_alt_m == 36.0f && t.state().course_deg == 90.0f);
 
     // COMP_GPS: 250 m, bearing home -45 -> 315
     std::vector<uint8_t> h; put16(h, 250); put16(h, -45); h.push_back(1);
@@ -46,6 +47,10 @@ int main() {
     auto status = [&](uint32_t flags) { std::vector<uint8_t> s(22, 0); memcpy(&s[6], &flags, 4); return s; };
     feed(t, 101, status(0));
     CHECK(t.state().have_arm && !t.state().armed && !strcmp(t.state().mode, "ACRO"));
+    CHECK(t.state().have_sensors && !t.state().compass);
+    { std::vector<uint8_t> s = status(0); s[4] = 0x25; feed(t, 101, s); }   // acc, mag, gyro
+    CHECK(t.state().compass);
+    feed(t, 101, status(0));
     feed(t, 101, status(1 | 1 << 3));                       // armed, air mode: still acro
     CHECK(t.state().armed && !strcmp(t.state().mode, "ACRO"));
     feed(t, 150, status(1 | 1 << 1));                       // armed + angle
@@ -56,11 +61,29 @@ int main() {
     CHECK(!strcmp(t.state().mode, "FAIL"));
     feed(t, 101, status(1 | 1 << 1 | 1 << 5));
     CHECK(!strcmp(t.state().mode, "RESC"));
+    // USER1 and USER2 (ids 40, 41): USER2 past the first 32 modes, in the extra bytes.
+    std::vector<uint8_t> many;
+    for (int i = 0; i < 34; i++) many.push_back((uint8_t)(i < 3 ? i : i == 3 ? 40 : 100 + i));
+    many[33] = 41;
+    feed(t, 119, many);
+    CHECK(t.state().have_user && !t.state().user1 && !t.state().user2);
+    auto status_ex = [&](uint32_t lo, uint8_t hi) { std::vector<uint8_t> s = status(lo); s[15] = 1; s[16] = hi; return s; };
+    feed(t, 150, status_ex(1 | 1 << 3, 0));
+    CHECK(t.state().user1 && !t.state().user2);
+    feed(t, 150, status_ex(1, 1 << 1));            // bit 33: USER2
+    CHECK(!t.state().user1 && t.state().user2);
+    feed(t, 101, status(1));                        // no extra bytes: none past 32
+    CHECK(!t.state().user2);
     std::vector<uint8_t> shorts(9, 0);
     CHECK(feed(t, 101, shorts) == 0);
 
-    std::vector<uint8_t> a; put16(a, -125); put16(a, 73); put16(a, -90);
-    CHECK(t.handle(108, a.data(), a.size()) == 0);          // ATTITUDE is not polled any more: the camera's IMU has it
+    // ATTITUDE: rolled 12.5 degrees left, nose up 7.3 (Betaflight sends -73: nose down is
+    // positive there), heading -90 -> 270
+    std::vector<uint8_t> a; put16(a, -125); put16(a, -73); put16(a, -90);
+    CHECK(t.handle(108, a.data(), a.size()) == MspTelem::G_ATT);
+    CHECK(t.state().have_att && t.state().roll_deg == -12.5f && t.state().pitch_deg > 7.29f && t.state().pitch_deg < 7.31f);
+    CHECK(t.state().heading_deg == 270.0f);
+    CHECK(t.handle(108, a.data(), 5) == 0);
     CHECK(t.handle(110, a.data(), a.size()) == 0);          // ANALOG is not this module's
     t.reset();
     CHECK(!t.state().have_batt && !t.state().have_modes);

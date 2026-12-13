@@ -89,6 +89,21 @@ void OSD::handle_key(kestrel_ui::Key k) {
         pthread_mutex_unlock(&osd_mutex);
         return;
     }
+    // HUD > AR Courses: its page, over the menu, has every key while it is open.
+    if (menu_open && arp_open_) {
+        arp_key(key);
+        render_requested = true;
+        hud_wake_.poke();
+        pthread_mutex_unlock(&osd_mutex);
+        return;
+    }
+    // With the AR gates on, Up drops a gate ahead and Down sends you back to gate 1:
+    // nothing else uses them over the live picture.
+    if (!menu_open && ar_gates_ && (k == kestrel_ui::Key::Up || k == kestrel_ui::Key::Down)) {
+        ar_command(k == kestrel_ui::Key::Up ? "drop 15" : "race");   // drop: recording only
+        pthread_mutex_unlock(&osd_mutex);
+        return;
+    }
     // Back on the live picture: the next frame copies the screen, then opens
     // the gallery on it (gallery_capture_frame).
     if ((key == kKeyBack || key == 27) && !menu_open) {
@@ -143,6 +158,7 @@ void OSD::menu_seed_on_open() {
     screen_modes_stale_ = true;
     menu_scan_open = false;
     lib_open_ = false;
+    arp_open_ = false;
     unknown_command(0xe, 0);
 }
 

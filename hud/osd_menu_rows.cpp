@@ -165,6 +165,7 @@ kestrel_ui::HudCaps OSD::hud_caps() const {
     caps.fps_counter = true;
     // Debug: the logs on the card too (ui_save above starts and stops them).
     caps.card_logs = true;
+    caps.ar_gates = true;   // AR Gates and AR Courses (osd_ar.cpp)
     return caps;
 }
 
@@ -384,6 +385,12 @@ void OSD::ui_own_controls(kestrel_ui::BackendState& b) {
 
     // HUD: Trick Score and Trick Library, as every receiver makes them.
     kestrel_ui::trick_score::controls(b);
+    // HUD > AR Gates, and AR Courses with what the last AR command did.
+    setting("ar_gates", ar_gates_ ? 1 : 0, {{0, "OFF"}, {1, "ON"}}, true);
+    {
+        std::lock_guard<std::mutex> l(ar_mu_);
+        action("ar_courses", "ENTER: OPEN", ar_reply_);
+    }
 
     // DISPLAY: the screen's.
     setting("bg_video", bg_video_enabled ? 1 : 0, {{0, "OFF"}, {1, "ON"}}, false);
@@ -530,6 +537,12 @@ bool OSD::ui_own_apply(const std::string& id, int value) {
     }
     if (id == "radio_firmware") { asked_.fw = parts_.radio.set_firmware(value); return true; }
     if (id == "trick_mode") { kestrel_ui::trick_score::apply(settings_, value); return true; }
+    if (id == "ar_gates") {
+        ar_gates_ = value != 0;
+        settings_.set(hud::setting::ar_gates, ar_gates_);
+        return true;
+    }
+    if (id == "ar_courses") { arp_open(); return true; }
     if (id == "bg_video") {
         // Switching it starts or stops a player: after the lock is let go.
         bg_video_enabled = value != 0;

@@ -25,6 +25,7 @@ int main(int argc, char** argv) {
         HudData data; data.status = "NO RF LINK"; data.panels[1].upper_label = "RC RSSI"; data.panels[1].upper_level = 0.45f;
         data.panels[1].detail1_tail = " • 88C"; data.panels[1].detail1_alert = 2;
         data.panels[1].lower_alert = 1;
+        data.panels[1].gps = "4"; data.panels[1].gps_unit = "SAT"; data.panels[1].gps_alert = 1;
         const auto wire = encode(data);
         check(encode(decode_data(wire)) == wire, "HUD schema round trip");
         // (The last byte is ARENA's style, the alerts before it.)

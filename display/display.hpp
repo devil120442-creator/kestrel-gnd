@@ -148,6 +148,13 @@ public:
     virtual bool tile_on_screen(const Tile& t, int sw, int sh, int& x0, int& y0, int& x1, int& y1) const = 0;
     // The picture the screen is showing (null before the first), for drawing a second copy of it.
     virtual std::shared_ptr<DecodedUnit> shown_picture() = 0;
+    // The HUD frame (the number its set_osd_fb took, 1 the first) and the picture (its air
+    // capture time, us) that the newest landed flip put on screen together; false before one.
+    // A HUD frame drawn for one picture goes up with a later one - the next flip carries it -
+    // so what it draws against the world (the AR gates) is drawn for that later picture's time.
+    virtual bool hud_with_picture(uint64_t* osd_gen, uint64_t* air_cap_us) { (void)osd_gen; (void)air_cap_us; return false; }
+    // The number the newest set_osd_fb took (0 before one): the frame being drawn takes the next.
+    virtual uint64_t last_osd_gen() { return 0; }
 
     // ---- its flips ------------------------------------------------------------
     // Called on the display's thread each time a flip has landed (the HUD

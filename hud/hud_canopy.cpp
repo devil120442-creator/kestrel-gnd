@@ -15,6 +15,7 @@
 #include "hud/settings.hpp"
 #include "base/settings.hpp"
 #include "hud/vec_icons.hpp"
+#include "ui/hud_data.hpp"
 #include "ui/hud_theme.hpp"
 #include "ui/canopy.hpp"
 #include "ui/hud_battery.hpp"
@@ -970,11 +971,34 @@ void OSD::draw_canopy_hud(const CanopyIn& in) {
     // vertex where the bottom angled edge begins (mirrored on this panel).
     rule(false, -kBleed, kFrameEnd, MY(596.0f), 2.2f * U, kRailAlpha);
 
-    // Headline: distance in the small slot, ground speed in the big one —
-    // mirroring voltage and current on the left.
+    // Headline: from the edge in, the GPS's satellites, the ground speed in the big slot,
+    // then the distance - mirroring voltage and current on the left.
     {
         float x    = RXo(kEdge);
         float base = MY(512.0f) + 0.25f * T_BIG;   // one baseline for the row
+        // The satellites behind the speed: how far to trust it, in the warning colours,
+        // not the theme's (kestrel_ui::gps_sats_alert): red not enough to take off,
+        // amber not enough for the AR gates. Only while the flight controller sends its GPS.
+        if (in.bf.have_gps) {
+            const int alert = kestrel_ui::gps_sats_alert(in.bf.gps_fix, in.bf.sats);
+            const float aR = 1.0f * ldim, aG = (alert == 2 ? 0.30f : 0.72f) * ldim, aB = (alert == 2 ? 0.25f : 0.15f) * ldim;
+            if (in.bf.gps_fix <= 0) {
+                canvas_->text("NO FIX", x, BL(base, T_SMALL), T_SMALL, true, aR, aG, aB);
+                x -= canvas_->text_width("NO FIX", T_SMALL) + 10.0f * U;
+            } else {
+                const bool few = alert != 0;
+                canvas_->text("SAT", x, BL(base, T_SMALL), T_SMALL, true,
+                          few ? aR : lur, few ? aG : lug, few ? aB : lub);
+                x -= canvas_->text_width("SAT", T_SMALL);
+                snprintf(buf, sizeof(buf), "%d", in.bf.sats);
+                canvas_->text(buf, x, BL(base, T_UNIT), T_UNIT, true,
+                          few ? aR : ldim * 0.82f, few ? aG : ldim * 0.82f, few ? aB : ldim * 0.82f);
+                x -= canvas_->text_width(buf, T_UNIT) + 10.0f * U;
+            }
+            canvas_->text("\xE2\x80\xA2", x, BL(base, T_UNIT), T_UNIT, true,
+                      ldim * 0.42f, ldim * 0.42f, ldim * 0.42f);
+            x -= canvas_->text_width("\xE2\x80\xA2", T_UNIT) + 10.0f * U;
+        }
         if (in.bf.have_speed) {
             canvas_->text("km/h", x, BL(base, T_SMALL), T_SMALL, true, lur, lug, lub);
             x -= canvas_->text_width("km/h", T_SMALL);

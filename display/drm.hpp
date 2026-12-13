@@ -74,6 +74,9 @@ private:
     // Which OSD frame each of those holds: a new one per set_osd_fb, since the
     // fbs themselves are reused. For the screen recorder.
     uint64_t osd_gen_ = 0, pending_osd_gen_ = 0, current_osd_gen_ = 0;
+    // The HUD frame and the picture (air capture us) the flip in flight carries, and those of
+    // the newest landed (hud_with_picture). Under osd_mutex.
+    uint64_t flight_gen_ = 0, flight_cap_ = 0, lit_gen_ = 0, lit_cap_ = 0;
     // The OSD fbs' DMA-BUFs and pitches, for the screen recorder (osd.cpp
     // registers each one as it makes it). Under osd_mutex.
     std::map<uint32_t, std::pair<int, uint32_t>> osd_fb_dmabuf_;
@@ -244,6 +247,8 @@ public:
     bool screen_recording() const override { return tap_.recording(); }
     // The picture the display is showing (null before the first), for drawing a second copy of it.
     std::shared_ptr<DecodedUnit> shown_picture() override;
+    bool hud_with_picture(uint64_t* osd_gen, uint64_t* air_cap_us) override;
+    uint64_t last_osd_gen() override;
     // The flips since `since_us`, oldest first.
     void copy_flip_log(uint64_t since_us, std::vector<FlipSample>& out) override;
     // Appends the flips newer than after_us to out, oldest first, looking only at those

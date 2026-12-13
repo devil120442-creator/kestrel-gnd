@@ -189,6 +189,12 @@ HudData Controller::hud_data(uint64_t now,bool recording_snapshot) const {
     const auto rc = m.rc_signal(now);
     right.upper_label = rc.label(); right.upper_level = rc.level(); right.lower_label = "VIDEO";
     if (fresh && f.have_speed) { right.primary = number(f.speed_kmh, "%.0f"); right.primary_unit = "km/h"; }
+    // The GPS's satellites beside its speed, as the canopy shows them (gps_sats_alert).
+    if (fresh && f.have_gps) {
+        right.gps_alert = gps_sats_alert(f.gps_fix, f.sats);
+        if (f.gps_fix <= 0) right.gps = "NO FIX";
+        else { right.gps = std::to_string(f.sats); right.gps_unit = "SAT"; }
+    }
     if (distance >= 0) { right.secondary = std::to_string(distance); right.secondary_unit = "m"; }
     if (linked && link.standby) { right.state = "STANDBY"; right.state_opacity = 1; }
     if (visual.mark > 0) { right.state = "IDLE"; right.state_opacity = visual.mark; }

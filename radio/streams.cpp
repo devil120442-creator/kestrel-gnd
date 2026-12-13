@@ -52,10 +52,11 @@ void ImuFeed::sei(const uint8_t* nal, size_t len) {
     timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     const int64_t rx_ms = (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-    read_imu_sei(nal, len, [&](air::ImuBatch& b) {
-        b.rx_ms = rx_ms;
-        push(b);
-    });
+    if (read_imu_sei(nal, len, [&](air::ImuBatch& b) {
+            b.rx_ms = rx_ms;
+            push(b);
+        })) return;
+    read_msp_sei(nal, len, [](const MspAnswer& a) { base::fc_answer_put(a); });
 }
 
 void ImuFeed::camera_angle(int deg) {

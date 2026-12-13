@@ -25,6 +25,8 @@ void ImuStream::clear_locked() {
     head_ = 0;
     count_ = 0;
     q_ = Quat();
+    u_[0] = u_[1] = u_[2] = 0;
+    n_ = g2_ = 0;
     still_us_ = 0;
     blk_n_ = 0;
     blk_sq_ = 0;
@@ -111,6 +113,15 @@ void ImuStream::add_sample(int64_t t, const double g[3], const double a[3], int6
             double dtv = dt * 1e-6, v[3];
             for (int i = 0; i < 3; i++) v[i] = 0.5 * (last.w[i] + w[i]) * dtv;
             q_ = qnorm(qmul(q_, qexp(v)));
+            // The accelerometer, each end of the step in the start frame, their mean over it.
+            double m0[9], m1[9];
+            qmat(last.q, m0);
+            qmat(q_, m1);
+            for (int i = 0; i < 3; i++) {
+                const double a0 = m0[i * 3] * last.a[0] + m0[i * 3 + 1] * last.a[1] + m0[i * 3 + 2] * last.a[2];
+                const double a1 = m1[i * 3] * ac[0] + m1[i * 3 + 1] * ac[1] + m1[i * 3 + 2] * ac[2];
+                u_[i] += 0.5 * (a0 + a1) * 9.80665 * dtv;
+            }
         } else {
             gaps_++;
         }
@@ -121,6 +132,17 @@ void ImuStream::add_sample(int64_t t, const double g[3], const double a[3], int6
     e.t = t;
     e.q = q_;
     e.w[0] = w[0]; e.w[1] = w[1]; e.w[2] = w[2];
+    n_ += 1;
+    g2_ += ac[0] * ac[0] + ac[1] * ac[1] + ac[2] * ac[2];
+    for (int i = 0; i < 3; i++) { e.u[i] = u_[i]; e.a[i] = ac[i]; }
+    if (tap_ && raw_.size() < 4096) {
+        Raw r;
+        r.t = t;
+        for (int i = 0; i < 3; i++) { r.w[i] = (float)w[i]; r.a[i] = (float)ac[i]; }
+        raw_.push_back(r);
+    }
+    e.n = n_;
+    e.g2 = g2_;
     if (count_ < ring_.size()) {
         ring_[(head_ + count_) % ring_.size()] = e;
         count_++;
@@ -181,6 +203,39 @@ bool ImuStream::orientation_at(int64_t t, Quat* out) const {
     return true;
 }
 
+bool ImuStream::velocity_at(int64_t t, double u[3], double* samples, double* sum_g2) const {
+    std::lock_guard<std::mutex> l(mu_);
+    if (count_ < 2) return false;
+    const Entry& first = at(0);
+    const Entry& last = at(count_ - 1);
+    if (t < first.t) return false;
+    if (t >= last.t) {
+        // A little past the newest sample: on at what it reads.
+        const int64_t d = t - last.t;
+        if (d > 15000) return false;
+        double m[9];
+        qmat(last.q, m);
+        for (int i = 0; i < 3; i++)
+            u[i] = last.u[i] + (m[i * 3] * last.a[0] + m[i * 3 + 1] * last.a[1] + m[i * 3 + 2] * last.a[2]) * 9.80665 * d * 1e-6;
+        *samples = last.n;
+        *sum_g2 = last.g2;
+        return true;
+    }
+    size_t lo = 0, hi = count_ - 1;       // at(lo).t <= t < at(hi).t
+    while (hi - lo > 1) {
+        size_t mid = (lo + hi) / 2;
+        if (at(mid).t <= t) lo = mid; else hi = mid;
+    }
+    const Entry& a = at(lo);
+    const Entry& b = at(hi);
+    if (b.t - a.t > kGapUs) return false;
+    const double f = (double)(t - a.t) / (double)(b.t - a.t);
+    for (int i = 0; i < 3; i++) u[i] = a.u[i] + (b.u[i] - a.u[i]) * f;
+    *samples = a.n;
+    *sum_g2 = a.g2;
+    return true;
+}
+
 bool ImuStream::recent_rate_dps(int64_t window_us, double w_dps[3]) const {
     std::lock_guard<std::mutex> l(mu_);
     if (!count_ || last_rx_ms_ < 0) return false;
@@ -217,6 +272,18 @@ int64_t ImuStream::extend_stamp(uint32_t cap32) const {
     if (c - ref > (1LL << 31)) c -= (1LL << 32);
     else if (ref - c > (1LL << 31)) c += (1LL << 32);
     return c;
+}
+
+void ImuStream::raw_tap(bool on) {
+    std::lock_guard<std::mutex> l(mu_);
+    tap_ = on;
+    if (!on) raw_.clear();
+}
+
+void ImuStream::take_raw(std::vector<Raw>* out) {
+    std::lock_guard<std::mutex> l(mu_);
+    out->swap(raw_);
+    raw_.clear();
 }
 
 ImuStream::Status ImuStream::status() const {

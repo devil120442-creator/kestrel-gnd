@@ -124,6 +124,14 @@ std::vector<MenuRow> hud_rows(const UiPreferences& p, const HudCaps& caps) {
     rows.push_back(external("trick_library", "Trick Library",
         "Every trick the score reads: a quad flying it, how it is flown, its points, and how often you have "
         "landed it."));
+    if (caps.ar_gates) {
+        rows.push_back(external("ar_gates", "AR Gates",
+            "Race gates in the picture, anchored to the flight controller's GPS. "
+            "Menu closed: Down sends you back to gate 1."));
+        rows.push_back(external("ar_courses", "AR Courses",
+            "The courses near you to race, and a new one to record: then a button on "
+            "Betaflight's USER1 drops a gate where you are, held 2 s it finishes the course."));
+    }
     return rows;
 }
 

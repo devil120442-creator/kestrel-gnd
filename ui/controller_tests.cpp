@@ -203,6 +203,14 @@ int main() {
                   failed.update(2700, 0, true, true, "d.mp4") == A::None && failed.update(9000, 0, true, true, "d.mp4") == A::None,
                   "A start that never opened a file claims no later one");
         }
+        // HUD > AR Gates and AR Courses: on the tab where the caps offer them, not elsewhere.
+        {
+            Model m; m.tab = 2;
+            check(!find(m.rows(monotonic_us()), "ar_gates"), "No AR rows without the caps");
+            m.menu.hud.ar_gates = true;
+            const auto rows = m.rows(monotonic_us());
+            check(find(rows, "ar_gates") && find(rows, "ar_courses"), "AR Gates and AR Courses on the HUD tab");
+        }
         // HUD > Trick Library's page, as both receivers take its keys.
         {
             Model m; Controller c(m);

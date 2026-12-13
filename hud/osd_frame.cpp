@@ -17,6 +17,7 @@ void OSD::render_frame() {
     draw_backdrop(f);
     draw_idle_title(f);
     draw_shade(f);
+    draw_ar(f);
     frame_wings(f);
     draw_top_strip(f);
     draw_bind(f);
@@ -62,6 +63,7 @@ bool OSD::frame_begin(Frame& f) {
     // The gallery (Back on the live picture) takes the whole frame: no HUD,
     // no picture scale. It hands back false once it has closed.
     frame_tile_ = display::Tile();
+    ar_flips_.store(false, std::memory_order_relaxed);
     if (!gallery_.active()) phase_lock_.store(false, std::memory_order_relaxed);
     if (prof::enabled() && !gallery_.active()) stats_prof(get_time_us());
     if (gallery_.active() && render_gallery(screen_w, screen_h)) {
@@ -189,6 +191,7 @@ void OSD::frame_timers() {
         menu_open = false;
         menu_scan_open = false;
         lib_open_ = false;
+        arp_open_ = false;
         ui_stage_ = 0;
         menu_focus = 0;
         printf("menu: closed - armed\n");
@@ -369,7 +372,7 @@ void OSD::frame_take(Frame& f) {
             if (v != target) menu_moving = true;
         };
         const bool band = menu_open && menu_scan_open;
-        const bool lib = menu_open && lib_open_;
+        const bool lib = menu_open && (lib_open_ || arp_open_);
         follow(ui_wake_, menu_open ? 1.0f : 0.0f, canopy::kWakeTau);
         for (int i = 0; i < 2; i++) {
             const bool picking = menu_open && ui_stage_ == 0;
@@ -377,7 +380,8 @@ void OSD::frame_take(Frame& f) {
             follow(ui_open_[i], (menu_open && ui_stage_ == 1 && ui_side_ == i && !(band && i == 1) && !lib) ? 1.0f : 0.0f, 0.09f);
         }
         follow(ui_band_, band ? 1.0f : 0.0f, 0.09f);
-        follow(ui_lib_, lib ? 1.0f : 0.0f, 0.09f);
+        follow(ui_lib_, menu_open && lib_open_ ? 1.0f : 0.0f, 0.09f);
+        follow(ui_arp_, menu_open && arp_open_ ? 1.0f : 0.0f, 0.09f);
     }
     // Drawn while it wakes or settles, not only while it has the keys.
     is_menu_open = menu_open || ui_wake_ > 0.0f;

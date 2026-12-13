@@ -24,6 +24,7 @@ struct HudCaps {
     bool link_edge_warning = false;  // ALERTS > Link (the setting is read either way)
     bool fps_counter = false;
     bool card_logs = false;          // Debug also keeps the logs on the card (base/sd_log.hpp)
+    bool ar_gates = false;           // AR Gates and AR Courses (the VRX Pro's own, hud/osd_ar.cpp)
 };
 
 // What a receiver's DISPLAY tab offers besides the rows every one has.

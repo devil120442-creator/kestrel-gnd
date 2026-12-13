@@ -253,6 +253,11 @@ void DrmDevice::handle_events() {
                 self->onscreen_osd_fb_id = self->inflight_osd_fb_id;
                 self->inflight_osd_fb_id = 0;
             }
+            if (self->flight_gen_ && self->flight_cap_) {
+                self->lit_gen_ = self->flight_gen_;
+                self->lit_cap_ = self->flight_cap_;
+            }
+            self->flight_gen_ = self->flight_cap_ = 0;
             pthread_mutex_unlock(&self->osd_mutex);
             // `frame` is the vblank the flip landed on - the counter
             // drmWaitVBlank returns, which the screen recorder samples by.
@@ -936,6 +941,12 @@ void DrmDevice::direct_shown() {
     int vx, vy, vw, vh;
     picture_rect(video_fb_width, video_fb_height, vx, vy, vw, vh);
     vx += video_fb_x; vy += video_fb_y;
+    pthread_mutex_lock(&osd_mutex);
+    if (current_osd_fb_id && pic->slices && pic->slices->air_cap_us) {   // up at once, in mid-scan
+        lit_gen_ = current_osd_gen_;
+        lit_cap_ = pic->slices->air_cap_us;
+    }
+    pthread_mutex_unlock(&osd_mutex);
     if (tap_.recording()) {
         pthread_mutex_lock(&osd_mutex);
         uint32_t osd_fb = current_osd_fb_id;
@@ -981,6 +992,21 @@ void DrmDevice::start_screen_tap() {
 std::shared_ptr<DecodedUnit> DrmDevice::shown_picture() {
     std::lock_guard<std::mutex> lk(shown_m_);
     return last_shown_;
+}
+
+bool DrmDevice::hud_with_picture(uint64_t* osd_gen, uint64_t* air_cap_us) {
+    pthread_mutex_lock(&osd_mutex);
+    *osd_gen = lit_gen_;
+    *air_cap_us = lit_cap_;
+    pthread_mutex_unlock(&osd_mutex);
+    return *osd_gen != 0;
+}
+
+uint64_t DrmDevice::last_osd_gen() {
+    pthread_mutex_lock(&osd_mutex);
+    const uint64_t g = osd_gen_;
+    pthread_mutex_unlock(&osd_mutex);
+    return g;
 }
 
 void DrmDevice::drop_screen_pictures() {
@@ -1236,6 +1262,10 @@ bool DrmDevice::page_flip(int fb_id, uint64_t recv_ts, uint64_t dec_start_ts, ui
     flip_picture_.reset();
     if (tap_.recording() && pic)
         tap_.submitted(pic, osd_fb, osd_gen, vx, vy, vw, vh, sx, sy, sw, sh, submit_us);
+    pthread_mutex_lock(&osd_mutex);
+    flight_gen_ = osd_fb > 0 ? osd_gen : 0;
+    flight_cap_ = pic && pic->slices ? pic->slices->air_cap_us : 0;
+    pthread_mutex_unlock(&osd_mutex);
     int ret = drmModeAtomicCommit(drm_fd, output_list->video_request, flags, (void*)(uintptr_t)seq);
     if (ret != 0) tap_.submit_failed();
     if (ret == 0 && pic) {

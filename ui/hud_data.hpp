@@ -30,9 +30,24 @@ struct HudPanelData {
     bool wifi = false, debug = false;
     std::string rec_failed;
     int detail1_alert = 0, detail2_alert = 0, lower_alert = 0, supply_alert = 0; // 0 normal, 1 amber, 2 red
+    // The GPS beside the speed (right panel): its satellites ("12", unit "SAT"), or "NO FIX"
+    // with no unit; empty with no GPS. gps_alert: gps_sats_alert below.
+    std::string gps, gps_unit;
+    int gps_alert = 0;
     int primary_alert = 0, upper_alert = 0, state_alert = 0; // 0 normal, 1 warn, 2 crit
     bool primary_blink_dim = false;
 };
+// The GPS's satellites, by what they are good for (both HUDs colour them so):
+//   2 red    no fix, or under kGpsSatsTakeoff: not enough to take off, as Betaflight's GPS
+//            rescue asks 8 by default (gps_rescue_min_sats)
+//   1 amber  under kGpsSatsGates: enough to fly, not for the AR gates (the 12-10 flight
+//            dropped its gates at 10, HDOP 2.8; the steadiest, 12-07's M10, flew on 12 to 18)
+//   0        good for the AR gates
+constexpr int kGpsSatsTakeoff = 8;
+constexpr int kGpsSatsGates = 14;
+inline int gps_sats_alert(int fix, int sats) {
+    return fix <= 0 || sats < kGpsSatsTakeoff ? 2 : sats < kGpsSatsGates ? 1 : 0;
+}
 enum class HudMetricId : uint16_t {
     Voltage = 1, Current, Rc, Mcs, FrequencyRaw, ReceiverVoltage, CpuTemperature,
     RfTemperatureRaw, FlightState, FlightMode, FlightTimer, Speed, Altitude,

@@ -13,7 +13,7 @@ int32_t  i32(const uint8_t* p) { return (int32_t)((uint32_t)p[0] | (uint32_t)p[1
 // Betaflight's permanent box ids (box.c) for the modes shown. The flight mode flags of
 // MSP_STATUS are bits by position in the list MSP_BOXIDS answers with, so the id at
 // that position says what the bit is.
-const int kBoxAngle = 1, kBoxHorizon = 2, kBoxFailsafe = 27, kBoxGpsRescue = 46;
+const int kBoxAngle = 1, kBoxHorizon = 2, kBoxFailsafe = 27, kBoxGpsRescue = 46, kBoxUser1 = 40, kBoxUser2 = 41;
 
 }  // namespace
 
@@ -29,9 +29,14 @@ void MspTelem::reset() {
 void MspTelem::update_mode() {
     if (!have_flags_ || !n_boxes_) return;
     bool angle = false, horizon = false, failsafe = false, rescue = false;
-    for (int i = 0; i < n_boxes_ && i < 32; i++) {
-        if (!(flags_ & (1u << i))) continue;
+    st_.user1 = st_.user2 = false;
+    st_.have_user = false;
+    for (int i = 0; i < n_boxes_ && i < 64; i++) {
         const int id = box_ids_[i];
+        if (id == kBoxUser1 || id == kBoxUser2) st_.have_user = true;
+        if (!(flags_ & (1ull << i))) continue;
+        if (id == kBoxUser1) st_.user1 = true;
+        else if (id == kBoxUser2) st_.user2 = true;
         if (id == kBoxAngle) angle = true;
         else if (id == kBoxHorizon) horizon = true;
         else if (id == kBoxFailsafe) failsafe = true;
@@ -69,8 +74,21 @@ unsigned MspTelem::handle(uint16_t fn, const uint8_t* p, size_t n) {
         st_.sats = p[1];
         st_.lat = i32(p + 2) / 1e7;
         st_.lon = i32(p + 6) / 1e7;
+        st_.gps_alt_m = u16(p + 10);
         st_.gps_speed_kmh = u16(p + 12) * 0.036f;
+        st_.course_deg = n >= 16 ? (u16(p + 14) % 3600) / 10.0f : 0.0f;   // 0.1 degree
         return G_GPS;
+
+    case 108:       // MSP_ATTITUDE: roll, pitch i16 (0.1 degree), heading i16 (degrees)
+        if (n < 6) return 0;
+        st_.have_att = true;
+        st_.roll_deg = i16(p) / 10.0f;
+        // Betaflight's pitch here is positive nose DOWN - measured, against the camera's
+        // gyro over a flight (2026-12-05: 57% of each turn in disagreement with it read as
+        // nose up, 6% the other way round). Turned to nose up, as this struct says.
+        st_.pitch_deg = -i16(p + 2) / 10.0f;
+        st_.heading_deg = (float)(((i16(p + 4) % 360) + 360) % 360);
+        return G_ATT;
 
     case 107:       // MSP_COMP_GPS: distance to home u16 m, direction to home i16 deg
         if (n < 4) return 0;
@@ -90,8 +108,15 @@ unsigned MspTelem::handle(uint16_t fn, const uint8_t* p, size_t n) {
     case 101:       // MSP_STATUS / _EX: ... flight mode flags u32 at 6
     case 150:
         if (n < 10) return 0;
-        flags_ = (uint32_t)p[6] | (uint32_t)p[7] << 8 | (uint32_t)p[8] << 16 | (uint32_t)p[9] << 24;
+        flags_ = (uint64_t)((uint32_t)p[6] | (uint32_t)p[7] << 8 | (uint32_t)p[8] << 16 | (uint32_t)p[9] << 24);
+        // The modes past the first 32: a count at 15 (its low 4 bits), then that many bytes.
+        if (n >= 16) {
+            const size_t extra = p[15] & 0x0f;
+            for (size_t k = 0; k < extra && k < 4 && 16 + k < n; k++) flags_ |= (uint64_t)p[16 + k] << (32 + 8 * k);
+        }
         have_flags_ = true;
+        st_.have_sensors = true;
+        st_.compass = (u16(p + 4) & 0x04) != 0;   // bit 2: the magnetometer
         st_.have_arm = true;
         st_.armed = flags_ & 1u;       // BOXARM is the first box
         update_mode();

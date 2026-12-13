@@ -142,7 +142,7 @@ kestrel_module(utils FOLDERS utils DEPS third_party
 kestrel_module(base FOLDERS base DEPS utils
     SOURCES base/scheduling_helper.cpp base/prof.cpp base/sd_log.cpp base/frame_log.cpp
             base/ltrace.cpp base/video_pool.cpp base/restart.cpp base/settings.cpp base/shell.cpp
-            base/frame_mode.cpp
+            base/frame_mode.cpp base/fc_answers.cpp
     LIBS pthread m)
 set(_hal_srcs hal/ffmpeg/vdec_ffmpeg.cpp hal/frame_length.cpp hal/plane_rules.cpp hal/wifi_ap.cpp
               hal/rockchip/vop2_frame_length.cpp)
@@ -175,6 +175,10 @@ kestrel_module(radio FOLDERS radio DEPS hal region system
     LIBS ${_ar8030_libs})
 kestrel_module(motion FOLDERS motion DEPS system
     SOURCES motion/imu_stream.cpp motion/imu_reader.cpp motion/tricks.cpp motion/trick_moves.cpp)
+# The AR gates: race gates anchored to GPS, drawn into the picture (no drawing here: a
+# scene of lines and labels).
+kestrel_module(ar FOLDERS ar DEPS motion
+    SOURCES ar/pose.cpp ar/pose_ekf.cpp ar/flow.cpp ar/course.cpp ar/library.cpp ar/race.cpp ar/scene.cpp ar/session.cpp)
 kestrel_module(msp FOLDERS msp DEPS motion
     SOURCES msp/betaflight_glyphs.cpp msp/msp_osd.cpp msp/msp_telem.cpp
     LIBS ${CAIRO_LIBRARIES})
@@ -204,12 +208,12 @@ target_compile_options(kg_ui PRIVATE -Wall -Wextra -Wpedantic)
 # What every receiver's screen menus say alike (Refresh Sync, Calibrate
 # Screen), made from what its display reports: headers only.
 kestrel_module(screen FOLDERS screen DEPS display ui)
-kestrel_module(hud FOLDERS hud icons DEPS ui screen bsp render msp display platform dvr region system
+kestrel_module(hud FOLDERS hud icons DEPS ui screen bsp render msp ar display platform dvr region system
     SOURCES hud/gallery.cpp hud/osd_gallery.cpp hud/osd_screen.cpp
             hud/osd_images.cpp hud/osd_frame.cpp hud/osd_video.cpp hud/osd_radio.cpp hud/osd_menu_rows.cpp hud/osd_calibrate.cpp hud/osd_prompt.cpp hud/osd_keys.cpp hud/osd_ui.cpp
             hud/hud_idle.cpp hud/hud_strip.cpp hud/hud_arena.cpp hud/hud_betaflight.cpp hud/hud_tricks.cpp hud/hud_trick_library.cpp
             hud/osd_channel.cpp hud/osd.cpp hud/hud_canopy.cpp hud/hud_lock.cpp
-            hud/hud_menu.cpp hud/vec_icons.cpp hud/bg_video.cpp hud/link_view.cpp
+            hud/hud_menu.cpp hud/vec_icons.cpp hud/bg_video.cpp hud/link_view.cpp hud/osd_ar.cpp hud/ar_vision.cpp
     LIBS kg_version ${GFX_LIBRARIES} ${CAIRO_LIBRARIES} ${DRM_LIBRARIES} ${FFMPEG_LIBRARIES})
 kestrel_module(ui_lvgl FOLDERS ui_lvgl DEPS ui)
 kestrel_module(web FOLDERS web DEPS hud
@@ -353,6 +357,14 @@ if(KESTREL_TESTS)
     kestrel_test(msp_osd_idle_test msp)   # set_idle: the idle screen clears the canvas
     kestrel_test(msp_osd_lq_test msp)
     kestrel_test(msp_osd_fcimu_test msp)
+    kestrel_test(ar_test ar)
+    # A recorded AR flight played on this machine (not a ctest: see the source).
+    add_executable(ar_replay tools/ar_replay.cpp)
+    target_link_libraries(ar_replay kg_ar)
+    # The AR drawn onto a recorded DVR video, with a horizon and a take-off marker to show
+    # how right it is (not a ctest: see the source).
+    add_executable(ar_overlay tools/ar_overlay.cpp)
+    target_link_libraries(ar_overlay kg_ar)
 endif()
 
 # Benchmarks: cmake -DKESTREL_BENCH=ON. bus_bench replays a recorded stream

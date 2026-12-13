@@ -150,6 +150,8 @@ struct osd_vars {
 void osd_set_menu_at_start(bool on);
 void osd_set_menu_start_tab(int t);
 
+struct ArState;   // hud/osd_ar.cpp: the AR gates' session and what it was fed
+
 class OSD : public display::VideoListener {
     private:
         Settings& settings_;   // the HUD's and the menu's settings, and those its rows change
@@ -273,6 +275,9 @@ class OSD : public display::VideoListener {
         // on anything that moves steadily.
         std::atomic<bool> phase_lock_{false};
         std::atomic<bool> flip_tick_{false};    // a flip landed
+        // The AR gates are drawn on the live picture: a frame for every flip (the camera's
+        // 100 pictures a second), not the 60 the gallery's lock allows. Set by each frame.
+        std::atomic<bool> ar_flips_{false};
         void on_flip();
         std::atomic<uint64_t> latency_frames_total_{0};   // pictures rendered, ever (KESTREL_PROF)
         // The renderer's latency frames on their way to osd_vars.latency_ring:
@@ -593,6 +598,12 @@ class OSD : public display::VideoListener {
 
         bool show_all_adapters = false; // Default OFF
         bool bg_video_enabled = true;   // Default ON — use background.mp4
+        // HUD > AR Gates (osd_ar.cpp). ar_mu_ guards the session: the keys' thread
+        // commands it, the HUD's draws it.
+        bool ar_gates_ = false;
+        std::mutex ar_mu_;
+        std::shared_ptr<ArState> ar_;   // made on first use
+        std::string ar_reply_;          // the last command's reply, upper case
         // The trick HUD's effects (hud_tricks.cpp): sparks and embers in flight between frames, and
         // which landing, bank and new best they were last fired for.
         struct TrickSpark { float x, y, vx, vy, age, life, size, c[3]; int kind; };
@@ -675,6 +686,23 @@ class OSD : public display::VideoListener {
         // take its CanopyIn for the panel matrices.)
         void draw_side_panel(int side, float x, float y, float w, float h, float u, const kestrel_ui::MenuView& v);
 
+        // ---- the AR courses (osd_ar.cpp): HUD > AR Courses, a page over the picture - the
+        // courses near you to race, recording a new one, putting one away. Under osd_mutex. ----
+        struct ArRow {
+            enum Kind { kRecord, kFinish, kCancel, kNone, kCourse, kNote } kind = kNote;
+            std::string id, label, detail;
+            bool current = false;
+        };
+        bool     arp_open_ = false;
+        int      arp_sel_ = 0;
+        float    ui_arp_ = 0.0f;                 // its page, eased in and out
+        std::vector<ArRow> arp_rows_;
+        std::string arp_title_;                  // under the page's name: where the list is from
+        std::string arp_confirm_;                // a course whose delete waits for a second Left
+        void arp_open();
+        void arp_refresh();                      // the rows again, from the library and the GPS
+        void arp_key(int key);
+        void draw_ar_page(int W, int H, float x, float y, float w, float h, float t);
         // ---- the trick library (hud_trick_library.cpp): HUD > Trick Library, a page over the
         // picture - each trick, a quad flying it, how it is flown, how often it has landed.
         // Its keys are the model's (Controller::key, library_*): these follow it (ui_to_osd).
@@ -929,6 +957,10 @@ class OSD : public display::VideoListener {
         void draw_canopy(Frame& f);              // hud_canopy.cpp
         void draw_betaflight(Frame& f);          // hud_betaflight.cpp
         void draw_tricks(Frame& f);              // hud_tricks.cpp: the freestyle tricks' score
+        void draw_ar(Frame& f);                  // osd_ar.cpp: the AR gates, under the panels
+        // The AR gates (osd_ar.cpp): a command ("drop 15", "clear", "race") done now; the
+        // reply is kept for the menu's status line. Any thread.
+        bool ar_command(const char* cmd);
         void draw_menu(Frame& f);                // hud_menu.cpp
         // Video link warning level for this frame: 0 fine, 1 amber, 2 red.
         // Worse levels land at once; a better one has to hold before the

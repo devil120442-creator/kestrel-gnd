@@ -590,6 +590,18 @@ int main(int argc, char** argv) {
             for(int i=0;i<32;++i){ later+=500000; b.vrx.stamp_us=later; c.tick(later); }
             const auto settled=c.hud_data(later);
             check(settled.panels[1].detail1_alert==2 && settled.panels[1].lower_alert==1,"Temperature and link alerts independent");
+            check(h.panels[1].gps.empty(),"No GPS: no satellites beside the speed");
+            b.flight.have_gps=true; b.flight.gps_fix=0; b.flight.sats=3;
+            auto g=c.hud_data(later+500000);
+            check(g.panels[1].gps=="NO FIX" && g.panels[1].gps_unit.empty() && g.panels[1].gps_alert==2,"No fix: said, in red");
+            b.flight.gps_fix=2; b.flight.sats=7; g=c.hud_data(later+500000);
+            check(g.panels[1].gps=="7" && g.panels[1].gps_unit=="SAT" && g.panels[1].gps_alert==2,"Under 8 satellites, not enough to take off: red");
+            b.flight.sats=8; g=c.hud_data(later+500000);
+            check(g.panels[1].gps_alert==1,"8: enough to fly, not for the AR gates: amber");
+            b.flight.sats=13; g=c.hud_data(later+500000);
+            check(g.panels[1].gps_alert==1,"13: still amber");
+            b.flight.sats=14; g=c.hud_data(later+500000);
+            check(g.panels[1].gps=="14" && g.panels[1].gps_alert==0,"14 and more, good for the AR gates: plain");
             check(h.panels[1].detail2.find("4.4/9.7Mbps")!=std::string::npos && h.panels[1].detail2.find("42ms • 1080p60")!=std::string::npos,"Measured stream statistics and snapped camera mode");
             m.show_hud=false; m.show_details=false;
             c.tick(now+65000000);

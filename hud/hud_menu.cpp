@@ -381,6 +381,12 @@ void OSD::draw_canopy_ui(int W, int H, const CanopyIn& geo) {
         }
         px_begin(W, H, px + pw * 0.5f, py + ph * 0.5f, 1.0f, 1.0f);
     }
+    // HUD > AR Courses: a page over the picture.
+    if (ui_arp_ > 0.003f) {
+        draw_ar_page(W, H, (float)px, (float)py, (float)pw, (float)ph, ui_arp_);
+        if (ui_arp_ < 0.999f) signal_render(prof::kWakeAnim);
+        px_begin(W, H, px + pw * 0.5f, py + ph * 0.5f, 1.0f, 1.0f);
+    }
     // HUD > Trick Library: a page over the whole picture, animated for as long as it shows.
     if (ui_lib_ > 0.003f) {
         draw_trick_library(W, H, (float)px, (float)py, (float)pw, (float)ph, ui_lib_);

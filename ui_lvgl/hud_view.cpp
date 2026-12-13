@@ -172,12 +172,34 @@ void HudView::panel(lv_layer_t* layer, bool left) {
             x += digits_width(p.secondary, canopy::kTextUnit);
             text_.panel(layer, p.secondary_unit, true, x, baseline(canopy::kTextSmall), canopy::kTextSmall, false, th.text, content * 0.72f);
         }
-    } else if (!p.primary_unit.empty()) {
-        text_.panel(layer, p.primary_unit, false, 14, baseline(canopy::kTextSmall), canopy::kTextSmall, true, th.text, content * 0.72f);
-        text_.panel(layer, p.primary, false, 14 + text_.design_advance(p.primary_unit, canopy::kTextSmall), 512, canopy::kTextBig, true, th.text, content);
-    } else text_.panel(layer, p.primary, false, 14, 512, canopy::kTextBig, true, th.quiet, content);
+    }
+    constexpr float amber[] = {1, .72f, .15f}, red[] = {1, .30f, .25f};
+    auto alert_color = [&](int alert, const float* normal) { return alert == 2 ? red : alert == 1 ? amber : normal; };
+    // The right panel, from the edge in: the GPS's satellites, the speed, the distance.
+    float right_x = 14;
+    if (!left && !p.gps.empty()) {
+        float x = right_x;
+        const float* c = alert_color(p.gps_alert, th.text);
+        if (!p.gps_unit.empty()) {
+            text_.panel(layer, p.gps_unit, false, x, baseline(canopy::kTextSmall), canopy::kTextSmall, true, c, content * (p.gps_alert ? 1 : .72f));
+            x += text_.design_advance(p.gps_unit, canopy::kTextSmall);
+            text_.panel(layer, p.gps, false, x, baseline(canopy::kTextUnit), canopy::kTextUnit, true, c, content * (p.gps_alert ? 1 : .82f));
+            x += digits_width(p.gps, canopy::kTextUnit);
+        } else {
+            text_.panel(layer, p.gps, false, x, baseline(canopy::kTextSmall), canopy::kTextSmall, true, c, content);
+            x += text_.design_advance(p.gps, canopy::kTextSmall);
+        }
+        x += 10 * frame.U / frame.UX;
+        text_.panel(layer, "•", false, x, baseline(canopy::kTextUnit), canopy::kTextUnit, true, th.quiet, content);
+        right_x = x + text_.design_advance("•", canopy::kTextUnit) + 10 * frame.U / frame.UX;
+    }
+    if (!left && !p.primary_unit.empty()) {
+        text_.panel(layer, p.primary_unit, false, right_x, baseline(canopy::kTextSmall), canopy::kTextSmall, true, th.text, content * 0.72f);
+        text_.panel(layer, p.primary, false, right_x + text_.design_advance(p.primary_unit, canopy::kTextSmall), 512, canopy::kTextBig, true, th.text, content);
+    } else if (!left) text_.panel(layer, p.primary, false, right_x, 512, canopy::kTextBig, true, th.quiet, content);
+    right_x += digits_width(p.primary, canopy::kTextBig) + text_.design_advance(p.primary_unit, canopy::kTextSmall) + 10 * frame.U / frame.UX;
     if (!left && !p.secondary.empty()) {
-        float x = 14 + digits_width(p.primary, canopy::kTextBig) + text_.design_advance(p.primary_unit, canopy::kTextSmall) + 10 * frame.U / frame.UX;
+        float x = right_x;
         text_.panel(layer, "•", false, x, baseline(canopy::kTextUnit), canopy::kTextUnit, true, th.quiet, content);
         x += text_.design_advance("•", canopy::kTextUnit) + 10 * frame.U / frame.UX;
         text_.panel(layer, p.secondary_unit, false, x, baseline(canopy::kTextSmall), canopy::kTextSmall, true, th.text, content * .72f);

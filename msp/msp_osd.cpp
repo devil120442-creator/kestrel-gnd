@@ -818,7 +818,7 @@ BfTelem MspOsd::get_telem() {
     {
         const MspTelemState& s = mt_.state();
         auto fresh = [&](unsigned g, uint64_t ms) {
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < kTelemGroups; i++)
                 if (g == (1u << i)) return mt_us_[i] && now - mt_us_[i] < ms * 1000ULL;
             return false;
         };
@@ -845,7 +845,7 @@ BfTelem MspOsd::get_telem() {
         }
         if (s.have_modes && fresh(MspTelem::G_MODES, 2000)) { t.have_mode = true; snprintf(t.mode, sizeof(t.mode), "%s", s.mode); t.osd_src &= ~BfTelem::kElMode; }
     }
-    for (int i = 0; i < 6; i++) if (mt_us_[i] > t.stamp_us) t.stamp_us = mt_us_[i];
+    for (int i = 0; i < kTelemGroups; i++) if (mt_us_[i] > t.stamp_us) t.stamp_us = mt_us_[i];
     // t.stamp_us so far is only the last successful FULL grid parse
     // (scrape_locked, via handle_batched_displayport's all-or-nothing
     // validation - see its comment). Every consumer treats a stale stamp_us
@@ -945,6 +945,17 @@ void MspOsd::set_cam_tilt(int deg) {
     motion::Tricks::get().set_cam_tilt(deg);
 }
 
+double MspOsd::cam_tilt_deg() {
+    std::lock_guard<std::mutex> l(mtx);
+    return tilt_.deg();
+}
+
+MspTelemState MspOsd::polled(uint64_t us[kTelemGroups]) {
+    std::lock_guard<std::mutex> l(mtx);
+    for (int i = 0; i < kTelemGroups; i++) us[i] = mt_us_[i];
+    return mt_.state();
+}
+
 bool MspOsd::take_cam_tilt_to_save(int* deg) {
     std::lock_guard<std::mutex> lock(mtx);
     if (!tilt_save_) return false;
@@ -967,7 +978,7 @@ MspOsd::MspCounts MspOsd::msp_counts() {
 void MspOsd::apply_polled_locked(unsigned groups) {
     const uint64_t now = get_time_us();
     const MspTelemState& s = mt_.state();
-    for (int i = 0; i < 6; i++) if (groups & (1u << i)) mt_us_[i] = now;
+    for (int i = 0; i < kTelemGroups; i++) if (groups & (1u << i)) mt_us_[i] = now;
     if (groups & (MspTelem::G_BATT | MspTelem::G_MODES)) content_ver_++;
     static uint64_t logged_us = 0;
     if (now - logged_us >= 5000000ULL) {      // what the flight controller says, every 5 s
@@ -1093,12 +1104,23 @@ void MspOsd::handle_msp_frame(uint16_t function, const uint8_t* payload, size_t 
                 acc[0] = ax; acc[1] = ay; acc[2] = az;
                 for (int i = 0; i < 3; i++) gyro[i] = fc_gyro_[i];
                 imu = true;
+                FcImuAnswer q;
+                q.us = fc_gyro_us_;
+                for (int i = 0; i < 3; i++) { q.acc[i] = acc[i]; q.gyro[i] = gyro[i]; }
+                if (fc_imu_q_.size() >= 256) fc_imu_q_.erase(fc_imu_q_.begin());
+                fc_imu_q_.push_back(q);
             }
         }
         // The freestyle tricks read it too, on a unit with no camera IMU (outside the lock: they
         // have their own).
         if (imu) motion::Tricks::get().sample_fc((int64_t)get_time_us(), acc, gyro);
     }
+}
+
+void MspOsd::take_fc_imu(std::vector<FcImuAnswer>* out) {
+    std::lock_guard<std::mutex> lock(mtx);
+    out->swap(fc_imu_q_);
+    fc_imu_q_.clear();
 }
 
 void MspOsd::write_string(uint8_t row, uint8_t col, const uint8_t* str, size_t len) {

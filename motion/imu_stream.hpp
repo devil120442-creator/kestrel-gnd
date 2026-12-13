@@ -28,6 +28,14 @@ public:
     // False when there is no data around t_us.
     bool orientation_at(int64_t t_us, Quat* q) const;
 
+    // What the accelerometer has measured up to t_us, summed: the specific force (what it
+    // reads: 1 g up at rest), turned by the orientation above into the same start frame and
+    // integrated, m/s. The difference between two times is the velocity gained between them
+    // but for gravity, whatever the camera turned meanwhile. Also the samples summed so far
+    // and the sum of their squared size in g (for the vibration between two times). Starts
+    // over with the orientation. False when there is no data around t_us.
+    bool velocity_at(int64_t t_us, double u[3], double* samples, double* sum_g2) const;
+
     // The camera's angular rate, deg/s in its own axes (x right, y down, z forward; the gyro's
     // offset removed), averaged over the newest `window_us` of sample time. y is the pan: positive
     // when the camera turns to the right. False when there is no recent data (none in the last
@@ -54,6 +62,12 @@ public:
     };
     Status status() const;
 
+    // Every sample as it came, in the camera's axes (the gyro's offset taken off), kept from
+    // raw_tap(true) until taken: for the AR gates' recording (at most 4096 waiting).
+    struct Raw { int64_t t; float w[3]; float a[3]; };
+    void raw_tap(bool on);
+    void take_raw(std::vector<Raw>* out);
+
     // Tests: a fixed gyro bias (dps, IMU axes) instead of the one learned while still.
     void test_fix_bias(const double dps[3]);
     void reset();
@@ -67,6 +81,9 @@ private:
         int64_t t;
         Quat q;
         double w[3];   // camera-frame rate, rad/s
+        double u[3];   // the accelerometer integrated in the start frame, m/s
+        double a[3];   // its reading, camera axes, g
+        double n, g2;  // samples so far, and the sum of their squared size (g)
     };
     void add_sample(int64_t t, const double gyro_rad[3], const double accel_g[3], int64_t rx_ms);
     void clear_locked();
@@ -75,6 +92,7 @@ private:
     std::vector<Entry> ring_ = std::vector<Entry>(4096);
     size_t head_ = 0, count_ = 0;     // newest at (head_ + count_ - 1) % size
     Quat q_;                          // orientation after the newest sample
+    double u_[3] = {0, 0, 0}, n_ = 0, g2_ = 0;   // the accelerometer's sums (Entry)
     int angle_ = 0;
     uint64_t samples_ = 0, messages_ = 0, resets_ = 0, gaps_ = 0;
     int64_t last_rx_ms_ = -1;
@@ -87,6 +105,9 @@ private:
     bool bias_fixed_ = false;
     double blk_sum_[3] = {0, 0, 0}, blk_sq_ = 0;
     int blk_n_ = 0;
+
+    bool tap_ = false;
+    std::vector<Raw> raw_;
 
     const Entry& at(size_t i) const { return ring_[(head_ + i) % ring_.size()]; }
 };

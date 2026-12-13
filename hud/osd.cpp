@@ -81,6 +81,7 @@ OSD::OSD(const hud::Parts& parts, Settings& settings, std::shared_ptr<display::D
     show_all_adapters = true;
     bg_video_enabled = settings_.get(hud::setting::bg_video_enabled);
     no_signal_ = settings_.get(base::setting::no_signal);
+    ar_gates_ = settings_.get(hud::setting::ar_gates);   // HUD > AR Gates (osd_ar.cpp)
     // The HUD's preferences, as every receiver keeps them (ui/settings.hpp,
     // the older keys read as before): the style, Betaflight's OSD, the
     // canopy's voltage, the clock, Dynamic HUD, Debug, the link warning.
@@ -257,6 +258,11 @@ void OSD::run() {
         const uint32_t tricks_ver = motion::Tricks::get().version();
         if (!requested && !heartbeat && msp_ver == last_msp_ver_ && tricks_ver == last_tricks_ver_)
             continue;   // MSP arrived, nothing the HUD shows changed
+        // Locked for the AR gates, a frame starts on a flip: whatever else changed is drawn
+        // with it, at most a picture later, not in a frame of its own between two (the bench
+        // on 12-10: 173 frames a second for 100 pictures, most drawn twice).
+        // (Each frame draws all of it: nothing is lost by waiting.)
+        if (lock_flips && ar_flips_.load(std::memory_order_relaxed) && !tick && now < due) continue;
         last_tricks_ver_ = tricks_ver;
         bool timed_out = heartbeat && !requested;
 
@@ -267,7 +273,8 @@ void OSD::run() {
         // Locked to the flips, the flip decides when a frame starts: the usual 16 ms minimum
         // is shorter than a 60 fps flip cycle, so any frame started a little late would set
         // the next by the clock and the phase would slide off the flips for good.
-        const uint64_t min_gap = lock_flips ? 12000 : kMinGapUs;
+        // The AR gates' lock lets a frame follow every flip at 100-120 Hz: the flip paces it.
+        const uint64_t min_gap = !lock_flips ? kMinGapUs : ar_flips_.load(std::memory_order_relaxed) ? 5000 : 12000;
         if (now - loop_start_us_ < min_gap) usleep((useconds_t)(min_gap - (now - loop_start_us_)));
 
         last_msp_ver_ = msp_ver;
