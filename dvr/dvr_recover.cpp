@@ -220,19 +220,23 @@ uint64_t close_gaps(std::vector<Sample>& s, uint64_t end) {
 Bytes plain_moov(const uint8_t* m, size_t n, const std::vector<Sample>& all) {
     uint32_t movie_scale = 0;
     std::vector<uint32_t> ids, scales;          // each trak's track_ID and media timescale, in order
+    std::vector<bool> sound;                    // each trak's handler is 'soun' (the audio track)
     each_box(m, n, [&](const std::string& t, const uint8_t* b, size_t n) {
         if (t == "mvhd" && n >= 24) movie_scale = b[0] == 1 ? be32(b + 20) : be32(b + 12);
         if (t != "trak") return;
         uint32_t id = 0, scale = 0;
+        bool soun = false;
         each_box(b, n, [&](const std::string& t, const uint8_t* b, size_t n) {
             if (t == "tkhd" && n >= 24) id = b[0] == 1 ? be32(b + 20) : be32(b + 12);
             if (t != "mdia") return;
             each_box(b, n, [&](const std::string& t, const uint8_t* b, size_t n) {
                 if (t == "mdhd" && n >= 24) scale = b[0] == 1 ? be32(b + 20) : be32(b + 12);
+                if (t == "hdlr" && n >= 12) soun = memcmp(b + 8, "soun", 4) == 0;
             });
         });
         ids.push_back(id);
         scales.push_back(scale);
+        sound.push_back(soun);
     });
     if (ids.empty() || !movie_scale) return {};
     for (uint32_t sc : scales) if (!sc) return {};
@@ -252,7 +256,11 @@ Bytes plain_moov(const uint8_t* m, size_t n, const std::vector<Sample>& all) {
     for (const Sample& x : per[0]) video += x.duration;
     std::vector<uint64_t> lead(ids.size(), 0), media(ids.size(), 0);
     for (size_t k = 1; k < ids.size(); k++) {
-        lead[k] = close_gaps(per[k], video * scales[k] / scales[0]);
+        // A metadata track's last sample reaches the video's end; an
+        // audio track's does not - one AAC frame stretched over the
+        // seconds after the microphone stopped is not silence a player
+        // can be trusted to render, and the track simply ends.
+        lead[k] = close_gaps(per[k], sound[k] ? 0 : video * scales[k] / scales[0]);
         for (const Sample& x : per[k]) media[k] += x.duration;
     }
     media[0] = video;

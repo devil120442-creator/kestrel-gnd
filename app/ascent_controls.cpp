@@ -12,6 +12,9 @@ void Controls::menu_caps(kestrel_ui::Model& model, bool beeper) {
     // air unit's flight logs, as on the VRX Pro.
     model.menu.hud.card_logs = true;
     model.menu.display.no_signal = true;
+    // DVR > Audio Record: the AR9311 recorder takes the air unit's
+    // microphone (dvr/stream_recorder.cpp); the VRX Pro's does not.
+    model.menu.dvr.audio_record = true;
 }
 
 void Controls::update(kestrel_ui::Model& model, const ControlFacts& f, uint64_t now) {
