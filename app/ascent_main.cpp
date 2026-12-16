@@ -30,6 +30,7 @@
 #include "ui/resources.hpp"
 #include "hal/video_counts.hpp"
 #include "ui/hud_battery.hpp"
+#include "bsp/ascent_board.hpp"
 #include "bsp/bsp.hpp"
 #include "kestrel_gnd_config.h"
 #include "radio/ar8030_link.hpp"
@@ -314,9 +315,14 @@ Options options(int argc, char **argv) {
 display::SessionResult run_session(Options o, Settings& settings, display::ModeTrial& mode, display::AscentCalibration& cal) {
     try {
         platform::StatusLed status_led;
-        // The screen, by the ID in its EDID ("" with none: nothing kept for
-        // it), and what calibration found of it: modes its EDID leaves out
-        // that it showed may be set, as may the one calibration is trying.
+        // The screen, by the ID in its EDID - or, for a built-in panel
+        // that sends none, the fixed ID the board fact gives it
+        // (bsp/ascent_board.hpp), so its calibration profile and Refresh
+        // Sync choice are kept like any screen's. "" with neither:
+        // nothing kept for it. And what calibration found of it: modes
+        // its EDID leaves out that it showed may be set, as may the one
+        // calibration is trying.
+        const bsp::AscentBoardFacts board = bsp::ascent_board();
         std::string screen;
         {
             // Probed: the P1 Nano VRX's HDMI bridge holds no EDID until the
@@ -325,10 +331,12 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             if (::screen_id_probe(id, sizeof(id))) screen = id;
             printf("display: screen %s\n", screen.empty() ? "(no EDID ID)" : screen.c_str());
         }
+        if (screen.empty()) screen = board.fixed_screen_id;
         // DISPLAY > Screen Mode belongs to the screen, as on the VRX Pro:
         // screen_mode_<ID> ("1280x720@60"), unset for Auto - so a screen not
         // seen before starts in Auto, a mode it lists. A screen with no ID
-        // cannot be told from another: it keeps the one mode saved for all
+        // and no fixed board ID cannot be told from another: it keeps the
+        // one mode saved for all
         // (ascent_screen_height/hz). --screen-mode and a calibration step
         // keep the mode they asked for.
         if (!o.explicit_mode && cal.phase != display::AscentCalibration::Phase::Run) {
@@ -682,6 +690,7 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             screen::SyncFacts f;
             f.bits=screen_profile.sync;
             f.clock_follow=true;
+            f.pixel_clock_trim=board.pixel_clock_trim;
             f.calibrated=screen_profile.calibrated();
             f.has_auto=false;   // Auto here picks by the screen alone, never the camera
             f.lead_capable=g_camera_lead_mfps.load(std::memory_order_relaxed)!=0;
