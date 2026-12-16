@@ -15,6 +15,10 @@ namespace dvr::setting {
 inline constexpr Setting<std::string> dvr_dir{"dvr_dir", "/media/dvr"};
 // DVR > Source: the screen (true) or the FPV stream.
 inline constexpr Setting<bool> dvr_screen{"dvr_screen", kDvrScreenDefault};
+// DVR > Audio Record: record the air unit's microphone with the video
+// (CX10 r42, stock air unit + stock radio; sky cmd 43). Default off:
+// off keeps the recording a single-track file exactly as before.
+inline constexpr Setting<bool> dvr_audio_record{"dvr_audio_record", false};
 // A screen recording's codec ("h265" or "h264"), its ceiling in frames a
 // second, and its bitrate, kbps.
 inline constexpr Setting<std::string> dvr_screen_codec{"dvr_screen_codec", "h265"};

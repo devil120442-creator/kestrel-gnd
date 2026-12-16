@@ -42,14 +42,14 @@ kestrel_ui::Prompt OSD::prompt_now() {
         std::string what = screen_mode_label(i);
         if (!i && dev && dev->has_output())
             what = text("Auto: %dx%d @ %d Hz", dev->mode().w, dev->mode().h, dev->mode().hz);
-        return {"KEEP THIS SCREEN MODE?", what, {"Nothing to do if the picture is wrong: it goes back by itself."},
-                {{"ENTER", "Keep"}, {"BACK", "Go back"}}, text("%d s", screen_confirm_left_s()), ""};
+        return {"保留此螢幕模式？", what, {"畫面不對時不用做任何事：會自行返回。"},
+                {{"ENTER", "保留"}, {"BACK", "返回"}}, text("%d s", screen_confirm_left_s()), ""};
     }
     if (sync_confirm_)
-        return {"KEEP THIS REFRESH SYNC?", refresh_sync_label(refresh_sync().mode),
-                {text("Nothing to do if the picture is wrong: it goes back to %s by itself.",
+        return {"保留此刷新同步？", refresh_sync_label(refresh_sync().mode),
+                {text("畫面不對時不用做任何事：會自行返回 %s。",
                       refresh_sync_label(sync_confirm_prev_))},
-                {{"ENTER", "Keep"}, {"BACK", "Go back"}}, text("%d s", sync_confirm_left_s()), ""};
+                {{"ENTER", "保留"}, {"BACK", "返回"}}, text("%d s", sync_confirm_left_s()), ""};
     return {};
 }
 

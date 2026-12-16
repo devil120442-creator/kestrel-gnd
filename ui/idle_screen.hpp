@@ -12,12 +12,12 @@
 
 namespace kestrel_ui {
 
-// The idle screen's word under the wordmark: "HD" in the text colour, "Ready"
+// The idle screen's word under the wordmark: "HD" in the text colour, "就緒"
 // in the accent.
 struct IdleReady { const char* lead; const char* word; };
-inline IdleReady idle_ready() { return {"HD", "Ready"}; }
+inline IdleReady idle_ready() { return {"HD", "就緒"}; }
 
-inline const char* lock_heading() { return "ACQUIRING VIDEO"; }
+inline const char* lock_heading() { return "取得影像中"; }
 // The lock screen's second line: which stage the link is actually in. A stall
 // is worth seeing - stuck on SEARCHING and stuck on WAITING FOR KEYFRAME are
 // different problems. linked: the radio's link is up; mhz its channel (0: not
@@ -25,10 +25,10 @@ inline const char* lock_heading() { return "ACQUIRING VIDEO"; }
 // receiver cannot tell, true); telemetry: the flight controller's arrives
 // (fresh, 3 s).
 inline std::string lock_stage(bool linked, int mhz, bool asked, bool telemetry) {
-    if (!linked && !telemetry) return "SEARCHING";
-    if (linked && !asked) return mhz > 0 ? "LINK " + std::to_string(mhz) + " MHz" : std::string("LINK UP");
-    if (!telemetry) return "HANDSHAKE";
-    return "WAITING FOR KEYFRAME";
+    if (!linked && !telemetry) return "搜尋中";
+    if (linked && !asked) return mhz > 0 ? "LINK " + std::to_string(mhz) + " MHz" : std::string("已連線");
+    if (!telemetry) return "握手中";
+    return "等待關鍵幀";
 }
 
 // The pairing window (gnd::BindState) in words: a headline and the line under
@@ -39,16 +39,16 @@ inline BindText bind_text(int state, int secs_left, unsigned peer) {
     char b[48];
     switch (state) {
     case gnd::BIND_RUNNING:
-        std::snprintf(b, sizeof b, "BINDING   %ds", secs_left);
-        return {b, "Push the bind button on the air unit  -  bind again to cancel"};
+        std::snprintf(b, sizeof b, "配對中   %d 秒", secs_left);
+        return {b, "按天空端配對鍵  -  再按配對取消"};
     case gnd::BIND_OK:
-        std::snprintf(b, sizeof b, "%02X:%02X:%02X:%02X   saved", (peer >> 24) & 0xFF, (peer >> 16) & 0xFF,
+        std::snprintf(b, sizeof b, "%02X:%02X:%02X:%02X   已保存", (peer >> 24) & 0xFF, (peer >> 16) & 0xFF,
                       (peer >> 8) & 0xFF, peer & 0xFF);
-        return {"BOUND", b};
+        return {"已配對", b};
     // Not a failure: the radio started hearing an air unit, so the window had
     // nothing left to look for.
-    case gnd::BIND_LINKED: return {"ALREADY LINKED", "an air unit is already connected"};
-    case gnd::BIND_FAILED: return {"NO AIR UNIT FOUND", "Push the bind button on the air unit"};
+    case gnd::BIND_LINKED: return {"已連線", "天空端已連接"};
+    case gnd::BIND_FAILED: return {"找不到天空端", "按天空端配對鍵"};
     default: return {};
     }
 }

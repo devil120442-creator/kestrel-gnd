@@ -49,17 +49,17 @@ public:
 
     // OK on the row. `busy`: why it cannot be now (recording, armed), or "".
     std::string enter(uint64_t now_us, const std::string& busy) {
-        if (formatting_) throw std::runtime_error("Formatting; the receiver restarts when it is done");
+        if (formatting_) throw std::runtime_error("格式化中；完成後接收機重啟");
         if (!busy.empty()) { armed_until_us_ = 0; result_ = busy; throw std::runtime_error(busy); }
         result_.clear();
-        const std::string ask = "Erases everything on the " + info_.text + ". Press OK again within 5 seconds.";
+        const std::string ask =  "清除一切於 " + info_.text + "。5 秒內再按 OK。";
         if (now_us >= armed_until_us_) {
             info_ = Card::check();
             checked_ = true;
             if (!info_.ok) throw std::runtime_error(info_.text);
             armed_at_us_ = now_us;
             armed_until_us_ = now_us + uint64_t(Card::arm_ms) * 1000;
-            return "Erases everything on the " + info_.text + ". Press OK again within 5 seconds.";
+            return  "清除一切於 " + info_.text + "。5 秒內再按 OK。";
         }
         if (now_us < armed_at_us_ + uint64_t(Card::gap_ms) * 1000) return ask;
         armed_until_us_ = 0;
@@ -78,13 +78,13 @@ public:
         const bool ok = !checked_ || info_.ok;   // not looked at yet: OK checks it
         c.enabled = ok && !formatting_;
         const bool arm = armed(now_us);
-        c.hint = formatting_ || !ok ? "" : arm ? "ENTER: ERASE ALL" : "ENTER: FORMAT";
+        c.hint = formatting_ || !ok ? "" : arm ? "ENTER：全部清除" : "ENTER：格式化";
         c.text = formatting_ ? "FORMATTING" : c.hint;
-        c.reason = formatting_ ? "Formatting."
+        c.reason = formatting_ ? "格式化中。"
                  : !checked_ ? result_
-                 : arm ? "Erases everything on the " + info_.text + ". Press OK again within 5 seconds."
+                 : arm ?  "清除一切於 " + info_.text + "。5 秒內再按 OK。"
                  : !result_.empty() ? result_
-                 : info_.ok ? "This card: " + info_.text + "." : info_.text + ".";
+                 : info_.ok ?  "此卡：" + info_.text + "." : info_.text + ".";
     }
 
 private:

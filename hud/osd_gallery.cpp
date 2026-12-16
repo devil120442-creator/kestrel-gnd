@@ -449,19 +449,19 @@ void OSD::gallery_release() {
 
 void OSD::gallery_prewarm() {
     static const char* const words[] = {
-        "GALLERY", "LIVE", "LAST FRAME", "NO VIDEO", "NO PREVIEW YET", "READING THE CARD",
-        "NO RECORDINGS YET", "Receiving video", "Video stopped", "No video yet", "<", ">",
-        "LEFT / RIGHT  BROWSE        ENTER  OPEN        BACK  LIVE",
-        "LEFT / RIGHT  SEEK 5 S        ENTER  PAUSE        BACK  GALLERY",
-        "PAUSED", "ENDED - ENTER TO REPLAY", "1 / 1", "0:00",
-        "LEFT / RIGHT  BROWSE      ENTER  PLAY      DOWN  DELETE      BACK  LIVE",
+        "GALLERY", "LIVE", "最後幀", "NO VIDEO", "尚無預覽", "讀取記憶卡中",
+        "尚無錄影檔", "接收影像中", "影像已停止", "尚無影像", "<", ">",
+        "左右 瀏覽        ENTER 開啟        BACK 即時畫面",
+        "左右 快轉 5 秒        ENTER 暫停        BACK 相簿",
+        "PAUSED", "已結束 - ENTER 重播", "1 / 1", "0:00",
+        "左右 瀏覽      ENTER 播放      下 刪除      BACK 即時畫面",
         "CANCEL", "DELETE",
-        "STATS", "Latency, frame pacing and link, live", "LATENCY", "SMOOTH", "SHOWN/DECODED", "fps", "LOST",
-        "MCS / SNR", "VIDEO", "LINK USE", "VTX TEMP", "VRX TEMP", "worst", "latency distribution",
-        "Exp", "Read", "Enc", "RF", "Dec", "Disp", "ms", "I", "Mb", "link", "p50", "p99", "now", "air power", "bandwidth", "channel", "frame spacing", "a frame late",
-        "0", "20", "40", "60", "80", "100", "-10 s", "-1 min", "-3 min", "WAITING FOR VIDEO",
-        "frame spacing", "n/a (needs vsync)", "skipped", "resent", "RESENT", "--", "slices timelines", "slice timeline",
-        "| vblank  : mid-screen", "SCREEN MODE", "CURRENT",
+        "STATS", "延遲、幀節奏與鏈路，即時", "LATENCY", "SMOOTH", "顯示/解碼", "fps", "LOST",
+        "MCS / SNR", "VIDEO", "鏈路使用率", "天空端溫度", "眼鏡溫度", "worst", "延遲分布",
+        "Exp", "Read", "Enc", "RF", "Dec", "Disp", "ms", "I", "Mb", "link", "p50", "p99", "now", "天空端功率", "bandwidth", "channel", "幀間隔", "幀遲到",
+        "0", "20", "40", "60", "80", "100", "-10 s", "-1 min", "-3 min", "等待影像",
+        "幀間隔", "不適用（需要 vsync）", "skipped", "resent", "RESENT", "--", "分條時間軸", "分條時間軸",
+        "| vblank  : mid-screen", "螢幕模式", "CURRENT",
         "1080p", "720p",
     };
     for (const char* w : words) canvas_->cache_text(w);
@@ -724,7 +724,7 @@ bool OSD::render_gallery(int W, int H) {
         // Pictures a second, now (not the window's average): shown, of those
         // decoded - the ones overtaken before their refresh are never shown.
         snprintf(b, sizeof(b), "%.0f/%.0f", sh.fps_now, sh.fps_dec_now);
-        chip(kx0, "SHOWN/DECODED", b);
+        chip(kx0, "顯示/解碼", b);
         text("fps", X(kx0) + text_width(b, 16 * fs) + 3 * m, Yd(40), 10 * fs, 0, quiet, A);
         snprintf(b, sizeof(b), "%.1f", sh.video_now);      // the video's, Mbps
         chip(130, "BITRATE", b);
@@ -774,7 +774,7 @@ bool OSD::render_gallery(int W, int H) {
                 return x;
             };
             snprintf(b, sizeof(b), "%.0f%%", sh.link_use);
-            fig(kx0, "LINK USE", b);
+            fig(kx0, "鏈路使用率", b);
             snprintf(b, sizeof(b), "%u", (unsigned)sh.lost_total);
             fig(104, "LOST", b);
             // Blocks the air radio sent again in the window (Open8030 at both
@@ -786,8 +786,8 @@ bool OSD::render_gallery(int W, int H) {
                 else snprintf(b, sizeof(b), "%u", (unsigned)sh.resent_blocks);
                 fig(rx, "RESENT", b, sh.resend_known && sh.stall_frames ? red : nullptr);
             }
-            const float vrx = temp(kx1, "VRX TEMP", sh.vrx_temp_c);
-            temp(vrx - 16, "VTX TEMP", sh.vtx_temp_c);
+            const float vrx = temp(kx1, "眼鏡溫度", sh.vrx_temp_c);
+            temp(vrx - 16, "天空端溫度", sh.vtx_temp_c);
         }
 
         // the latency chart's axes
@@ -814,7 +814,7 @@ bool OSD::render_gallery(int W, int H) {
         {
             float x = X(kx0);
             auto put = [&](const char* t, const float* col) { text(t, x, Yd(kchY - 6), 9 * fs, 0, col, A); x += text_width(t, 9 * fs) + 7 * m; };
-            put("frame spacing", quiet);
+            put("幀間隔", quiet);
             if (sh.pacing && sh.sp_n && sh.sp_src_ms > 0) {
                 const float n = (float)sh.sp_n;
                 auto pct = [&](uint32_t c) { return 100.0f * (float)c / n; };
@@ -826,7 +826,7 @@ bool OSD::render_gallery(int W, int H) {
                          1000.0f / sh.sp_src_ms, sh.sp_src_nominal ? " (nominal)" : "");
                 put(b, quiet);
             } else {
-                put("n/a (needs vsync)", quiet);
+                put("不適用（需要 vsync）", quiet);
             }
         }
         // What the stems over the chart are, and the ticks along its top.
@@ -877,9 +877,9 @@ bool OSD::render_gallery(int W, int H) {
                 text(label, X(kx + 14), Yd(klb - klh - 7), 11 * fs, 0, ink, A);
                 kx += 14 + text_width(label, 11 * fs) / m + 4 + 14;
             };
-            key("video rate", data, 0);
-            key("link capacity", white, 1);
-            key("lost pictures", red, 2);
+            key("影像碼率", data, 0);
+            key("鏈路容量", white, 1);
+            key("遺失畫面", red, 2);
             key("distance", violet, 1);
         }
         {
@@ -924,8 +924,8 @@ bool OSD::render_gallery(int W, int H) {
             if (sh.screen_mode_hz > 0) snprintf(b, sizeof(b), "%dp@%ld", sh.screen_h, std::lround(sh.screen_mode_hz));
             else snprintf(b, sizeof(b), "%dp", sh.screen_h);
             float x = X(khx);
-            text("SCREEN MODE", x, y, sf, 0, quiet, A);
-            x += text_width("SCREEN MODE", sf) + 3 * m;
+            text("螢幕模式", x, y, sf, 0, quiet, A);
+            x += text_width("螢幕模式", sf) + 3 * m;
             text(b, x, y, sf, 0, ink, A);
             x += text_width(b, sf) + 10 * m;
             if (sh.screen_hz > 0) {
@@ -937,19 +937,19 @@ bool OSD::render_gallery(int W, int H) {
         if (sh.sync_mode >= 0) {
             const float sf = 10 * fs, y = Yd(149.5f);
             float x = X(khx);
-            text("REFRESH SYNC", x, y, sf, 0, quiet, A);
-            x += text_width("REFRESH SYNC", sf) + 3 * m;
+            text("刷新同步", x, y, sf, 0, quiet, A);
+            x += text_width("刷新同步", sf) + 3 * m;
             const char* mode = sh.sync_name ? sh.sync_name : "";
             text(mode, x, y, sf, 0, ink, A);
             x += text_width(mode, sf) + 10 * m;
             if (sh.sync_mode > 0) {
-                std::string st = sh.sync_holding ? "in step" : sh.sync_why ? sh.sync_why : "not in step";
+                std::string st = sh.sync_holding ? "in step" : sh.sync_why ? sh.sync_why : "未同步";
                 const float room = X(khx + khw) - x;
                 while (st.size() > 4 && text_width(st.c_str(), sf) > room) { st.resize(st.size() - 4); st += "..."; }
                 text(st.c_str(), x, y, sf, 0, sh.sync_holding ? lime : amber, A);
             }
         }
-        text("latency distribution", X(khx), Yd(khy - 4), 11 * fs, 0, quiet, A);
+        text("延遲分布", X(khx), Yd(khy - 4), 11 * fs, 0, quiet, A);
         {
             uint32_t hm = 1;
             for (int i = 0; i < StatsView::kBins; i++) hm = std::max(hm, sh.hist[i]);
@@ -1118,7 +1118,7 @@ bool OSD::render_gallery(int W, int H) {
                     const SliceStages& q = sh.sl_p50[r];
                     end = std::max(end, q.off + q.enc + q.rf + q.dec + q.disp);
                 }
-                text("slices timelines", X(464), Yd(240), 11 * fs, 0, quiet, A);
+                text("分條時間軸", X(464), Yd(240), 11 * fs, 0, quiet, A);
                 // the exposures before the slices' starts: the timeline from the earliest
                 for (int r = 0; r < ns; r++) tz = std::min(tz, sh.sl_p50[r].off - sh.sl_p50[r].exp);
                 if (end > 0.05f) {
@@ -1157,7 +1157,7 @@ bool OSD::render_gallery(int W, int H) {
                 const bool one_slice = sh.nslices == 1;
                 const float ex = one_slice ? sh.sl_p50[0].exp : 0.0f;
                 if (one_slice) { wt[0] = std::min(sh.sl_p50[0].enc_read, st[0]); tz = -ex; }
-                text("slice timeline", X(464), Yd(240), 11 * fs, 0, quiet, A);
+                text("分條時間軸", X(464), Yd(240), 11 * fs, 0, quiet, A);
                 if (tot > 0.05f) {
                     const float k = (bx1 - bx0) / (tot - tz);
                     bar(250, 16, 0, st, wt, ex, k);
@@ -1167,8 +1167,8 @@ bool OSD::render_gallery(int W, int H) {
                     one.enc = st[0]; one.rf = st[1]; one.dec = st[2]; one.disp = st[3];
                     one.dec_wait = wt[2]; one.disp_wait = wt[3];
                     one.exp = ex; one.enc_read = one_slice ? wt[0] : 0.0f;
-                    table(&one, 1, "slowest slice", "", &sh.p50, &sh.p99);
-                    if (st[0] <= 0.0f) text("air unit's part in RF", X(bx1), Yd(328), tf, 2, quiet, A);
+                    table(&one, 1, "最慢分條", "", &sh.p50, &sh.p99);
+                    if (st[0] <= 0.0f) text("天空端射頻部分", X(bx1), Yd(328), tf, 2, quiet, A);
                 }
             }
         }
@@ -1526,7 +1526,7 @@ bool OSD::render_gallery(int W, int H) {
                 fill(pip.x - pip.w * 0.5f, pip.y - pip.h * 0.5f, pip.w, pip.h, tile_bg, A);
             }
             ring(pip, 3 * m, accent, A);
-            if (live_pic) pill(live_fresh ? "LIVE" : "LAST FRAME", pip.x - pip.w * 0.5f + 4 * m, pip.y - pip.h * 0.5f + 4 * m,
+            if (live_pic) pill(live_fresh ? "LIVE" : "最後幀", pip.x - pip.w * 0.5f + 4 * m, pip.y - pip.h * 0.5f + 4 * m,
                                8 * m, live_fresh ? accent : quiet, 0.95f, ground, A);
             // The video mode, by the decoded picture's height, in the other corner.
             const uint32_t vh = osd_vars.video_height;
@@ -1611,7 +1611,7 @@ bool OSD::render_gallery(int W, int H) {
         } else if (tex) {
             tex_quad(tex, fit(r, (float)tw / (float)thh), a);
         } else {
-            text("NO PREVIEW YET", r.x, r.y + 5 * u, 22 * u * (r.w / (0.6f * W)) * 1.4f, 1, quiet, a);
+            text("尚無預覽", r.x, r.y + 5 * u, 22 * u * (r.w / (0.6f * W)) * 1.4f, 1, quiet, a);
         }
         if (!zooming && r.w > 0) {
             // length, bottom right
@@ -1672,7 +1672,7 @@ bool OSD::render_gallery(int W, int H) {
         }
         if (live_selected && pt <= 0) ring(lr, 4 * u, accent, k);
         // the badge: only on a tile, not on the picture filling the screen
-        const std::string tag = !live_pic ? "" : (live_fresh ? "LIVE" : "LAST FRAME");
+        const std::string tag = !live_pic ? "" : (live_fresh ? "LIVE" : "最後幀");
         if (!tag.empty() && strip_a > 0.003f)
             pill(tag, lx + 8 * u, ly + 8 * u, 22 * u, live_fresh ? accent : quiet, 0.95f, ground, strip_a);
     };
@@ -1697,7 +1697,7 @@ bool OSD::render_gallery(int W, int H) {
     if (words_a > 0.003f) {
         const float m = 48 * uw;
         text("GALLERY", m, 70 * uw, 34 * uw, 0, ink, words_a);
-        if (s.loading) text("READING THE CARD", W * 0.5f, 70 * uw, 24 * uw, 1, quiet, words_a);
+        if (s.loading) text("讀取記憶卡中", W * 0.5f, 70 * uw, 24 * uw, 1, quiet, words_a);
 
 
         // what is selected
@@ -1705,10 +1705,10 @@ bool OSD::render_gallery(int W, int H) {
         std::string l1, l2;
         if (it.live) {
             l1 = "LIVE";
-            l2 = live_fresh ? "Receiving video" : (live_pic ? "Video stopped" : "No video yet");
+            l2 = live_fresh ? "接收影像中" : (live_pic ? "影像已停止" : "尚無影像");
         } else if (it.stats) {
             l1 = "STATS";
-            l2 = "Latency, frame pacing and link, live";
+            l2 = "延遲、幀節奏與鏈路，即時";
         } else {
             l1 = Gallery::stamp_label(it.name);
             if (l1.empty()) l1 = it.name;
@@ -1722,7 +1722,7 @@ bool OSD::render_gallery(int W, int H) {
         const bool none = std::none_of(items.begin(), items.end(),
                                        [](const Gallery::Item& x) { return !x.live && !x.stats; });
         if (none && !s.loading)
-            text("NO RECORDINGS YET", W * 0.5f, 0.82f * H + 76 * uw, 24 * uw, 1, quiet, words_a);
+            text("尚無錄影檔", W * 0.5f, 0.82f * H + 76 * uw, 24 * uw, 1, quiet, words_a);
 
         const float cy = 0.42f * H;
         if (s.sel > 0)        text("<", 0.025f * W, cy + 14 * uw, 52 * uw, 0, ink, words_a);
@@ -1789,10 +1789,10 @@ bool OSD::render_gallery(int W, int H) {
         fill(bx, by - 3 * uw, bw * frac, 6 * uw, accent, a);
         text(Gallery::duration_label(pos_ms / 1000.0), bx - 14 * uw, by + 9 * uw, 26 * uw, 2, ink, a);
         text(Gallery::duration_label(it.duration), bx + bw + 14 * uw, by + 9 * uw, 26 * uw, 0, quiet, a);
-        const char* state = s.ended ? "ENDED - ENTER TO REPLAY" : (s.paused ? "PAUSED" : "");
+        const char* state = s.ended ? "已結束 - ENTER 重播" : (s.paused ? "PAUSED" : "");
         if (state[0]) text(state, W * 0.5f, H * 0.5f, 40 * uw, 1, ink, a);
         {
-            const char* keys = "LEFT / RIGHT  SEEK 5 S        ENTER  PAUSE        BACK  GALLERY";
+            const char* keys = "左右 快轉 5 秒        ENTER 暫停        BACK 相簿";
             float kf = 24 * uw;
             const float kw = text_width(keys, kf);
             if (kw > W - 2 * m) kf *= (W - 2 * m) / kw;

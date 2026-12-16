@@ -234,7 +234,7 @@ size_t spots_bytes(const HudData& data) {
     for (const auto& p : data.panels) write_content(w, p.content);
     return w.out.size();
 }
-HudData decode_data(const std::vector<uint8_t>& bytes) {
+static HudData decode_data_new(const std::vector<uint8_t>& bytes) {
     Reader r{bytes}; HudData data; data.enabled = r.flag(); data.show_status = r.flag();
     data.theme = int(r.u(4)); if (data.theme < 0 || data.theme > 255) throw std::runtime_error("Invalid HUD theme");
     data.status = r.text();
@@ -300,6 +300,53 @@ HudData decode_data(const std::vector<uint8_t>& bytes) {
             data.panels[side].content = legacy_content(legacy[side], side == 0, data.panels[side].fresh, data.panels[side].primary_blink_dim);
     r.end(); return data;
 }
+// CX10 r69: recordings made by the pre-rebase runtime (ac54934 zh) store
+// hud_v1 in the old panel layout (detail1_quiet flag; tail texts are
+// detail1_tail/detail2_tail/recording; 4 alerts; no arena). Upstream
+// decode rejects them, so gallery playback showed HUD unavailable.
+// Fall back to the old layout and map fields onto the new panels.
+static HudData decode_data_legacy(const std::vector<uint8_t>& bytes) {
+    Reader r{bytes}; HudData data; data.enabled = r.flag(); (void)r.flag(); data.show_status = r.flag();
+    data.theme = int(r.u(4)); if (data.theme < 0 || data.theme > 255) throw std::runtime_error("Invalid HUD theme");
+    data.status = r.text();
+    std::array<LegacyPanel, 2> legacy;
+    for (int side = 0; side < 2; ++side) {
+        auto& p = data.panels[side]; auto& l = legacy[side];
+        p.visible = r.flag(); p.picked = r.flag(); p.fresh = r.flag(); p.armed = r.flag(); p.primary_blink_dim = r.flag();
+        for (auto* v : {&p.shade, &p.rule, &p.block, &p.dim, &p.rail_dim, &l.upper_level, &l.lower_level, &p.state_opacity}) *v = r.fraction();
+        for (auto* s : {&l.primary, &l.primary_unit, &l.secondary, &l.secondary_unit, &p.state, &l.upper_label, &l.lower_label, &l.detail1, &l.detail2}) *s = r.text();
+    }
+    data.simulated = r.flag(); const size_t count = r.u(2);
+    if (count > 24) throw std::runtime_error("Too many HUD metrics");
+    uint32_t seen = 0;
+    for (size_t i = 0; i < count; ++i) {
+        HudMetric item; const auto id = r.u(2);
+        if (!id || id > uint16_t(HudMetricId::UiCadence) || (seen & (1u << id))) throw std::runtime_error("Invalid/duplicate HUD metric");
+        seen |= 1u << id; item.id = HudMetricId(id); item.valid = r.flag(); item.metered = r.flag(); item.level = r.fraction();
+        item.label = r.text(); item.value = r.text(); item.unit = r.text(); const size_t labels = r.u(1);
+        if (labels > 6) throw std::runtime_error("Too many HUD scale labels");
+        for (size_t j = 0; j < labels; ++j) item.scale.push_back(r.text());
+        data.metrics.push_back(std::move(item));
+    }
+    data.text_scale=int(r.u(1));
+    if(data.text_scale<5 || data.text_scale>20) throw std::runtime_error("Invalid HUD text scale");
+    for (int side = 0; side < 2; ++side) {
+        auto& p = data.panels[side]; auto& l = legacy[side];
+        l.detail1_tail = r.text(); l.detail2_tail = r.text(); p.rec_failed = r.text();
+        for (auto* alert : {&l.detail1_alert, &l.detail2_alert, &l.lower_alert, &l.supply_alert}) {
+            *alert = int(r.u(1));
+            if (*alert > 2) throw std::runtime_error("Invalid HUD alert");
+        }
+    }
+    for (int side = 0; side < 2; ++side)
+        data.panels[side].content = legacy_content(legacy[side], side == 0, data.panels[side].fresh, data.panels[side].primary_blink_dim);
+    r.end(); return data;
+}
+HudData decode_data(const std::vector<uint8_t>& bytes) {
+    try { return decode_data_new(bytes); }
+    catch (const std::exception&) { return decode_data_legacy(bytes); }
+}
+
 Rect unite(const Rect& a, const Rect& b) {
     if (a.empty()) return b;
     if (b.empty()) return a;

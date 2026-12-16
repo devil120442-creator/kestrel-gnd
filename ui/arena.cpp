@@ -34,15 +34,15 @@ Panel left(const Input& in, const Palette& p) {
     float y = 0.07f;
     // With the air delay measured the whole way, capture to scan-out; else
     // arrival to vblank only, and labelled so.
-    const char* label = in.to_scanout ? "LATENCY (to scan-out)" : "LATENCY (gnd)";
+    const char* label = in.to_scanout ? "延遲（至掃描輸出）" : "延遲（地面端）";
     std::string latency;
     if (in.video_active && in.latency_ms > 0) {
         latency = format("%s: %.1fms", label, in.latency_ms);
         if (in.have_latency_max) latency += format(" | MAX: %.1fms", in.latency_max_ms);
     } else if (in.video_active) {
-        latency = in.have_latency_max ? "LATENCY (gnd): -- | MAX: --" : format("%s: --", label);
+        latency = in.have_latency_max ? "延遲（地面端）: -- | MAX: --" : format("%s: --", label);
     } else {
-        latency = in.have_latency_max ? "LATENCY (gnd): 0.0ms | MAX: 0.0ms" : format("%s: --", label);
+        latency = in.have_latency_max ? "延遲（地面端）: 0.0ms | MAX: 0.0ms" : format("%s: --", label);
     }
     out.rows.push_back({y, 0.07f, {latency, grey(dim)}, {}});
     y += 0.085f;
@@ -50,10 +50,10 @@ Panel left(const Input& in, const Palette& p) {
     if (in.full && in.have_breakdown) {
         std::string text;
         if (!in.have_stages) text = in.video_active && in.have_air && in.latency_ms > 0 ?
-            format("[air:%.1f, ground:%.1f]", in.air_ms, std::max(0.0f, in.latency_ms - in.air_ms)) : std::string();
-        else if (!in.video_active) text = "[dec:0.0, disp:0.0]  (ground)";
+            format("[天空:%.1f, 地面:%.1f]", in.air_ms, std::max(0.0f, in.latency_ms - in.air_ms)) : std::string();
+        else if (!in.video_active) text = "[dec:0.0, disp:0.0]  (地面)";
         else if (in.have_air) text = format("[air:%.1f, dec:%.1f, disp:%.1f]", in.air_ms, in.dec_ms, in.disp_ms);
-        else text = format("[dec:%.1f, disp:%.1f]  (ground)", in.dec_ms, in.disp_ms);
+        else text = format("[dec:%.1f, disp:%.1f]  (地面)", in.dec_ms, in.disp_ms);
         if (!text.empty()) {
             out.rows.push_back({y, 0.058f, {text, grey(dim * 0.8f)}, {}});
             y += 0.09f;

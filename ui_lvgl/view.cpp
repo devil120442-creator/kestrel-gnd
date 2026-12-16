@@ -148,8 +148,8 @@ View::View(const Controller& controller, int w, int h, const std::string& assets
     lv_obj_remove_flag(channel_,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(channel_,draw_event,LV_EVENT_DRAW_MAIN,this);
     lv_obj_add_flag(channel_,LV_OBJ_FLAG_HIDDEN);
-    // The idle status word ("Ready", or the live binding state) over the idle
-    // artwork, where the artwork used to bake "Ready".
+    // The idle status word ("就緒", or the live binding state) over the idle
+    // artwork, where the artwork used to bake "就緒".
     status_=lv_obj_create(screen_);
     lv_obj_remove_style_all(status_);
     lv_obj_remove_flag(status_,LV_OBJ_FLAG_SCROLLABLE);
@@ -617,7 +617,7 @@ void View::draw_channel(lv_layer_t* layer) {
         for(const auto& c:scan.readings) if(c.mhz==cursor) selected=&c;
         std::string line=std::to_string(cursor)+" MHz";
         if(selected) line+=selected->dbm?"   "+std::to_string(selected->dbm)+" dBm, 30 s peak "+std::to_string(selected->peak_dbm):
-                                         std::string("   NOT MEASURED");
+                                         std::string("   未測量");
         if(selected) line+="   "+selected->rule;
         label(line,pad,top+40*u,23,theme.text);
     }
@@ -648,8 +648,8 @@ void View::draw_channel(lv_layer_t* layer) {
         if(chosen || i%std::max<size_t>(1,scan.readings.size()/12)==0)
             label(std::to_string(c.mhz),x,bottom+26*u,14,theme.quiet);
     }
-    label("LEFT / RIGHT  Select     UP  Quietest     DOWN  Current     OK  Apply     BACK  Close",pad,height_-46*u,20,theme.text);
-    label(!scan.fresh?"Scan stale; waiting for radio":model_.feedback,pad,height_-17*u,18,theme.quiet);
+    label("左右 選擇     上 最安靜     下 目前     OK 套用     BACK 關閉",pad,height_-46*u,20,theme.text);
+    label(!scan.fresh?"掃描已過期；等待無線電":model_.feedback,pad,height_-17*u,18,theme.quiet);
 }
 void View::draw_prompt(lv_layer_t* layer) {
     const float u = unit();
@@ -663,7 +663,7 @@ void View::draw_prompt(lv_layer_t* layer) {
 }
 
 void View::draw_status(lv_layer_t* layer) {
-    // Where the artwork used to bake "Ready": the idle word ("HD Ready"), same
+    // Where the artwork used to bake "就緒": the idle word ("HD 就緒"), same
     // font, size and place, or the pairing window's headline and the line
     // under it, in every receiver's words (ui/idle_screen.hpp).
     const auto& theme = hud_theme_at(model_.theme);
@@ -917,11 +917,11 @@ void View::draw_gallery(lv_layer_t* layer) {
     if(playing) {
         const float bar=140*uw;
         rect(layer,0,0,width_,int(bar),theme.ground,.88f);
-        const std::string state=model_.backend.playback_seeking?"SEEKING":model_.backend.playback_paused?"PAUSED":"PLAYBACK";
+        const std::string state=model_.backend.playback_seeking?"搜尋中":model_.backend.playback_paused?"暫停":"播放";
         label(state,32*u,42*uw,26,theme.accent);
         label(model_.backend.media.playback_id,32*u+text_.canvas_advance(state,26*uw)+40*uw,42*uw,22,theme.text);
         const auto elapsed=model_.backend.playback_position_us/1000000,total=model_.backend.playback_duration_us/1000000;
-        label(std::to_string(elapsed)+" / "+std::to_string(total)+" s   LEFT/RIGHT: keyframe   OK: pause/resume   BACK: gallery   DOWN: bar   UP: HUD " + std::string(!model_.backend.playback_hud?"UNAVAILABLE":model_.playback_hud_enabled?"ON":"OFF"),32*u,82*uw,20,theme.text);
+        label(std::to_string(elapsed)+" / "+std::to_string(total)+" 秒   左右：關鍵幀   OK：暫停/繼續   BACK：相簿   下：進度列   上：HUD " + std::string(!model_.backend.playback_hud?"不可用":model_.playback_hud_enabled?"ON":"OFF"),32*u,82*uw,20,theme.text);
         const int left=int(32*u),right=width_-left;
         const auto duration=model_.backend.playback_duration_us;
         const double progress=duration?double(std::min(model_.backend.playback_position_us,duration))/duration:0;
@@ -931,7 +931,7 @@ void View::draw_gallery(lv_layer_t* layer) {
         if(head>left)rect(layer,left,int(108*uw),head-left,track,theme.accent,1);
         rect(layer,std::clamp(head-track/2,left,right-track),int(101*uw),track,int(20*uw),theme.text,1);
         if(!model_.backend.playback_error.empty())label(model_.backend.playback_error,32*u,bar+35*uw,24,theme.accent);
-        else if(!model_.backend.playback_telemetry_error.empty())label("Recorded HUD unavailable",32*u,bar+35*uw,24,theme.accent);
+        else if(!model_.backend.playback_telemetry_error.empty())label("錄製 HUD 不可用",32*u,bar+35*uw,24,theme.accent);
         return;
     }
     draw_strip(layer);
@@ -1082,8 +1082,8 @@ void View::draw_menu(lv_layer_t* layer) {
     rect(layer, x, y, w, std::max(1, int(3 * u)), th.accent, menu_progress_);
     if (menu_progress_ <= 0.5f) return;
     const float content_alpha = (menu_progress_ - 0.5f) * 2;
-    text_.canvas(layer, active_menu_side_ ? "AIR UNIT" : "GROUND UNIT", pad, pad + 14 * u, 15 * u, false, th.accent, content_alpha, x, y);
-    float tab_x = pad;
+    text_.canvas(layer, active_menu_side_ ? "天空端" : "地面端", pad, pad + 14 * u, 15 * u, false, th.accent, content_alpha, x, y);
+    int tab_x = pad;
     const auto tabs = menu_model.side_tabs();
     // The section names share the blade's width: at the larger scales they
     // are set smaller (with their gaps) rather than run off its edge.
@@ -1399,7 +1399,7 @@ void View::update(uint64_t now) {
     const float next = model_.hud_visible() ? menu_progress_ + std::clamp(target - menu_progress_, -dt / 0.24f, dt / 0.24f) : 0;
     const bool moving = next != menu_progress_;
     const bool wing_visibility_changed = (menu_progress_ == 0) != (next == 0);
-    // The wordmark and "Ready" move into the part of the picture an unfolded
+    // The wordmark and "就緒" move into the part of the picture an unfolded
     // blade leaves free, as on the VRX Pro (draw_idle_title: 0.34 of the
     // half-width, eased), and back as it folds. Not for the channel page or
     // the trick library, which are not a blade up one side.
@@ -1430,7 +1430,7 @@ void View::update(uint64_t now) {
     if(model_.channel_open && (old_channel_!=model_.channel_open || channel_revision_!=model_.backend.channels.revision ||
                               menu_version_!=model_.menu_version || old_theme_!=model_.theme)) lv_obj_invalidate(channel_);
     old_channel_=model_.channel_open; channel_revision_=model_.backend.channels.revision;
-    // The idle status word: "HD Ready" shows wherever the idle artwork does;
+    // The idle status word: "HD 就緒" shows wherever the idle artwork does;
     // the pairing window's words whatever is up (its results come with a
     // link). Repaint it when it appears, the bind state or its countdown
     // changes, or the theme changes.

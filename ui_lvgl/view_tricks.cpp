@@ -333,7 +333,7 @@ void View::draw_tricks(lv_layer_t* layer) {
         if (ts.new_best && ca >= 1450) {
             const float b = clamp01((ca - 1450) / 200.0f) * (0.8f + 0.2f * std::sin(ca / 1000.0f * 6.0f));
             box(layer, x0 + 330 * u, y0 + 76 * u, 168 * u, 46 * u, 23 * u, kLime, a * b);
-            trick_text(layer, "NEW BEST", x0 + 414 * u, y0 + 108 * u, 24 * u, 1, kInk, a * b);
+            trick_text(layer, "新最佳", x0 + 414 * u, y0 + 108 * u, 24 * u, 1, kInk, a * b);
             sparks(trick_areas_[2], x0 + 414 * u, y0 + 100 * u, 24, kLime, 600 * u, (ca - 1450) / 1000.0f, 4 * u, uint32_t(ts.summary_ms));
         } else if (!ts.new_best && ts.best > 0) {
             trick_text(layer, "BEST " + commas(ts.best), x0 + 340 * u, y0 + 110 * u, 22 * u, 0, theme.quiet,
@@ -343,7 +343,7 @@ void View::draw_tricks(lv_layer_t* layer) {
         const float fx = x0 + 530 * u;
         trick_text(layer, "TRICKS", fx, y0 + 62 * u, 19 * u, 0, theme.quiet, a * f1);
         trick_text(layer, std::to_string(ts.ended_tricks), fx, y0 + 108 * u, 34 * u, 0, kWhite, a * f1);
-        trick_text(layer, "BEST COMBO", fx + 130 * u, y0 + 62 * u, 19 * u, 0, theme.quiet, a * f2);
+        trick_text(layer, "最佳連招", fx + 130 * u, y0 + 62 * u, 19 * u, 0, theme.quiet, a * f2);
         trick_text(layer, ts.ended_best_combo > 0 ? commas(ts.ended_best_combo) : "-", fx + 130 * u, y0 + 108 * u, 34 * u, 0,
                    kWhite, a * f2);
         if (!ts.best_trick.empty()) {
@@ -352,7 +352,7 @@ void View::draw_tricks(lv_layer_t* layer) {
             float bpx = 28 * u;
             const float bw = text_.canvas_advance(ts.best_trick, bpx);
             if (bw > slot) bpx = std::max(14 * u, bpx * slot / bw);
-            trick_text(layer, "BEST TRICK", fx + 320 * u, y0 + 62 * u, 19 * u, 0, theme.quiet, a * f3);
+            trick_text(layer, "最佳技巧", fx + 320 * u, y0 + 62 * u, 19 * u, 0, theme.quiet, a * f3);
             trick_text(layer, ts.best_trick, fx + 320 * u, y0 + 108 * u, bpx, 0, kGold, a * f3);
         }
     }
@@ -423,7 +423,7 @@ void View::draw_library(lv_layer_t* layer) {
     // The page and the list.
     box(layer, 0, 0, float(width_), float(height_), 0, theme.ground, 0.55f);
     box(layer, X(90), Y(50), 1740 * sx, 980 * sy, 22 * u, theme.ground, 0.92f, kCyan, 0.25f, 2 * u);
-    trick_text(layer, "TRICK LIBRARY", X(140), Y(118), fit("TRICK LIBRARY", 40 * u * ts, 330 * sx), 0, theme.text, 1);
+    trick_text(layer, "技巧庫", X(140), Y(118), fit("技巧庫", 40 * u * ts, 330 * sx), 0, theme.text, 1);
     int landed_n = 0;
     for (const auto& s : stats) if (s.landed > 0) landed_n++;
     const std::string landed_line = std::to_string(landed_n) + " / " + std::to_string(moves.size()) + " LANDED";
@@ -449,8 +449,8 @@ void View::draw_library(lv_layer_t* layer) {
         text_.canvas(layer, moves[k].name, X(188), base, fs * u, false, on ? theme.text : landed ? kLight : theme.quiet, 1);
         text_.canvas(layer, std::to_string(moves[k].points[0]), X(690), base, (fs - 2) * u, true, on ? kLime : theme.quiet, 1);
     }
-    text_.canvas(layer, "UP / DOWN: choose    OK: again    BACK: close", X(140), Y(1000),
-                 fit("UP / DOWN: choose    OK: again    BACK: close", 20 * u * ts, 1640 * sx), false, theme.quiet, 1);
+    text_.canvas(layer, "上下：選擇    OK：再來    BACK：關閉", X(140), Y(1000),
+                 fit("上下：選擇    OK：再來    BACK：關閉", 20 * u * ts, 1640 * sx), false, theme.quiet, 1);
 
     // ---- the stage ----
     const TrickLibraryMove& m = moves[sel];
@@ -627,9 +627,9 @@ void View::draw_library(lv_layer_t* layer) {
         auto cl = [](float v) { return std::clamp(v, -1.0f, 1.0f); };
         stick(bx + 760 * u, cl(st[1] / 700.0f), cl(-(st[3] - 1.0f) / 1.1f));
         stick(bx + 940 * u, cl(st[2] / 900.0f), cl(st[0] / 800.0f));
-        text_.canvas(layer, "THROTTLE / YAW", bx + 760 * u - text_.canvas_advance("THROTTLE / YAW", 18 * u) / 2, scy + R + 32 * u,
+        text_.canvas(layer, "油門 / 偏航", bx + 760 * u - text_.canvas_advance("油門 / 偏航", 18 * u) / 2, scy + R + 32 * u,
                      18 * u, false, theme.quiet, 1);
-        text_.canvas(layer, "PITCH / ROLL", bx + 940 * u - text_.canvas_advance("PITCH / ROLL", 18 * u) / 2, scy + R + 32 * u,
+        text_.canvas(layer, "俯仰 / 翻滾", bx + 940 * u - text_.canvas_advance("俯仰 / 翻滾", 18 * u) / 2, scy + R + 32 * u,
                      18 * u, false, theme.quiet, 1);
     }
 
@@ -648,7 +648,7 @@ void View::draw_library(lv_layer_t* layer) {
         px += w + 10 * u;
     }
     const TrickLibraryStat st = sel < int(stats.size()) ? stats[sel] : TrickLibraryStat{};
-    trick_text(layer, st.landed ? "LANDED " + std::to_string(st.landed) : "NOT LANDED YET", bx + bw - 34 * u, by + 62 * u, 26 * u, 2,
+    trick_text(layer, st.landed ? "已落地 " + std::to_string(st.landed) : "尚未落地", bx + bw - 34 * u, by + 62 * u, 26 * u, 2,
                st.landed ? kCyan : theme.quiet, 1);
     {
         const float gx = bx + bw - 334 * u, gw = 300 * u, gh = 10 * u, gyb = by + 80 * u;

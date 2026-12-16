@@ -36,13 +36,13 @@ bool parse_key(const std::string& text, Key& key) {
     return false;
 }
 std::string Model::status(uint64_t now) const {
-    if (backend.media.video_monitored && backend.media.video_fresh(now)) return "RECEIVING VIDEO";
+    if (backend.media.video_monitored && backend.media.video_fresh(now)) return "接收影像中";
     const auto& telemetry = backend.vrx;
-    if (!telemetry.fresh(now)) return telemetry.stamp_us ? "BACKEND STALE" : "WAITING FOR BACKEND";
-    if (!telemetry.connected) return "NO RF LINK";
-    if (telemetry.mcs < 0) return "LINK UP / NO VALID MCS";
-    if (backend.media.video_monitored) return backend.media.video_fresh(now) ? "RECEIVING VIDEO" : "RF CONNECTED / WAITING FOR VIDEO";
-    return "RF CONNECTED / VIDEO UNVERIFIED";
+    if (!telemetry.fresh(now)) return telemetry.stamp_us ? "後端過期" : "等待後端";
+    if (!telemetry.connected) return "無射頻鏈路";
+    if (telemetry.mcs < 0) return "鏈路已連 / 無有效 MCS";
+    if (backend.media.video_monitored) return backend.media.video_fresh(now) ? "接收影像中" : "射頻已連 / 等待影像";
+    return "射頻已連 / 影像未驗證";
 }
 bool Model::show_status(uint64_t now) const {
     if(scene==SceneMode::GalleryPlayback)return false;
@@ -71,7 +71,7 @@ bool Model::hud_visible() const {
         (mode == SceneMode::GalleryPlayback && playback_hud_enabled && bool(backend.playback_hud));
 }
 const char* Model::tab_name(int t) {
-    static const char* names[] = {"VIDEO", "RADIO", "HUD", "DISPLAY", "DVR", "SYSTEM", "INFO", "SERIAL", "ALERTS"};
+    static const char* names[] = {"影像", "無線電", "HUD", "顯示", "DVR", "系統", "資訊", "串列", "警示"};
     return names[t >= 0 && t < 9 ? t : 0];
 }
 std::vector<int> Model::side_tabs() const {
@@ -144,9 +144,9 @@ std::vector<MenuRow> Model::rows(uint64_t now) const {
             if (!c.reason.empty()) row.help += (row.help.empty() ? "" : " ") + c.reason;
             return row;
         }
-        auto row = reading(std::move(id), std::move(name), "UNAVAILABLE", std::move(help));
+        auto row = reading(std::move(id), std::move(name), "不可用", std::move(help));
         row.disabled = true;
-        row.help += " Not yet supported on Ascent.";
+        row.help += " Ascent 尚未支援。";
         return row;
     };
     auto heading = [](const char* name) {
@@ -191,6 +191,10 @@ std::vector<MenuRow> Model::rows(uint64_t now) const {
             else if (row.id == "trick_mode") result.push_back(unavailable(row.id, row.name, row.help));
             else if (row.id == "trick_library" && backend.trick_library) result.push_back(unavailable(row.id, row.name, row.help));
         }
+        // HUD > Stats (ui_lvgl/view_stats.cpp): only where this receiver offers it;
+        // the VRX Pro opens its stats from the gallery's STATS tile instead.
+        if (backend.controls.count("stats"))
+            result.push_back(unavailable("stats", "統計", "擷取到螢幕延遲、畫面到達均勻度與鏈路：最近 2 秒到 3 分鐘，上下切換時間窗。"));
         return result;
     }
     if (tab == 3) {
@@ -207,20 +211,20 @@ std::vector<MenuRow> Model::rows(uint64_t now) const {
                 // OFF, as the VRX Pro's with it off: this receiver has no
                 // video to put behind the idle screen.
                 auto off = reading("bg_video", row.name, "OFF",
-                                   "No video behind the idle screen on this receiver: its artwork is drawn still.");
+                                   "此接收端待機畫面後無影像：圖案靜態繪製。");
                 off.disabled = true;
                 result.push_back(std::move(off));
             }
             else if (row.id == "picture_size")
                 result.push_back(backend.controls.count("picture_size")
-                    ? unavailable("picture_size", row.name, "Shrink the picture and HUD if your optics clip the edges. The screen restarts to take the new size.")
-                    : reading("picture_size", row.name, "FULL", "Picture Size needs this receiver's own control."));
+                    ? unavailable("picture_size", row.name, "光學邊緣被裁切時縮小畫面與 HUD，螢幕重啟套用新尺寸。")
+                    : reading("picture_size", row.name, "完整", "畫面大小需要此接收機自身控制。"));
             else if (row.id == "screen_mode")
                 result.push_back(backend.controls.count("screen_mode")
                     ? unavailable("screen_mode", row.name, kScreenModeHelp)
-                    : reading("screen_mode", row.name, screen_mode, "The current HDMI output mode."));
+                    : reading("screen_mode", row.name, screen_mode, "目前 HDMI 輸出模式。"));
             else if (row.id == "frame_mode")
-                result.push_back(reading("frame_mode", row.name, "FULL DECODE", "The decoder receives whole pictures; only complete decoded frames are displayed."));
+                result.push_back(reading("frame_mode", row.name, "完整解碼", "解碼器接收整張畫面，僅顯示完整解碼幀。"));
         }
         return result;
     }
@@ -229,7 +233,7 @@ std::vector<MenuRow> Model::rows(uint64_t now) const {
         std::vector<MenuRow> result;
         for (const auto& row : dvr_rows(menu.dvr, preferences())) {
             if (row.id == "rec_on_arm") result.push_back(row);
-            else if (row.id == "dvr_source" && !backend.controls.count(row.id)) result.push_back(reading(row.id, row.name, "FPV STREAM", row.help));
+            else if (row.id == "dvr_source" && !backend.controls.count(row.id)) result.push_back(reading(row.id, row.name, "FPV 串流", row.help));
             else result.push_back(unavailable(row.id, row.name, row.help));
         }
         return result;
@@ -247,7 +251,7 @@ std::vector<MenuRow> Model::rows(uint64_t now) const {
             else if (row.id == "build") result.push_back(reading("build", row.name, build, row.help));
             else if (row.id == "version") result.push_back(reading("version", row.name, version, row.help));
             else if (row.id == "decoder") result.push_back(reading("decoder", row.name, decoder, row.help));
-            else if (row.id == "wifi") result.push_back(reading("wifi", row.name, "N/A", "The native Ascent image has no WiFi AP or spectator video service."));
+            else if (row.id == "wifi") result.push_back(reading("wifi", row.name, "N/A", "Ascent 原生映像無 WiFi 熱點或觀眾影像服務。"));
             else result.push_back(unavailable(row.id, row.name, row.help));
         }
         return result;
@@ -257,31 +261,31 @@ std::vector<MenuRow> Model::rows(uint64_t now) const {
         // Stock's placeholders until the air unit has said.
         auto info = [&](const char* key, const char* none = "--") {
             auto it=backend.air_info.find(key); return it==backend.air_info.end() || it->second.empty()?std::string(none):it->second; };
-        std::vector<MenuRow> rows{heading("AIR UNIT"),
-            reading("model","Model",info("model"),"The air unit on the other end of the link, as it reports itself."),
-            reading("hw_version","HW Version",info("hw_version","-.-"),"As stock shows it: the board's version, then the RF board's."),
-            reading("sn","SN",info("sn","--------"),"As stock shows it: the model, then the radio chip's ID. Caddx's air app always reports 0 there, so an Ascent reads H_Sky_000000."),
-            reading("sw_version","SW Version",info("sw_version","-.-.-"),"The Caddx firmware on the air unit, as stock shows it. With fpvOS it is the stock firmware fpvOS runs on.")};
+        std::vector<MenuRow> rows{heading("天空端"),
+            reading("model","型號",info("model"),"鏈路另一端天空端，自行回報。"),
+            reading("hw_version","硬體版本",info("hw_version","-.-"),"如原廠顯示：主板版本，再射頻板版本。"),
+            reading("sn","SN",info("sn","--------"),"如原廠顯示：型號，再無線電晶片 ID。Caddx 天空端程式該處永遠回報 0，所以 Ascent 讀作 H_Sky_000000。"),
+            reading("sw_version","軟體版本",info("sw_version","-.-.-"),"天空端 Caddx 韌體，如原廠顯示。用 fpvOS 時是其底層原廠韌體。")};
         // The VRX Pro's FPVOS block (hud/osd_menu_rows.cpp): only when
         // kestrel-air says what it is, with the same names and values.
         auto have = [&](const char* key) { const auto it=backend.air_info.find(key); return it!=backend.air_info.end() && !it->second.empty(); };
         if (have("os") || have("ver") || have("radio") || have("radiofw") || have("kernel") || have("sensor")) {
             auto value = [&](const char* key) { return have(key) ? info(key) : std::string("--"); };
             std::string air_app = value("ver");
-            if (have("ver") && have("proto")) air_app += " (protocol " + info("proto") + ")";
+            if (have("ver") && have("proto")) air_app += "（協定 " + info("proto") + "）";
             std::string firmware = value("radiofw");
             if (firmware == "open8030") firmware = "Open8030";
-            else if (firmware == "stock") firmware = "Stock";
+            else if (firmware == "stock") firmware = "原廠";
             rows.push_back(heading("FPVOS"));
-            rows.push_back(reading("os","fpvOS",value("os"),"The fpvOS air image the unit was flashed with."));
-            rows.push_back(reading("ver","kestrel-air",air_app,"fpvOS's air app: it runs the camera and the radio in place of Caddx's."));
-            rows.push_back(reading("radio","Radio Driver",have("radio") ? "ar_libre " + info("radio") : "--","What drives the AR8030 radio on the air unit."));
-            rows.push_back(reading("radiofw","Radio Firmware",firmware,"What runs on the air unit's AR8030 radio chip: the stock firmware, or Open8030, the open one (Lite and Lite+)."));
-            rows.push_back(reading("kernel","Kernel",value("kernel"),"The air unit's Linux kernel (the stock one)."));
-            rows.push_back(reading("sensor","Camera",value("sensor"),"The camera's image sensor."));
+            rows.push_back(reading("os","fpvOS",value("os"),"此天空端刷入的 fpvOS 映像。"));
+            rows.push_back(reading("ver","kestrel-air",air_app,"fpvOS 天空端程式：取代 Caddx 執行相機與無線電。"));
+            rows.push_back(reading("radio","無線電驅動",have("radio") ? "ar_libre " + info("radio") : "--","驅動天空端 AR8030 無線電的程式。"));
+            rows.push_back(reading("radiofw","無線電韌體",firmware,"天空端 AR8030 無線電晶片上執行的韌體：原廠，或開源 Open8030（Lite 與 Lite+）。"));
+            rows.push_back(reading("kernel","核心",value("kernel"),"天空端 Linux 核心（原廠）。"));
+            rows.push_back(reading("sensor","相機",value("sensor"),"相機影像感測器。"));
             if (have("caps")) {
-                rows.push_back(heading("CAPABILITIES"));
-                rows.push_back(reading("caps","Capabilities",info("caps"),"What this air unit has on, as it names it."));
+                rows.push_back(heading("能力"));
+                rows.push_back(reading("caps","能力",info("caps"),"此天空端啟用的功能，如其命名。"));
             }
         }
         // The receiver's own readings where it gives them.
@@ -298,10 +302,10 @@ std::vector<MenuRow> Model::rows(uint64_t now) const {
         if (serial.byte_rate >= 1000.0f) std::snprintf(data, sizeof(data), "%.1f KB/s", serial.byte_rate / 1000.0f);
         else std::snprintf(data, sizeof(data), "%.0f B/s", serial.byte_rate);
     }
-    std::vector<MenuRow> rows{heading("FLIGHT CONTROLLER"),
-        reading("receiving", "Receiving", !linked ? "--" : serial.fresh(now) ? "MSP" : "NOTHING", "Whether MSP frames from the flight controller are coming in now."),
-        reading("frames", "Frames", frames, "MSP frames received and understood, with the rate."),
-        reading("data", "Data", data, "Flight controller frames arriving, in bytes a second.")};
+    std::vector<MenuRow> rows{heading("飛控"),
+        reading("receiving", "接收中", !linked ? "--" : serial.fresh(now) ? "MSP" : "無", "飛控 MSP 幀目前是否正在進來。"),
+        reading("frames", "幀", frames, "已接收並理解的 MSP 幀，含速率。"),
+        reading("data", "資料", data, "飛控幀到達速率，位元組每秒。")};
     // The receiver's own readings where it gives them.
     for (auto& row : rows)
         if (!row.heading && backend.controls.count(row.id)) row = unavailable(row.id, row.name, row.help);
@@ -371,7 +375,7 @@ std::string Model::selected_help(uint64_t now) const {
     std::string help = row.help;
     const auto changed = pending_.find(row.id);
     if (changed != pending_.end() && changed->second >= 0 && changed->second < int(row.options.size()))
-        help = "Pending: " + row.options[changed->second] + " -> " + row.value + ". OK applies it.\n" + help;
+        help = "待套用：" + row.options[changed->second] + " -> " + row.value + "。按 OK 套用。\n" + help;
     return feedback.empty() ? help : feedback;
 }
 std::string Model::describe() const {

@@ -13,6 +13,7 @@
 
 #include "third_party/minimp4.h"
 #include "dvr/settings.hpp"
+#include "dvr/recording_name.hpp"
 #include "base/video_codec.hpp"
 #include "dvr/h264_cfr.hpp"
 #include "dvr/camera_track.hpp"
@@ -191,37 +192,29 @@ class DVR {
         }
         void idr_if_wanted();
 
-        static std::string format_timestamped_filename(const std::string& base_filename) {
+        // "<dir>/fpvOS.mp4" (or a finished "<dir>/fpvOS_0007.mp4") as
+        // the next numbered name in that folder: fpvOS_NNNN.mp4, or
+        // fpvOS_NNNN_screen.mp4 for a screen recording (r77; the
+        // timestamped names before it sorted by a clock that may not
+        // be set, and a same-second REC could reuse a name).
+        static std::string numbered_filename(const std::string& base_filename,
+                                             bool screen = false) {
             if (base_filename.empty()) return "";
-            size_t dot_idx = base_filename.find_last_of('.');
-            std::string base = base_filename;
-            std::string ext = "";
-            if (dot_idx != std::string::npos) {
-                base = base_filename.substr(0, dot_idx);
-                ext = base_filename.substr(dot_idx);
-            }
-            auto now = std::chrono::system_clock::now();
-            auto in_time_t = std::chrono::system_clock::to_time_t(now);
-            struct tm buf;
-            localtime_r(&in_time_t, &buf);
-            std::stringstream ss;
-            ss << base << "_" << std::put_time(&buf, "%Y%m%d_%H%M%S");
-            // A name already on the card gets _1, _2...: the clock starts at
-            // the same date on every boot where the RTC is not read, and REC
-            // as long after power-on as in an earlier flight would otherwise
-            // open that flight's file and empty it (as StreamRecorder's names).
-            const std::string stem = ss.str();
-            std::string name = stem + ext;
-            for (int suffix = 1; suffix < 1000 && access(name.c_str(), F_OK) == 0; ++suffix)
-                name = stem + "_" + std::to_string(suffix) + ext;
-            return name;
+            const size_t slash = base_filename.find_last_of('/');
+            const std::string dir = slash == std::string::npos
+                ? "." : base_filename.substr(0, slash);
+            const size_t dot = base_filename.find_last_of('.');
+            const std::string ext = dot == std::string::npos ||
+                    (slash != std::string::npos && dot < slash)
+                ? ".mp4" : base_filename.substr(dot);
+            return dvr::numbered_recording_path(dir, ext, screen);
         }
 
     public:
-        // stamp false: filename_ is the name to use, already timestamped
-        // (timestamped()) - DvrRecorder names the file before it exists.
+        // stamp false: filename_ is the name to use, already numbered
+        // (numbered()) - DvrRecorder names the file before it exists.
         DVR(Settings& settings, std::string filename_, VideoCodec codec_, int framerate_, DvrFormat fmt_ ,std::atomic<bool>* stop_signal, bool record_screen_ = false, bool to_file_ = true, bool stamp = true)
-            : settings_(settings), filename(to_file_ ? (stamp ? format_timestamped_filename(filename_) : filename_) : std::string()), codec(codec_), video_framerate(framerate_), format(fmt_), should_stop(stop_signal), record_screen(record_screen_), to_file(to_file_) {
+            : settings_(settings), filename(to_file_ ? (stamp ? numbered_filename(filename_, record_screen_) : filename_) : std::string()), codec(codec_), video_framerate(framerate_), format(fmt_), should_stop(stop_signal), record_screen(record_screen_), to_file(to_file_) {
             dvr_file = nullptr;
             mux = nullptr;
             frame_pts = 0;
@@ -255,8 +248,10 @@ class DVR {
         // when the recording goes on in a new file (set_split): read it
         // before the thread runs or after it ends.
         const std::string& path() const { return filename; }
-        // "<dir>/fpvOS.mp4" as "<dir>/fpvOS_YYYYMMDD_HHMMSS.mp4", now.
-        static std::string timestamped(const std::string& base) { return format_timestamped_filename(base); }
+        // "<dir>/fpvOS.mp4" as the next "<dir>/fpvOS_NNNN.mp4".
+        static std::string numbered(const std::string& base, bool screen = false) {
+            return numbered_filename(base, screen);
+        }
         // Before init(): the recordings' folder, kept with room on the card
         // while this file is written (DvrWriter), and who to tell - on the
         // writer's thread - when the card stops taking it. --dvr: neither.
@@ -265,7 +260,7 @@ class DVR {
             on_write_failure_ = std::move(on_fail);
         }
         // Before init(): what a file split off this recording is named from
-        // ("<dir>/fpvOS.mp4", timestamped as the first), and who to tell - on
+        // ("<dir>/fpvOS.mp4", numbered as the first), and who to tell - on
         // the DVR's thread - each time one file is done and the next named
         // (before it exists).
         void set_split(std::string base, std::function<void(const std::string& done, const std::string& next)> fn) {

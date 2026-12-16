@@ -81,7 +81,7 @@ bool DVR::next_file() {
 	if (dvr_file) { fclose(dvr_file); dvr_file = nullptr; }
 	printf("DVR: %s done at %llu pictures - the stream's parameter sets changed\n",
 	       done.c_str(), (unsigned long long)done_pictures);
-	filename = format_timestamped_filename(split_base_.empty() ? done : split_base_);
+	filename = numbered_filename(split_base_.empty() ? done : split_base_);
 	if (on_split_) on_split_(done, filename);   // the gallery's current file, before it exists
 	// The new file's size from its SPS where it parses (H.265), else the last.
 	int w = frame_w_, h = frame_h_;
@@ -990,10 +990,10 @@ bool DvrRecorder::start_recording() {
     // pile of old footage never runs it to zero.
     // While recording, the writer keeps it (DvrWriter).
     purge_oldest_recordings(dir, kMinFreeBytes);
-    // DVR::timestamped() turns "<dir>/fpvOS.mp4" into
-    // "<dir>/fpvOS_YYYYMMDD_HHMMSS.mp4".
+    // DVR::numbered() turns "<dir>/fpvOS.mp4" into the next
+    // "<dir>/fpvOS_NNNN.mp4" (screen: fpvOS_NNNN_screen.mp4).
     const char* ext = (fmt == DvrFormat::RAW) ? ".h265" : ".mp4";
-    const std::string path = DVR::timestamped(dir + "/fpvOS" + ext);
+    const std::string path = DVR::numbered(dir + "/fpvOS" + ext, screen);
     // The gallery must not take the new file for a finished one, nor the web
     // view delete it, while it is being set up: it is the current file before
     // it exists.

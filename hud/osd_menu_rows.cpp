@@ -332,7 +332,7 @@ void OSD::startup_cal_offer(int arm) {
     if (profile().calibrated()) return;
     cal_mark_offered(fps);
     printf("menu: new screen %s - calibration offered\n", screen_id_.c_str());
-    open_cal_intro("New screen", now + kCalOfferMs);
+    open_cal_intro("新螢幕", now + kCalOfferMs);
 }
 
 void OSD::ui_own_controls(kestrel_ui::BackendState& b) {
@@ -367,7 +367,7 @@ void OSD::ui_own_controls(kestrel_ui::BackendState& b) {
 
     // RADIO: Analog Receiver, Channel (where the link is; OK opens the channel
     // page), Channel Hop, the VRX's own radio firmware.
-    action("analog", "ENTER: START", analog_result_);
+    action("analog", "ENTER：開始", analog_result_);
     {
         // The page's state as every receiver's (ui/channel_controls.hpp): the
         // scan with each channel's 30 s peak, judged by the region's rules.
@@ -377,11 +377,11 @@ void OSD::ui_own_controls(kestrel_ui::BackendState& b) {
         kestrel_ui::fill_channels(b.channels, cs, scan_peak_dbm, fresh,
                                   kestrel_ui::channel_link_mhz(cs, osd_vars.radio_link.tx_freq),
                                   link_view().chan_hop, chan_bw_mhz());
-        ReceiverControl& channel = action("channel", "ENTER: OPEN", "");
+        ReceiverControl& channel = action("channel", "ENTER：開啟", "");
         channel.text = kestrel_ui::channel_row_text(b.channels.current_mhz, b.channels.mode);
         // Opened only with the link up and a fresh scan, as on every receiver.
         kestrel_ui::channel_row_state(channel, true, linked, fresh, rf_caps & 16);
-        kestrel_ui::channel_hop_control(b, linked, "Connect an air unit.");
+        kestrel_ui::channel_hop_control(b, linked, "連接天空端。");
     }
     {
         Choices fw;
@@ -402,7 +402,7 @@ void OSD::ui_own_controls(kestrel_ui::BackendState& b) {
     kestrel_ui::no_signal_control(b, no_signal_.load());
     {
         const std::vector<ScreenModeOpt>& modes = screen_modes();
-        std::string help = kestrel_ui::kScreenModeHelp;
+        std::string help = "選螢幕模式；自動選與相機同步的模式。";
         // The camera's rate on no listed mode, but on an unlisted one: say so -
         // the smooth way on screens that take no Refresh Sync (with LEAD on it).
         const int fps = g_camera_fps.load(std::memory_order_relaxed);
@@ -412,13 +412,13 @@ void OSD::ui_own_controls(kestrel_ui::BackendState& b) {
                 if (!o.unlisted && o.hz == fps && o.h == dev->mode().h) listed = true;
             for (const ScreenModeOpt& o : modes)
                 if (!listed && o.unlisted && !o.fast && o.hz == fps && o.h == dev->mode().h) {
-                    help += text(" The camera runs %d fps: %dx%d @ %d Hz* may show it smoothly.", fps, o.w, o.h, o.hz);
+                    help += text(" 相機 %d fps：%dx%d @ %d Hz* 可能流暢顯示。", fps, o.w, o.h, o.hz);
                     break;
                 }
         }
         if (modes.empty()) reading("screen_mode", "--", help);
         else {
-            Choices c{{0, "Auto"}};
+            Choices c{{0, "自動"}};
             for (size_t i = 0; i < modes.size(); i++) c.push_back({(int)i + 1, screen_mode_label((int)i + 1)});
             ReceiverControl& sm = setting("screen_mode", screen_mode_saved(), c, false);
             sm.help = help;
@@ -426,9 +426,9 @@ void OSD::ui_own_controls(kestrel_ui::BackendState& b) {
             sm.choice_help.assign(c.size(), "");
             for (size_t i = 0; i < modes.size(); i++)
                 if (modes[i].fast)
-                    sm.choice_help[i + 1] = "*FAST: drawn in that many ms at a faster listed mode's speed. OK tries it.";
+                    sm.choice_help[i + 1] = "*快速：以較快列出模式速度在該毫秒繪製，按 OK 試用。";
                 else if (modes[i].unlisted)
-                    sm.choice_help[i + 1] = "*: a standard timing this screen does not list. OK tries it.";
+                    sm.choice_help[i + 1] = "*：此螢幕未列出的標準時序，按 OK 試用。";
         }
     }
     {
@@ -443,8 +443,7 @@ void OSD::ui_own_controls(kestrel_ui::BackendState& b) {
         Choices margins;
         for (int ms = 0; ms <= 4; ms++) margins.push_back({ms, text("%d MS", ms)});
         setting("sync_margin", rs.margin_us / 1000, margins, true).help =
-            "Refresh Sync's refresh this much later. Fewer pictures miss their refresh (a hitch each), "
-            "for that much latency: 2 MS, about a third fewer.";
+            "刷新同步延後這麼多刷新。較少畫面錯過刷新（每次一頓），代價是該延遲：2MS 約少三分之一。";
     }
     {
         Choices modes;
@@ -454,12 +453,10 @@ void OSD::ui_own_controls(kestrel_ui::BackendState& b) {
         fm.choice_help.resize(kFrameModeCount);
         for (int m = 0; m < kFrameModeCount; m++)
             fm.choice_help[m] = m == kFrameSplit
-                ? "Lowest latency: the top of the picture goes up before the bottom.\n"
-                  "May tear in the middle on fast motion. No gain on a screen that buffers frames."
+                ? "延遲最低：畫面頂部先上、底部後上。\n快速移動可能中間撕裂，緩衝幀的螢幕無收益。"
                 : m == kFrameWholeDecode
-                ? "Highest latency, the most conservative: the decoder only gets\nwhole pictures."
-                : "Low latency, whole pictures: slices are decoded as they land, and\n"
-                  "only whole pictures go up. No tearing. The default.";
+                ? "延遲最高、最保守：解碼器僅收到整張畫面。"
+                : "低延遲、整張畫面：分條到達即解碼，僅整張畫面上屏。無撕裂，預設值。";
     }
 
     // DVR: what is recorded, where, the room left, and Format, as every
@@ -480,10 +477,10 @@ void OSD::ui_own_controls(kestrel_ui::BackendState& b) {
     if (platform::caps().wifi_ap) {
         ReceiverControl& w = setting("wifi", wifi_ap_on() ? 1 : 0, {{0, "OFF"}, {1, "ON"}}, false);
         w.help = wifi_ap_describe();
-        w.warning = "Warning: Before enabling, plug an external antenna to the wifi uFL connector.";
+        w.warning = "警告：啟用前把外接天線插到 WiFi uFL 接頭。";
     } else reading("wifi", "N/A");
     {
-        ReceiverControl& cal = action("calibrate_screen", "ENTER: START", "");
+        ReceiverControl& cal = action("calibrate_screen", "ENTER：開始", "");
         cal.text = profile().calibrated() ? "DONE" : "NOT DONE";   // as the AR9311s' (app/ascent_controls.cpp)
         if (!cal_summary_.empty())
             cal.warning = cal_summary_;
@@ -601,7 +598,7 @@ bool OSD::ui_own_apply(const std::string& id, int value) {
                 !cal_offered((int)fps)) {
                 cal_mark_offered((int)fps);
                 printf("menu: no screen mode in step with the camera's %.0f fps - calibration offered\n", fps);
-                open_cal_intro(text("Nothing in step with %.0f fps", fps), 0);
+                open_cal_intro(text("無模式與 %.0f fps 同步", fps), 0);
             }
         } else {
             sync_confirm_ = true;
@@ -635,7 +632,7 @@ bool OSD::ui_own_apply(const std::string& id, int value) {
         // the format stops kestrel-gnd, and the picture with it (the flight
         // controller's last word; one gone quiet while armed still counts).
         const std::string said = format_card_.enter(kestrel_ui::monotonic_us(),
-            DvrRecorder::instance().is_recording() ? "STOP RECORDING FIRST" : arm_seen_ == 1 ? "DISARM FIRST" : "");
+            DvrRecorder::instance().is_recording() ? "先停止錄影" : arm_seen_ == 1 ? "先上鎖" : "");
         printf("menu: DVR > Format: %s\n", said.c_str());
         return true;
     }

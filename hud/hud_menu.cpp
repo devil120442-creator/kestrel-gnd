@@ -84,7 +84,7 @@ void OSD::draw_side_panel(int side, float x, float y, float w, float h, float u,
     const float ring = 3 * u;
 
     // ---- whose settings, and its sections ----
-    px_text(side == 0 ? "GROUND UNIT" : "AIR UNIT", x + pad, y + pad + 14 * u, 15 * u, 0, T.accent, 1.0f);
+    px_text(side == 0 ? "地面端" : "天空端", x + pad, y + pad + 14 * u, 15 * u, 0, T.accent, 1.0f);
     const std::vector<int> tabs = ui_side_tabs(side);
     float tx = x + pad;
     const float tab_base = y + pad + 52 * u;
@@ -204,7 +204,7 @@ void OSD::draw_side_panel(int side, float x, float y, float w, float h, float u,
                 px_text(label, cx, top + side_px + lab_h * 0.75f, f_lab, 1, T.text, 1.0f);
             };
             const float c0 = x + pad + side_px * 0.5f, c1 = x + w - pad - side_px * 0.5f;
-            draw_qr(a, c0, "1  JOIN THE WIFI");
+            draw_qr(a, c0, "1  加入 WiFi");
             draw_qr(b, c1, "2  WATCH");
             list_bottom = top - 20 * u;
         }

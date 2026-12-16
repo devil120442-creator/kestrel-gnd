@@ -29,7 +29,7 @@ bool pack_blink_dim(int alert, uint64_t now) { return alert == 2 && (now / 20000
 const char* pack_warning(int alert, bool state, uint64_t now, uint64_t since) {
     const uint64_t t = now >= since ? now - since : 0;
     if (alert <= 0 || (state && (t / 1200000ULL) % 2ULL == 1ULL)) return nullptr;
-    return alert == 2 ? "LAND NOW" : "LOW BATT";
+    return alert == 2 ? "立即降落" : "電量低";
 }
 
 int supply_calibrated_mv(int raw_mv, int offset_mv) { return raw_mv > 0 ? std::max(0, raw_mv + offset_mv) : 0; }

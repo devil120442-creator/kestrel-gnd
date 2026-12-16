@@ -37,7 +37,7 @@ static const int   kEvCount        = 7;
 // Scene. Captured off the wire from stock (cmd 0x01): Race = 0, Standard = 2.
 // We used to send the menu index (0 = Standard, 1 = Race), i.e. both values
 // wrong. The gap at 1 is presumably a scene this unit does not offer.
-static const char* kSceneLabels[]  = { "Race", "Standard" };
+static const char* kSceneLabels[]  = { "競速", "標準" };
 static const int   kSceneVals[]    = { 0, 2 };
 static const int   kSceneCount     = 2;
 // 3D DNR, sky cmd 0x1B. The stock goggle sends Off/Low/Mid/High/Auto as
@@ -45,7 +45,7 @@ static const int   kSceneCount     = 2;
 // 0 off, 1 its tuning bin's own noise reduction, 2/3/4 low/mid/high, and
 // anything else as 1: stock's Off (1) left it on. Off is 0 here, which both
 // turn off; Auto stays 5, the bin's.
-static const char* kDnrLabels[]    = { "Off", "Low", "Mid", "High", "Auto" };
+static const char* kDnrLabels[]    = { "關", "低", "中", "高", "自動" };
 static const int   kDnrVals[]      = { 0, 2, 3, 4, 5 };
 static const int   kDnrCount       = 5;
 // Anti-Flicker (sky cmd 0x1F) was here but is gone: stock's own Camera menu
@@ -64,8 +64,8 @@ static const int   kWbLock         = 32;
 static inline int  wb_kelvin(int i) { return i == kWbLock ? -1 : i <= 0 ? 0 : 3900 + i * 100; }
 inline const char* wb_label(int i) {
     static char buf[8];
-    if (i == kWbLock) return "Lock";
-    if (i <= 0) return "Auto";
+    if (i == kWbLock) return "鎖定";
+    if (i <= 0) return "自動";
     snprintf(buf, sizeof(buf), "%dK", wb_kelvin(i));
     return buf;
 }
@@ -83,7 +83,7 @@ static const int   kCamContrastMax = 10;
 // 0 -> "Auto", anything else the number itself.
 inline const char* cam_auto_label(int v) {
     static char buf[8];
-    if (v <= 0) return "Auto";
+    if (v <= 0) return "自動";
     snprintf(buf, sizeof(buf), "%d", v);
     return buf;
 }

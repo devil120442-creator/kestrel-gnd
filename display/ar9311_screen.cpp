@@ -489,7 +489,10 @@ class Ar9311Screen final : public PlaneScreen {
         sync_mode_ = mode;
         sync_next_us_ = 0;
     }
-    bool can_follow() const override { return access(kTrimParam, W_OK) == 0; }
+    bool can_follow() const override {
+        // CX10 BT.1120 panel: trim lost lock (r21), never FOLLOW.
+        return !cx10_pacing_ && access(kTrimParam, W_OK) == 0;
+    }
     void calibrate_follow(bool on) override { follow_test_ = on; }
     display::RefreshSync sync_status() const override {
         display::RefreshSync r;
@@ -504,6 +507,7 @@ class Ar9311Screen final : public PlaneScreen {
   private:
     display::ClockLock clock_lock_;
     std::atomic<bool> clock_lock_on_{false};
+    bool cx10_pacing_ = false;  // r72 (pre-rebase r21/r22): in-order pacing, trim held 0
     int lock_ratio_ = 1;
     double refresh_us_ = 0;
     uint64_t lock_next_us_ = 0, lock_log_us_ = 0, lock_saved_us_ = 0, prev_vblank_us_ = 0;
@@ -616,6 +620,25 @@ class Ar9311Screen final : public PlaneScreen {
     }
     // Before the first modeset: the saved rate, so the bridge locks to it.
     void clock_lock_start() {
+        // CX10 (F401/Goggles L, r72 port of pre-rebase r21/r22): BT.1120 +
+        // GM8827C LVDS panel, no DSI/LT9611 PCR for the trim to follow.
+        // Writing clock_trim_ppb slews the VO pixel clock; in non-60 fps
+        // modes the lock kept moving it and the bridge lost lock after
+        // ~10 s (picture gone, link alive). Hold trim at 0, FOLLOW off,
+        // and pace 120->60 in order instead (clock_lock_tick).
+        if (FILE *mf = std::fopen("/proc/device-tree/model", "r")) {
+            char model[96] = {};
+            const bool cx10 = std::fgets(model, sizeof model, mf) &&
+                (std::strstr(model, "Goggles L") || std::strstr(model, "CX10") ||
+                 std::strstr(model, "F401"));
+            std::fclose(mf);
+            if (cx10) {
+                cx10_pacing_ = true;
+                write_trim(0);
+                printf("screen lock: CX10 BT.1120 panel, pixel clock trim held at 0, pacing on\n");
+                return;
+            }
+        }
         if (access(kTrimParam, W_OK) != 0) {
             printf("screen lock: no artosyn_dsi.clock_trim_ppb on this firmware\n");
             return;
@@ -681,7 +704,7 @@ class Ar9311Screen final : public PlaneScreen {
         if (refresh_us_) sync_decide(now);
         lead_tick(vblank_us, now);
         if (clock_lock_on_) write_trim(ramp_now(now));
-        if (!clock_lock_on_ || now < lock_next_us_ || !refresh_us_) return;
+        if ((!clock_lock_on_ && !cx10_pacing_) || now < lock_next_us_ || !refresh_us_) return;
         lock_next_us_ = now + 1000000;
         // Another air unit (told at link-up, before its pictures): the lock
         // aims at its own camera rate, slewing there (a step would be a PCR
@@ -774,6 +797,38 @@ class Ar9311Screen final : public PlaneScreen {
         // Late: ready past the deadline the slack's median aims at.
         for (const double x : slacks)
             if (std::fabs(x - median) > period / 2) ++lock_late_;
+            if (ratio == 1 && (x < kNearUs || x > P - kNearUs)) ++near;
+        }
+        if (ratio == 1) {
+            if (near) {
+                in_order_clear_s_ = 0;
+                set_in_order(true);
+            } else if (in_order_ && ++in_order_clear_s_ >= kClearS) {
+                set_in_order(false);
+            }
+            if (in_order_) ++in_order_s_;
+        } else if (cx10_pacing_ &&
+                   sync_run_.load(std::memory_order_relaxed) == display::sync_verified::kOff &&
+                   access("/tmp/cx10-pacing-newest", F_OK) != 0) {
+            // r72: 120->60 newest-first repeats/drops as camera and panel
+            // clocks drift (stutter). Held in-order queue presents every
+            // other picture evenly; no trim is written on CX10. Under
+            // LEAD/AUTO the camera phase is moved instead, so pacing
+            // stands down rather than stack a second mechanism.
+            set_in_order(true);
+            if (in_order_) ++in_order_s_;
+        } else {
+            set_in_order(false);
+        }
+        if (cx10_pacing_ && now >= lock_log_us_) {
+            lock_log_us_ = now + 5000000;
+            printf("cx10 pacing [%d:1]: in order %us (held dropped %u, replaced %u, late %u, newest-ab %d)\n",
+                   ratio, in_order_s_, held_dropped_.exchange(0),
+                   lock_replaced_.exchange(0), lock_late_,
+                   access("/tmp/cx10-pacing-newest", F_OK) == 0 ? 1 : 0);
+            in_order_s_ = 0; lock_late_ = 0; lock_slacks_.clear();
+            return;  // never trim the CX10 pixel clock (r21)
+        }
         // Held where it is unless FOLLOW runs (OFF; LEAD moves the camera).
         const bool lock_off = access("/tmp/kestrel-screenlock-off", F_OK) == 0 ||
                               sync_run_.load(std::memory_order_relaxed) != display::sync_verified::kFollow;
@@ -1132,7 +1187,7 @@ class Ar9311Screen final : public PlaneScreen {
             latest_ = std::move(frame);
             latest_taken_ = false;
             const uint64_t ready = clock_us();
-            if (clock_lock_on_ && ready_us_.size() < 1024) ready_us_.push_back(ready);
+            if ((clock_lock_on_ || cx10_pacing_) && ready_us_.size() < 1024) ready_us_.push_back(ready);
             // LEAD: when it was ready, with its capture on the air unit's clock.
             if (sync_run_.load(std::memory_order_relaxed) == display::sync_verified::kLead && lead_in_.size() < 1024)
                 lead_in_.push_back({ready, air_cap_us});

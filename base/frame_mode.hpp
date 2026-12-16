@@ -30,8 +30,8 @@ extern std::atomic<int> g_camera_lines;
 
 static inline const char *frame_mode_label(int m) {
     switch (m) {
-        case kFrameWhole: return "FULL FRAME";
-        case kFrameWholeDecode: return "FULL DECODE";
-        default: return "SPLIT";
+        case kFrameWhole: return "完整幀";
+        case kFrameWholeDecode: return "完整解碼";
+        default: return "分條";
     }
 }

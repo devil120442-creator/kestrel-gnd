@@ -81,14 +81,14 @@ inline std::string mode_advice(const std::vector<ModeFact>& modes, float fps, bo
         if (!m.listed && (!other || m.hz > other->hz || (m.hz == other->hz && m.fast))) other = &m;
     }
     if (listed)
-        return "Set Screen Mode to " + listed->label + (has_auto ? ", or to Auto, which picks it." : ".");
+        return "把螢幕模式設為 " + listed->label + (has_auto ? "，或設自動由它選。" : "。");
     if (other)
-        return "Pick " + other->label + " in Screen Mode" +
-               (has_auto ? ", or Calibrate Screen: Auto then uses it." : ".");
-    if (!calibrated) return "Calibrate Screen finds a mode this screen takes at the camera's rate, if there is one.";
+        return "在螢幕模式選 " + other->label +
+               (has_auto ? "，或螢幕校準：自動之後會用它。" : "。");
+    if (!calibrated) return "螢幕校準會找此螢幕在相機幀率可接受的模式（若有）。";
     const std::string rates = lead_rates(modes);
-    if (rates.empty()) return "Calibration found no mode of this screen in step with a camera rate.";
-    return "This screen is in step at " + rates + ": set VIDEO > Video Mode to one of them.";
+    if (rates.empty()) return "校準未找到此螢幕與相機幀率同步的模式。";
+    return "此螢幕在 " + rates + " 同步：把影像模式設為其中之一。";
 }
 
 // Whether a Refresh Sync on now has nothing to hold: no mode the screen lists
@@ -137,40 +137,39 @@ inline std::string sync_help(int mode, const SyncFacts& f) {
     const int running = rs.mode;
     std::string now;
     if (live && mode == running && running)
-        now = rs.holding ? " Holding now." : rs.why ? sync_text(" Now: %s.", rs.why) : "";
+        now = rs.holding ? " 目前保持中。" : rs.why ? sync_text(" 目前：%s。", rs.why) : "";
     switch (mode) {
     case sv::kFollow:
         if (f.clock_follow) {
             if (live && !display::in_step(hz, fps))
-                return "Cannot hold here: the refresh is not the camera's rate or twice it. " +
+                return "此處無法保持：刷新不是相機幀率或其兩倍。" +
                        mode_advice(f.modes, fps, f.calibrated, f.has_auto);
-            if (live) return sync_text("The screen's clock follows the camera's %.2f fps, by a fraction of a percent.%s",
+            if (live) return sync_text("螢幕時鐘跟隨相機 %.2f fps，差不到百分之一。%s",
                                        fps, now.c_str());
-            return "The screen's clock follows the camera's, by a fraction of a percent.";
+            return "螢幕時鐘跟隨相機，差不到百分之一。";
         }
         if (live && fps > hz / 0.995f)
-            return sync_text("Cannot hold: the camera's %.2f fps is faster than this screen's %.2f Hz.", fps, hz);
+            return sync_text("無法保持：相機 %.2f fps 快於此螢幕 %.2f Hz。", fps, hz);
         if (live)
-            return sync_text("The screen's frames follow the camera's: %.2f Hz run at %.2f Hz.%s", hz,
+            return sync_text("螢幕幀跟隨相機：%.2f Hz 以 %.2f Hz 運行。%s", hz,
                              std::max(1.0f, std::floor(hz / fps + 1e-6f)) * fps, now.c_str());
-        return "The screen's frames follow the camera's: the lowest latency, for screens that take it.";
+        return "螢幕幀跟隨相機：延遲最低，適用可接受的螢幕。";
     case sv::kLead:
         if (!f.lead_capable)
             return "Cannot hold: this air unit does not hold its camera to a screen. The newest picture is shown at "
                    "each refresh.";
         if (live && !display::in_step(hz, fps))
-            return "Cannot hold here. " + mode_advice(f.modes, fps, f.calibrated, f.has_auto);
-        if (live) return sync_text("The camera is held to this screen's %.2f Hz, which is left alone.%s", hz, now.c_str());
-        return "The camera is held to the screen, which is left alone.";
+            return "此處無法保持。" + mode_advice(f.modes, fps, f.calibrated, f.has_auto);
+        if (live) return sync_text("相機被保持在此螢幕 %.2f Hz，螢幕不動。%s", hz, now.c_str());
+        return "相機被保持在螢幕，螢幕不動。";
     case sv::kAuto: {
         const int eff = sv::effective(sv::kAuto, sync_bits(f));
         if (f.clock_follow && eff == sv::kFollow)
-            return sync_text("Runs %s here: FOLLOW, seen on this screen, and LEAD where the screen's clock cannot reach "
-                             "the camera's rate.", refresh_sync_label(running == sv::kLead ? sv::kLead : sv::kFollow));
-        return sync_text("Runs %s here: FOLLOW where calibration saw this screen take it, else LEAD.",
+            return sync_text("此處運行 %s：FOLLOW（此螢幕已驗證），螢幕時鐘到不了相機幀率處用 LEAD。", refresh_sync_label(running == sv::kLead ? sv::kLead : sv::kFollow));
+        return sync_text("此處運行 %s：校準見此螢幕可接受處用 FOLLOW，否則 LEAD。",
                          refresh_sync_label(eff));
     }
-    default: return "The screen keeps its own timing: the pictures land wherever its refresh is.";
+    default: return "螢幕保持自身時序：畫面落在刷新任意位置。";
     }
 }
 
@@ -194,10 +193,12 @@ inline SyncRow sync_row(const SyncFacts& f) {
             r.choices.push_back({m, refresh_sync_label(m)});
             r.helps.push_back(sync_help(m, f));
         } else {
-            missing += sync_text("%s%s: %s", missing.empty() ? "" : "; ", refresh_sync_label(m), sv::why_not(m, bits, lead));
+            const char* why = m == sv::kLead && !f.lead_capable ? "天空端不把相機保持在螢幕"
+                                                                 : sv::why_not(m, bits, lead);
+            missing += sync_text("%s%s: %s", missing.empty() ? "" : "; ", refresh_sync_label(m), why);
         }
     }
-    if (!missing.empty() && !r.helps.empty()) r.helps[0] = "Not offered here - " + missing + ".";
+    if (!missing.empty() && !r.helps.empty()) r.helps[0] = "此處不提供 - " + missing + "。";
     r.value = sv::allowed(f.shown, bits, lead) ? f.shown : sv::kOff;
     return r;
 }

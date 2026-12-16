@@ -26,7 +26,7 @@
 namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
-constexpr int64_t kFar = 1LL << 40;             // "long ago"
+constexpr int64_t kFar = 1LL << 40;             // "很久以前"
 
 float clamp01(float t) { return t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t; }
 float ease_out(float t) { t = 1.0f - clamp01(t); return 1.0f - t * t * t; }
@@ -408,7 +408,7 @@ void OSD::draw_tricks(Frame& f) {
             const float b = ease_back((ca - 1450) / 300.0f) * (1.0f + 0.05f * std::sin(ca / 1000.0f * 6.0f));
             px_begin_xf(W, H, px_mul(card, px_about(x0 + 414.0f * u, y0 + 98.0f * u, b, b, 0.0f)), 1.0f);
             px_fill(x0 + 330.0f * u, y0 + 76.0f * u, 168.0f * u, 46.0f * u, kLime, a);
-            px_text("NEW BEST", x0 + 414.0f * u, y0 + 108.0f * u, 24.0f * u, 1, kInk, a);
+            px_text("新最佳", x0 + 414.0f * u, y0 + 108.0f * u, 24.0f * u, 1, kInk, a);
             px_begin_xf(W, H, card, 1.0f);
         } else if (!v.ended.new_best && v.best > 0) {
             commas(v.best, buf, sizeof(buf));
@@ -422,11 +422,11 @@ void OSD::draw_tricks(Frame& f) {
         px_text("TRICKS", fx, y0 + 62.0f * u, 19.0f * u, 0, th.quiet, a * fa1);
         snprintf(buf, sizeof(buf), "%d", v.ended.tricks);
         px_text_fx(buf, fx, y0 + 108.0f * u, 34.0f * u, 0, kWhite, a * fa1);
-        px_text("BEST COMBO", fx + 150.0f * u, y0 + 62.0f * u, 19.0f * u, 0, th.quiet, a * fa2);
+        px_text("最佳連招", fx + 150.0f * u, y0 + 62.0f * u, 19.0f * u, 0, th.quiet, a * fa2);
         if (v.ended.best_combo > 0) commas(v.ended.best_combo, buf, sizeof(buf)); else snprintf(buf, sizeof(buf), "-");
         px_text_fx(buf, fx + 150.0f * u, y0 + 108.0f * u, 34.0f * u, 0, kWhite, a * fa2);
         if (v.ended.best_trick[0]) {
-            px_text("BEST TRICK", fx + 380.0f * u, y0 + 62.0f * u, 19.0f * u, 0, th.quiet, a * fa3);
+            px_text("最佳技巧", fx + 380.0f * u, y0 + 62.0f * u, 19.0f * u, 0, th.quiet, a * fa3);
             px_text_fx(v.ended.best_trick, fx + 380.0f * u, y0 + 108.0f * u, 30.0f * u, 0, kGold, a * fa3);
         }
         if (ca < 1900 || v.ended.new_best || motion::Tricks::kSummaryMs - ca < kCardOutMs) animating = true;

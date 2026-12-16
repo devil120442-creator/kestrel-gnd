@@ -19,14 +19,11 @@ void trick_controls(BackendState& b, int mode, int best) {
     c.live = true;
     c.choices = {{1, "AUTO"}, {2, "ON"}, {0, "OFF"}};
     for (const auto& x : c.choices) if (x.value == mode) c.text = x.label;
-    c.help = "Flips, rolls, spins and loops, read from the camera's IMU, scored over the picture: tricks "
-             "within 2.5 s of each other make a combo. Disarming shows the flight's score. AUTO scores only "
-             "while armed; ON scores disarmed too, for trying it on the bench (put it down for 5 s to end the "
-             "flight).";
-    if (best > 0) c.help += " Best flight: " + std::to_string(best) + ".";
+    c.help = "翻滾、橫滾、旋轉與筋斗，讀相機 IMU 計分顯示於畫面：2.5 秒內的動作組成連招。上鎖顯示本趟分數。AUTO 僅解鎖時計分；ON 未解鎖也計分，供桌面測試（放下 5 秒結束本趟）。";
+    if (best > 0) c.help += " 最佳本趟：" + std::to_string(best) + "。";
     ReceiverControl& lib = fresh(b, "trick_library");
     lib.action = true;
-    lib.hint = lib.text = "ENTER: OPEN";
+    lib.hint = lib.text = "OK：開啟";
 }
 
 void no_signal_control(BackendState& b, int value) {
@@ -42,8 +39,7 @@ void no_signal_control(BackendState& b, int value) {
 }
 
 void dvr_source_control(BackendState& b, bool screen_source, bool screen) {
-    static const char* const kFpv = "Records the FPV stream as the air unit sends it: full quality, no HUD.\n"
-                                    "No impact on the FPV feed's latency.";
+    static const char* const kFpv = "錄製天空端送出的 FPV 串流：完整品質，無 HUD。\n不影響 FPV 畫面延遲。";
     ReceiverControl& c = fresh(b, "dvr_source");
     if (!screen_source) {
         c.text = "FPV";
@@ -51,10 +47,9 @@ void dvr_source_control(BackendState& b, bool screen_source, bool screen) {
         return;
     }
     c.value = screen ? 1 : 0;
-    c.choices = {{0, "FPV"}, {1, "SCREEN"}};
+    c.choices = {{0, "FPV"}, {1, "螢幕"}};
     c.text = c.choices[size_t(c.value)].label;
-    c.choice_help = {kFpv, "Records the screen - video and HUD, as you see them - 60 times a second.\n"
-                           "Adds about 1 ms to the FPV feed's latency while recording."};
+    c.choice_help = {kFpv, "錄製螢幕畫面與 HUD，如你所見，每秒 60 次。\n錄影時 FPV 畫面延遲約多 1ms。"};
 }
 
 std::string storage_text(int64_t bytes) {

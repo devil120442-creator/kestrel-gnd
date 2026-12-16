@@ -49,7 +49,7 @@ void ReceiverControls::update(BackendState& state, uint64_t now) {
         control.value = value; control.known = linked && known;
         control.enabled = linked && known && supported;
         control.choices = std::move(choices);
-        control.reason = !linked ? "Connect an air unit." : !supported ? why : !known ? "Waiting for the air unit's settings." : "";
+        control.reason = !linked ? "連接天空端。" : !supported ? why : !known ? "等待天空端設定。" : "";
     };
     // Values and labels match VRX Pro's on-wire domains. The camera rows the air
     // unit applies, as the VRX Pro's menu has them (UnitState::cam_settings):
@@ -59,7 +59,7 @@ void ReceiverControls::update(BackendState& state, uint64_t now) {
     // Lock current where it lists none (stock, an older kestrel-air). A kestrel-air
     // has said once its info came; a P1 that lists none applies none (its
     // settings echo back all the same: no proof the sensor has them).
-    const char* cam_reason = "Not on this air unit: its camera has no such setting.";
+    const char* cam_reason = "此天空端沒有：相機無此設定。";
     const bool cam_said = u.stock || (u.info.kestrel && !u.info.get("model").empty());
     const bool cam_listed = !u.info.get("cam_ctrl").empty() || !u.info.get("cam").empty();
     const uint16_t cam = !cam_said || (p1 && !cam_listed) ? 0 : u.cam_settings;
@@ -86,16 +86,16 @@ void ReceiverControls::update(BackendState& state, uint64_t now) {
     choice("EV",c.ev_x10,c.camera_n,has(air::kCamEv),ev,cam_reason);
     // Auto, then what the air unit takes: the kelvin presets (wb, or an air
     // unit that lists nothing), then Lock (wb_lock, kestrel-air) - the VRX Pro's order.
-    std::vector<ReceiverChoice> wb{{0,"Auto"}};
+    std::vector<ReceiverChoice> wb{{0,"自動"}};
     if(wb_kelvin) for(int i=1;i<air::kWbCount;++i) wb.push_back({air::wb_kelvin(i),air::wb_label(i)});
     if(wb_lock) wb.push_back({air::wb_kelvin(air::kWbLock),air::wb_label(air::kWbLock)});
     choice("White Balance",c.awb,c.camera_n,has(air::kCamWb),wb,cam_reason);
     if(wb_lock && controls_["White Balance"].enabled)
         controls_["White Balance"].reason=wb_kelvin ?
-            "Auto adapts white balance; Lock holds the current colors, a Kelvin preset the camera tuning's for that light, across restarts." :
-            "Auto adapts white balance; Lock holds the current colors across restarts.";
+            "自動調整白平衡；鎖定保持目前色彩，Kelvin 預設為該光線相機調校，重開機保留。" :
+            "自動調整白平衡；鎖定保持目前色彩，重開機保留。";
     else if(cam!=air::kCamAll && wb_kelvin && controls_["White Balance"].enabled)
-        controls_["White Balance"].reason="Auto adapts white balance; a Kelvin preset holds the camera tuning's colors for that light.";
+        controls_["White Balance"].reason="自動調整白平衡；Kelvin 預設保持該光線相機調校色彩。";
     choice("Saturation",c.sat,c.camera_n,has(air::kCamSat),levels(air::kCamSatMax),cam_reason);
     choice("Contrast",c.contrast,c.camera_n,has(air::kCamContrast),levels(air::kCamContrastMax),cam_reason);
     choice("Sharpness",c.sharp,c.camera_n,has(air::kCamSharpness),levels(air::kCamSharpMax),cam_reason);
@@ -126,11 +126,11 @@ void ReceiverControls::update(BackendState& state, uint64_t now) {
     const bool one_mode = u.modes_said && offered <= 1;
     choice("Video Mode", c.video_mode, c.mode_n && c.video_mode >= 0,
            (u.info.kestrel || u.stock) && !one_mode, modes,
-           !one_mode ? "Requires a recognized air unit." :
-           offered ? "This air unit runs this mode only: there is no other to pick." :
-                     "This air unit lists no video mode this receiver has.");
+           !one_mode ? "需要可辨識的天空端。" :
+           offered ? "此天空端僅此模式，無其他可選。" :
+                     "此天空端未列出此接收機有的影像模式。");
     choice("Max Bitrate",e.max_kbps,true,u.info.kestrel,table(air::kArMaxBrVals,air::kArMaxBrLabels,air::kArMaxBrCount),
-           "Requires an fpvOS air unit.");
+           "需要 fpvOS 天空端。");
     // Strips: only where both ends can (the feature bit), not listed otherwise.
     if(linked && (u.features & air::kFeatStrips))
         choice("Strips",e.strips,true,true,table(air::kArStripsVals,air::kArStripsLabels,air::kArStripsCount));
@@ -150,40 +150,37 @@ void ReceiverControls::update(BackendState& state, uint64_t now) {
     int tops[kArPwrTopsMax];
     const int count=ar_pwr_tops(a.prj,a.fine,automatic,tops);
     std::vector<ReceiverChoice> powers, power_modes;
-    for(int i=0;i<count;++i) powers.push_back({tops[i],std::to_string(tops[i])+(automatic?"mW max":"mW")});
+    for(int i=0;i<count;++i) powers.push_back({tops[i],std::to_string(tops[i])+(automatic?"mW 上限":"mW")});
     for(int mode=0;mode<2;++mode)
         if(ar_pwr_pick(a.prj,a.fine,mode,ar_pwr_top(power_now))>=0)
             power_modes.push_back({mode,mode?"AUTO":"FIXED"});
     choice("power_mode",automatic,power_known,g.rf_caps & gnd::RF_CAP_POWER,power_modes,
-           "The radio does not expose power control.");
+           "無線電未提供功率控制。");
     choice("power",ar_pwr_top(power_now),power_known,g.rf_caps & gnd::RF_CAP_POWER,powers,
-           "The radio does not expose power control.");
+           "無線電未提供功率控制。");
     if(g.radio_fw!=1 && stock_bandwidth)
         choice("max_bw",g.max_bw_mhz==20?20:40,true,true,{{20,"20 MHz"},{40,"40 MHz"}});
     else
-        choice("max_bw",g.max_bw_mhz,true,g.radio_fw==1,table(kArMaxBwVals,kArMaxBwLabels,kArMaxBwCount),"Requires Open8030.");
+        choice("max_bw",g.max_bw_mhz,true,g.radio_fw==1,table(kArMaxBwVals,kArMaxBwLabels,kArMaxBwCount),"需要 Open8030。");
 
     choice("standby",u.standby,u.standby_n,true,{{0,"OFF"},{1,"ON"}});
     std::vector<ReceiverChoice> mcs{{-1,"AUTO"}};
     for(int i=0;i<12;++i) mcs.push_back({i,"MCS "+std::to_string(i)});
-    choice("max_mcs",g.max_mcs,true,g.radio_fw==1,mcs,"Requires Open8030.");
-    choice("link_profile",g.link_profile,true,g.radio_fw==1,{{0,"LOW LATENCY"},{1,"BALANCED"},{2,"QUALITY"}},"Requires Open8030.");
-    controls_["link_profile"].help="How this receiver's radio trades picture for steady latency.";
+    choice("max_mcs",g.max_mcs,true,g.radio_fw==1,mcs,"需要 Open8030。");
+    choice("link_profile",g.link_profile,true,g.radio_fw==1,{{0,"低延遲"},{1,"平衡"},{2,"品質"}},"需要 Open8030。");
+    controls_["link_profile"].help="此接收機無線電如何在畫面與穩定延遲間取捨。";
     controls_["link_profile"].choice_help={
-        "The radio drops its rate at the first errored frames, so few resends and steady latency; "
-        "indoors the picture can get soft. OK applies it, no restart.",
-        "The rate follows the signal, at most MCS 8 at 40 MHz, and resends repair what is lost: more "
-        "picture than LOW LATENCY, steadier than QUALITY. The default. OK applies it, no restart.",
-        "The rate follows the signal and resends repair what is lost: the most picture, latency "
-        "varies more. OK applies it, no restart."};
+        "無線電在最初錯誤幀就降速，重送少、延遲穩定；室內畫面可能變軟。按 OK 套用，不重啟。",
+        "速率跟隨訊號，40MHz 最多 MCS 8，重送修復遺失：畫面比低延遲好、比品質穩。預設值。按 OK 套用，不重啟。",
+        "速率跟隨訊號，重送修復遺失：畫面最好，延遲變化較大。按 OK 套用，不重啟。"};
     if(!controls_["link_profile"].enabled) controls_["link_profile"].choice_help.clear();
     auto& fw=controls_["radio_firmware"]; fw.known=true; fw.text=g.radio_fw?"OPEN8030":"STOCK";
-    fw.reason="Native SDIO firmware is supplied by fpvOS; live firmware replacement is not supported.";
+    fw.reason="原生 SDIO 韌體由 fpvOS 提供，不支援即時更換韌體。";
     auto& bind=controls_["bind"]; bind.known=true; bind.enabled=state.service.connected; bind.action=true;
-    bind.text=g.bind_state==gnd::BIND_RUNNING?"ENTER: CANCEL":"ENTER: BIND";
-    if(g.bind_state==gnd::BIND_RUNNING) bind.reason="Binding: "+std::to_string(g.bind_secs_left)+" seconds remaining.";
-    else if(g.bind_state==gnd::BIND_FAILED) bind.reason="No air unit found. Press OK to retry.";
-    else if(g.bind_state==gnd::BIND_OK) bind.reason="Binding succeeded.";
+    bind.text=g.bind_state==gnd::BIND_RUNNING?"ENTER：取消":"ENTER：配對";
+    if(g.bind_state==gnd::BIND_RUNNING) bind.reason="配對中：剩 "+std::to_string(g.bind_secs_left)+" 秒。";
+    else if(g.bind_state==gnd::BIND_FAILED) bind.reason="找不到天空端，按 OK 重試。";
+    else if(g.bind_state==gnd::BIND_OK) bind.reason="配對成功。";
     state.controls=controls_;
     state.air_info.clear();
     if(linked && u.info.version) {
@@ -215,10 +212,10 @@ void ReceiverControls::update(BackendState& state, uint64_t now) {
 std::string ReceiverControls::apply(const std::string& id,int value,uint64_t now) {
     BackendState current; current.service.connected=service_connected_; update(current,now); initialized_=false;
     const auto at=controls_.find(id);
-    if(at==controls_.end() || !at->second.enabled) throw std::runtime_error(at==controls_.end()?"Control unavailable":at->second.reason);
+    if(at==controls_.end() || !at->second.enabled) throw std::runtime_error(at==controls_.end()?"控制不可用":at->second.reason);
     if(!at->second.action && std::none_of(at->second.choices.begin(),at->second.choices.end(),[&](const auto& x){return x.value==value;}))
-        throw std::invalid_argument("Unsupported control value");
-    if(id=="bind") {ground_.bind();return "Binding requested";}
+        throw std::invalid_argument("不支援的控制值");
+    if(id=="bind") {ground_.bind();return "已要求配對";}
     if(id=="Max Bitrate") encoder_.set_max_bitrate(value);
     else if(id=="Strips") encoder_.set_strips(value);
     else if(id=="Max Exposure") encoder_.set_max_exposure(value);
@@ -230,7 +227,7 @@ std::string ReceiverControls::apply(const std::string& id,int value,uint64_t now
         const bool mode=id=="power_mode" ? value!=0 : ar_pwr_is_auto(now_mw);
         const int top=id=="power" ? value : ar_pwr_top(now_mw);
         const int encoded=ar_pwr_pick(a.prj,a.fine,mode,top);
-        if(encoded<0) throw std::invalid_argument("Unsupported TX power mode");
+        if(encoded<0) throw std::invalid_argument("不支援的發射功率模式");
         air_.set_tx_power(encoded);
     }
     else if(id=="max_bw") ground_.set_max_bandwidth(value);
@@ -241,10 +238,10 @@ std::string ReceiverControls::apply(const std::string& id,int value,uint64_t now
         const std::map<std::string,air::CameraField> fields{{"Rotate",air::CameraField::ANGLE},{"Scene",air::CameraField::SCENE},
             {"EV",air::CameraField::EV},{"White Balance",air::CameraField::AWB},{"Saturation",air::CameraField::SAT},
             {"Contrast",air::CameraField::CONTRAST},{"Sharpness",air::CameraField::SHARPNESS},{"3D DNR",air::CameraField::DNR3D},{"Focus Mode",air::CameraField::FOCUS}};
-        auto f=fields.find(id); if(f==fields.end()) throw std::invalid_argument("Unknown receiver control");
+        auto f=fields.find(id); if(f==fields.end()) throw std::invalid_argument("未知接收控制");
         camera_.set(f->second,value);
     }
     // A queued transport operation is not an acknowledgement from the hardware.
-    return "Change requested; waiting for receiver/air-unit state";
+    return "已要求變更；等待接收端/天空端狀態";
 }
 }

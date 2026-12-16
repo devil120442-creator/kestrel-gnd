@@ -97,6 +97,8 @@ def main():
     parser.add_argument("output", type=Path, help="Output canopy-font.kuf")
     parser.add_argument("--license", type=Path, help="Font license (default: OFL.txt beside the TTF)")
     parser.add_argument("--pixels", type=int, default=40, help="Native ink size (8..64 pixels)")
+    parser.add_argument("--cjk-font", type=Path, help="CJK font for zh glyphs")
+    parser.add_argument("--cjk-chars", type=Path, help="File of CJK chars to bake")
     args = parser.parse_args()
     if not 8 <= args.pixels <= 64:
         parser.error("pixels must be 8..64")
@@ -113,22 +115,33 @@ def main():
     # set every string to the same width on both receivers.
     reference = ImageFont.truetype(str(args.font), 40)
     codes = list(range(32, 127)) + [0xB0, 0x2022, 0xE000, 0xE001, 0xE002]
+    cjk = {}
+    if args.cjk_font and args.cjk_chars:
+        cjk_font = ImageFont.truetype(str(args.cjk_font), pixels)
+        for char in args.cjk_chars.read_text(encoding="utf-8"):
+            # Every non-ASCII char listed, not just CJK/fullwidth ranges:
+            # region names (Å ô ’ ç é) and punctuation (— … ·) are < 0x2E80
+            # and were silently dropped, rendering as the '?' fallback.
+            if ord(char) >= 0x80:
+                cjk[ord(char)] = cjk_font
+        codes = sorted(set(codes) | set(cjk))
     chars = [chr(code) for code in codes]
     # An icon advances by its slot (iw), so a right-aligned one ends where
     # the VRX Pro's slot ends, as a left-aligned one starts where it starts.
     slot = icon_height_units() * 1.35
-    advances = [round(slot * pixels / 40 * 64) if code >= 0xE000 else round(round(reference.getlength(char)) * pixels / 40 * 64) for code, char in zip(codes, chars)]
+    advances = [round(slot * pixels / 40 * 64) if code in (0xE000, 0xE001, 0xE002) else round(round(reference.getlength(char)) * pixels / 40 * 64) for code, char in zip(codes, chars)]
     payload = bytearray(struct.pack("<4s5I", b"KUIF", 1, pixels, cell, baseline, len(codes)))
     for code, char, advance in zip(codes, chars, advances):
-        if code >= 0xE000:
+        if code in (0xE000, 0xE001, 0xE002):
             image = icon(code, (round(96 * pixels / 40), cell))
             payload.extend(struct.pack("<IIi", code, image.width, advance))
             payload.extend(image.tobytes())
             continue
-        box = font.getbbox(char, anchor="ls")
+        glyph_font = cjk.get(code, font)
+        box = glyph_font.getbbox(char, anchor="ls")
         width = max(16, (math.ceil(2 + max(advance / 64, box[2])) + 4 + 15) & ~15)
         image = Image.new("L", (width, cell))
-        ImageDraw.Draw(image).text((2, baseline), char, font=font, fill=255, anchor="ls")
+        ImageDraw.Draw(image).text((2, baseline), char, font=glyph_font, fill=255, anchor="ls")
         payload.extend(struct.pack("<IIi", code, width, advance))
         payload.extend(image.tobytes())
     for code, a, advance in zip(codes, chars, advances):

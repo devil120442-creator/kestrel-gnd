@@ -53,6 +53,19 @@ public:
     // One picture, d ticks of 90 kHz long: the muxer's status (MP4E_STATUS_
     // BAD_ARGUMENTS: refused, as before the stream's sets - not a failure).
     int write_picture(const uint8_t* p, size_t n, int d);
+    // The recording's AAC audio track (CX10 r42/r76), added after open()
+    // and before the first picture/fragment so it is in the moov from
+    // the start: timescale ticks a second, channels, the
+    // AudioSpecificConfig as DSI, each sample's default duration in
+    // timescale ticks. Returns the muxer track id, or -1 when refused
+    // (nothing open, or the muxer said no) - the file then records
+    // video only. A track no sample reaches is dropped when the file
+    // is made plain, and kept empty in a fragmented (power-cut) file.
+    int add_audio_track(int timescale, int channels, const uint8_t* dsi, int dsi_bytes,
+                        int default_duration);
+    // One audio sample on a track from add_audio_track(), duration in
+    // its timescale ticks: the muxer's status, as write_picture().
+    int write_audio(int track, const uint8_t* p, size_t n, int duration);
     static bool refused(int status);   // neither OK nor BAD_ARGUMENTS: the muxer failed
     uint64_t pictures() const { return pictures_; }   // the open file's, written
 

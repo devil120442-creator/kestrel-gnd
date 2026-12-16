@@ -164,7 +164,7 @@ void View::draw_stats_page(lv_layer_t* layer, const StatsView* view, const Stats
     {
         // LIVE while pictures come (any shown in the last two seconds), else LAST FRAME (the VRX Pro's).
         const bool fresh = view && view->fps_now > 0;
-        const std::string live = fresh ? "LIVE" : "LAST FRAME";
+        const std::string live = fresh ? "LIVE" : "最後幀";
         const float fp = 8 * m, w = tw(live, fp) + fp;
         fill(layer, X(pipx + 4), Yd(pipy + 4), w, fp * 1.5f, fresh ? theme.accent : quiet, 0.95f);
         text(live, X(pipx + 4) + fp * 0.5f, Yd(pipy + 4) + fp * 1.12f, fp, 0, theme.ground);
@@ -180,7 +180,7 @@ void View::draw_stats_page(lv_layer_t* layer, const StatsView* view, const Stats
     const StatsView* sh = figures ? figures : v;
     if (!v || !sh) {
         text("STATS", X(kx0), Yd(40), 16 * fs, 0, ink);
-        text("Waiting for the first pictures", X(kx0), Yd(62), 10 * fs, 0, quiet);
+        text("等待第一批畫面", X(kx0), Yd(62), 10 * fs, 0, quiet);
         return;
     }
     const int wi = sh->window_s >= 180 ? 4 : sh->window_s >= 60 ? 3 : sh->window_s >= 10 ? 2 : sh->window_s >= 5 ? 1 : 0;
@@ -192,7 +192,7 @@ void View::draw_stats_page(lv_layer_t* layer, const StatsView* view, const Stats
     };
     {
         std::string b = fmt("%.0f", sh->fps_now) + "/" + fmt("%.0f", sh->fps_dec_now);
-        chip(kx0, "SHOWN/DECODED", b);
+        chip(kx0, "顯示/解碼", b);
         text("fps", X(kx0) + tw(b, 16 * fs) + 3 * m, Yd(40), 10 * fs, 0, quiet);
         b = fmt("%.1f", sh->video_now);
         chip(130, "BITRATE", b);
@@ -228,15 +228,15 @@ void View::draw_stats_page(lv_layer_t* layer, const StatsView* view, const Stats
             return x;
         };
         std::string b = fmt("%.0f%%", sh->link_use);
-        fig(kx0, "LINK USE", b);
+        fig(kx0, "鏈路使用率", b);
         b = fmt("%.0f", sh->lost_total);
         fig(104, "LOST", b);
         const float rx = 104 + (tw("LOST", rf2) + tw(b, rf2)) / m + 3 + 16;
         b = !sh->resend_known ? "--" : sh->stall_frames ? fmt("%.0f", sh->resent_blocks) + ", " + fmt("%.0f", sh->stall_frames) + " stalled"
                                                         : fmt("%.0f", sh->resent_blocks);
         fig(rx, "RESENT", b, sh->resend_known && sh->stall_frames ? kRed : nullptr);
-        const float vrx = temp(kx1, "VRX TEMP", sh->vrx_temp_c);
-        temp(vrx - 16, "VTX TEMP", sh->vtx_temp_c);
+        const float vrx = temp(kx1, "眼鏡溫度", sh->vrx_temp_c);
+        temp(vrx - 16, "天空端溫度", sh->vtx_temp_c);
     }
 
     // ---- the latency chart ----
@@ -251,17 +251,17 @@ void View::draw_stats_page(lv_layer_t* layer, const StatsView* view, const Stats
     {
         float x = X(kx0);
         auto put = [&](const std::string& t, const float* col) { text(t, x, Yd(kchY - 6), 9 * fs, 0, col); x += tw(t, 9 * fs) + 7 * m; };
-        put("frame spacing", quiet);
+        put("幀間隔", quiet);
         if (sh->pacing && sh->sp_n && sh->sp_src_ms > 0) {
             const float n = float(sh->sp_n);
             auto pct = [&](uint32_t c) { return 100.0f * float(c) / n; };
             put(fmt("on target %.1f%%", sh->on_target_pct), ink);
             put(fmt("early %.1f%%", pct(sh->sp[0] + sh->sp[1])) + fmt("   late %.1f%%", pct(sh->sp[3] + sh->sp[4])) +
-                    fmt("   a frame late %.1f%%", pct(sh->sp[5])) + fmt("   later %.1f%%", pct(sh->sp[6] + sh->sp[7])) +
+                    fmt("   幀遲到 %.1f%%", pct(sh->sp[5])) + fmt("   later %.1f%%", pct(sh->sp[6] + sh->sp[7])) +
                     fmt("   at %.0f fps", 1000.0f / sh->sp_src_ms) + (sh->sp_src_nominal ? " (nominal)" : ""),
                 quiet);
         } else {
-            put("n/a (needs vsync)", quiet);
+            put("不適用（需要 vsync）", quiet);
         }
     }
     // the key, along the chart's top right
@@ -358,9 +358,9 @@ void View::draw_stats_page(lv_layer_t* layer, const StatsView* view, const Stats
             text(label, X(kx + 14), Yd(klb - klh - 7), 11 * fs, 0, ink);
             kx += 14 + tw(label, 11 * fs) / m + 4 + 14;
         };
-        key("video rate", data, 0);
-        key("link capacity", kWhite, 1);
-        key("lost pictures", kRed, 2);
+        key("影像碼率", data, 0);
+        key("鏈路容量", kWhite, 1);
+        key("遺失畫面", kRed, 2);
         key("distance", kViolet, 1);
     }
     float dmx = 10.0f;
@@ -457,8 +457,8 @@ void View::draw_stats_page(lv_layer_t* layer, const StatsView* view, const Stats
         float x = X(khx);
         const std::string mode = sh->screen_mode_hz > 0 ? fmt("%.0fp", sh->screen_h) + fmt("@%.0f", std::round(sh->screen_mode_hz))
                                                         : fmt("%.0fp", sh->screen_h);
-        text("SCREEN MODE", x, y, sf, 0, quiet);
-        x += tw("SCREEN MODE", sf) + 3 * m;
+        text("螢幕模式", x, y, sf, 0, quiet);
+        x += tw("螢幕模式", sf) + 3 * m;
         text(mode, x, y, sf, 0, ink);
         x += tw(mode, sf) + 10 * m;
         if (sh->screen_hz > 0) {
@@ -469,19 +469,19 @@ void View::draw_stats_page(lv_layer_t* layer, const StatsView* view, const Stats
     if (sh->sync_mode >= 0) {
         const float sf = 10 * fs, y = Yd(149.5f);
         float x = X(khx);
-        text("REFRESH SYNC", x, y, sf, 0, quiet);
-        x += tw("REFRESH SYNC", sf) + 3 * m;
+        text("刷新同步", x, y, sf, 0, quiet);
+        x += tw("刷新同步", sf) + 3 * m;
         const char* mode = sh->sync_name ? sh->sync_name : "";
         text(mode, x, y, sf, 0, ink);
         x += tw(mode, sf) + 10 * m;
         if (sh->sync_mode > 0) {
-            std::string st = sh->sync_holding ? "in step" : sh->sync_why ? sh->sync_why : "not in step";
+            std::string st = sh->sync_holding ? "in step" : sh->sync_why ? sh->sync_why : "未同步";
             const float room = X(khx + khw) - x;
             while (st.size() > 4 && tw(st, sf) > room) { st.resize(st.size() - 4); st += "..."; }
             text(st, x, y, sf, 0, sh->sync_holding ? kLime : kAmber);
         }
     }
-    text("latency distribution", X(khx), Yd(khy - 4), 11 * fs, 0, quiet);
+    text("延遲分布", X(khx), Yd(khy - 4), 11 * fs, 0, quiet);
     {
         uint32_t hm = 1;
         for (int i = 0; i < StatsView::kBins; i++) hm = std::max(hm, v->hist[i]);
@@ -588,7 +588,7 @@ void View::draw_stats_page(lv_layer_t* layer, const StatsView* view, const Stats
                 const SliceStages& q = sh->sl_p50[r];
                 end = std::max(end, q.off + q.enc + q.rf + q.dec + q.disp);
             }
-            text("slices timelines", X(464), Yd(240), 11 * fs, 0, quiet);
+            text("分條時間軸", X(464), Yd(240), 11 * fs, 0, quiet);
             for (int r = 0; r < ns; r++) tz = std::min(tz, sh->sl_p50[r].off - sh->sl_p50[r].exp);
             if (end > 0.05f) {
                 const float k = (bx1 - bx0) / (end - tz);
@@ -618,7 +618,7 @@ void View::draw_stats_page(lv_layer_t* layer, const StatsView* view, const Stats
             wt[0] = std::min(sh->read_p50, st[0]);
             const float ex = sh->exp_p50;
             tz = -ex;
-            text("slice timeline", X(464), Yd(240), 11 * fs, 0, quiet);
+            text("分條時間軸", X(464), Yd(240), 11 * fs, 0, quiet);
             if (tot > 0.05f) {
                 const float k = (bx1 - bx0) / (tot - tz);
                 bar(250, 16, 0, st, wt, ex, k);
@@ -628,8 +628,8 @@ void View::draw_stats_page(lv_layer_t* layer, const StatsView* view, const Stats
                 one.enc = st[0]; one.rf = st[1]; one.dec = st[2]; one.disp = st[3];
                 one.dec_wait = wt[2]; one.disp_wait = wt[3];
                 one.exp = ex; one.enc_read = wt[0];
-                table(&one, 1, "slowest slice", "", &sh->p50, &sh->p99);
-                if (st[0] <= 0.0f) text("air unit's part in RF", X(bx1), Yd(328), tf, 2, quiet);
+                table(&one, 1, "最慢分條", "", &sh->p50, &sh->p99);
+                if (st[0] <= 0.0f) text("天空端射頻部分", X(bx1), Yd(328), tf, 2, quiet);
             }
         }
     }

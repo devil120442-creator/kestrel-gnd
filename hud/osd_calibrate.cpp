@@ -55,14 +55,14 @@ void OSD::open_cal_intro(const std::string& reason, uint64_t deadline_ms) {
     };
     // A screen with no EDID ID: nothing would tell it from the next such
     // screen, so nothing found could be kept for it.
-    if (screen_id_.empty()) return cannot("This screen sends no EDID ID, so nothing found could be kept for it.");
-    if (!dev || !dev->has_output()) return cannot("No screen is connected.");
+    if (screen_id_.empty()) return cannot("此螢幕未傳送 EDID ID，校準結果無法為它保存。");
+    if (!dev || !dev->has_output()) return cannot("未連接螢幕。");
     const int fps = g_camera_fps.load(std::memory_order_relaxed);
     std::vector<display::CalMode> modes = dev->calibration_modes(fps);
     // FOLLOW where the display can hold a lock: to the pictures, or with none
     // coming to made-up ones (calibration_begin_step).
     const std::string follow = platform::caps().phase_lock ? dev->fastest_listed_key() : std::string();
-    if (modes.empty() && follow.empty()) return cannot("This screen has no mode to try.");
+    if (modes.empty() && follow.empty()) return cannot("此螢幕沒有可試的模式。");
     cal_plan_ = std::make_unique<display::CalibrationRun>(std::move(modes), follow);
     cal_camera_fps_ = fps;
     cal_size_ = text("%dx%d", dev->mode().w, dev->mode().h);
@@ -109,7 +109,7 @@ void OSD::calibration_begin_step() {
     dev->calibrate_show(key);
     if (cal_run_->stage() == display::CalibrationRun::Stage::Follow) {
         // The mode on its own timing first, held for kFollowSettleMs so the
-        // screen locks onto it ("Preparing..."): a screen coming back from a
+        // screen locks onto it ("準備中..."): a screen coming back from a
         // mode it could not show, its frames already moving, never caught
         // one. FOLLOW goes on after (calibration_follow_on).
         cal_follow_on_ = false;
@@ -239,11 +239,11 @@ void OSD::end_calibration(bool save) {
         dev->set_sync_mode(run);
         dev->refollow();
         const size_t seen = cal_run_->seen().size(), all = seen + cal_run_->not_seen().size();
-        cal_summary_ = text("Calibrated: %zu of %zu modes shown. Screen Mode %s, Refresh Sync AUTO (%s).", seen, all,
+        cal_summary_ = text("已校準：%zu / %zu 個模式有顯示。螢幕模式 %s，刷新同步 AUTO（%s）。", seen, all,
                             pick.empty() ? "Auto" : cal_run_->label(pick).c_str(), refresh_sync_label(run));
         cal_result_ = screen::cal_done(cal_run_.get(), seen, all,
-                                       {"Screen Mode: " + (pick.empty() ? std::string("Auto") : cal_run_->label(pick)),
-                                        text("Refresh Sync: AUTO, running %s", refresh_sync_label(run))});
+                                       {"螢幕模式：" + (pick.empty() ? std::string("Auto") : cal_run_->label(pick)),
+                                        text("刷新同步：AUTO，運行 %s", refresh_sync_label(run))});
         printf("calibrate: done - shown [%s], not [%s]; Screen Mode %s, Refresh Sync AUTO runs %s\n",
                display::ScreenProfile::join(cal_run_->seen()).c_str(),
                display::ScreenProfile::join(cal_run_->not_seen()).c_str(), pick.empty() ? "Auto" : pick.c_str(),
@@ -254,7 +254,7 @@ void OSD::end_calibration(bool save) {
         dev->calibrate_end(profile().usable(kept) ? kept : std::string());
         dev->set_sync_mode(cal_sync_was_);
         dev->refollow();
-        cal_summary_ = "Calibration stopped: nothing saved.";
+        cal_summary_ = "校準已停止：未保存。";
         cal_result_ = screen::cal_stopped(cal_run_.get());
         cal_tone_ = kCalToneStop;
     }

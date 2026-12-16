@@ -58,7 +58,7 @@ int busy_level(float dbm) { return dbm <= -88.0f ? 0 : (dbm <= -80.0f ? 1 : 2); 
 // work list's channels): not the busiest level there is, but unknown.
 static bool unmeasured(int dbm) { return dbm == 0; }
 
-const char* kBusyName[3] = { "QUIET", "SOME TRAFFIC", "BUSY" };
+const char* kBusyName[3] = { "QUIET", "有些流量", "BUSY" };
 
 using zones::cap_text;   // region/rule_label.hpp, shared with the Ascent's channel page
 
@@ -253,7 +253,7 @@ bool OSD::draw_channel_band(int W, int H, float band_x, float band_y, float band
         snprintf(b, sizeof(b), "%d MHz", sc.freq_mhz[ci]);
         x += txt(b, x, 1.3f * uis, 1.5f * uis, T.text) + 1.4f * uis;
         if (unmeasured(chan_shown_now_[ci])) {
-            x += txt("NOT MEASURED", x, 1.55f * uis, 1.15f * uis, T.quiet) + 1.4f * uis;
+            x += txt("未測量", x, 1.55f * uis, 1.15f * uis, T.quiet) + 1.4f * uis;
         } else {
             const int lv = busy_level((float)chan_shown_peak_[ci]);
             snprintf(b, sizeof(b), "%s   %d dBm, 30 s peak %d", kBusyName[lv], chan_shown_now_[ci], chan_shown_peak_[ci]);

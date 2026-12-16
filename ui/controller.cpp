@@ -189,17 +189,17 @@ void Controller::apply_live() {
     auto& m = model_;
     try {
         if (m.backend.controls.count(m.edit_id_)) {
-            if (!apply_receiver) throw std::runtime_error("Receiver controls are not connected");
+            if (!apply_receiver) throw std::runtime_error("接收控制未連接");
             const auto& choices = m.backend.controls.at(m.edit_id_).choices;
             const int index = m.setting(m.edit_id_);
-            if (index < 0 || index >= int(choices.size())) throw std::runtime_error("Control choices changed");
+            if (index < 0 || index >= int(choices.size())) throw std::runtime_error("控制選項已變更");
             m.feedback = apply_receiver(m.edit_id_, choices[index].value);
         } else if (save_preferences) {
             save_preferences(m.preferences());
             m.feedback.clear();
         }
     } catch (const std::exception& error) {
-        m.feedback = std::string("Not applied: ") + std::string(error.what()).substr(0, 80);
+        m.feedback = std::string( "未套用：") + std::string(error.what()).substr(0, 80);
     }
 }
 void Controller::cancel_edit() {
@@ -215,7 +215,7 @@ void Controller::cancel_edit() {
     if (m.backend.controls.count(m.edit_id_)) m.receiver_preview_.erase(m.edit_id_);
     else if (!m.edit_id_.empty()) m.set_setting(m.edit_id_, m.edit_original_);
     m.pending_.erase(m.edit_id_);
-    m.edit_id_.clear(); m.stage = MenuStage::Browse; m.feedback = "Change cancelled"; ++m.menu_version;
+    m.edit_id_.clear(); m.stage = MenuStage::Browse; m.feedback = "變更已取消"; ++m.menu_version;
 }
 void Controller::key(Key key, bool repeat) {
     auto& m = model_;
@@ -241,7 +241,7 @@ void Controller::key(Key key, bool repeat) {
                 const bool remove=m.gallery_delete_chosen;
                 m.gallery_delete_name.clear();m.gallery_delete_chosen=false;
                 if(remove)try {
-                    if(!apply_receiver)throw std::runtime_error("Recording storage is not connected");
+                    if(!apply_receiver)throw std::runtime_error("錄影儲存未連接");
                     m.feedback=apply_receiver("delete:"+name,0);
                 }catch(const std::exception& e){m.feedback=e.what();}
             }
@@ -281,7 +281,7 @@ void Controller::key(Key key, bool repeat) {
                 m.stats_open=true;++m.menu_version;   // the stats page (ui_lvgl/view_stats.cpp), as the VRX Pro's tile
             } else if(key==Key::Enter && clip) {
                 try {
-                    if(!apply_receiver)throw std::runtime_error("Playback is not connected");
+                    if(!apply_receiver)throw std::runtime_error("回放未連接");
                     apply_receiver("play:"+clip->name,0);
                     set_scene(SceneMode::GalleryPlayback);
                 } catch(const std::exception& e) {m.feedback=e.what();}
@@ -338,7 +338,7 @@ void Controller::key(Key key, bool repeat) {
                 if(scan.mode>=0) return;   // AUTO, or AUTO HOP (RADIO > Channel Hop), already
             } else if(m.channel_mhz==scan.current_mhz && scan.mode<0) return;   // already fixed there
             try {
-                if(!apply_receiver) throw std::runtime_error("Receiver controls are not connected");
+                if(!apply_receiver) throw std::runtime_error("接收控制未連接");
                 m.feedback=apply_receiver("channel",m.channel_mhz);
             } catch(const std::exception& e) {m.feedback=e.what();}
         }
@@ -384,10 +384,10 @@ void Controller::key(Key key, bool repeat) {
         } else if (key == Key::Enter) {
             try {
                 if (m.backend.controls.count(m.edit_id_)) {
-                    if (!apply_receiver) throw std::runtime_error("Receiver controls are not connected");
+                    if (!apply_receiver) throw std::runtime_error("接收控制未連接");
                     const auto& choices=m.backend.controls.at(m.edit_id_).choices;
                     const int index=m.setting(m.edit_id_);
-                    if (index<0 || index>=int(choices.size())) throw std::runtime_error("Control choices changed");
+                    if (index<0 || index>=int(choices.size())) throw std::runtime_error("控制選項已變更");
                     m.feedback=apply_receiver(m.edit_id_,choices[index].value);
                     m.receiver_preview_.erase(m.edit_id_);
                 } else if (save_preferences) {
@@ -400,7 +400,7 @@ void Controller::key(Key key, bool repeat) {
             } catch (const std::exception& error) {
                 if (m.backend.controls.count(m.edit_id_)) m.receiver_preview_.erase(m.edit_id_);
                 else m.set_setting(m.edit_id_, m.edit_original_);
-                m.feedback = std::string("Save failed; cancelled: ") + std::string(error.what()).substr(0, 80);
+                m.feedback = std::string( "儲存失敗；已取消：") + std::string(error.what()).substr(0, 80);
             }
             m.pending_.erase(m.edit_id_);
             m.edit_id_.clear(); m.stage = MenuStage::Browse;
@@ -452,7 +452,7 @@ void Controller::key(Key key, bool repeat) {
             return;
         }
         try {
-            if (!apply_receiver) throw std::runtime_error("Receiver controls are not connected");
+            if (!apply_receiver) throw std::runtime_error("接收控制未連接");
             m.feedback=apply_receiver(menu[m.selected].id,0);
         } catch (const std::exception& e) { m.feedback=e.what(); }
     } else if (key == Key::Enter && menu[m.selected].editable) {

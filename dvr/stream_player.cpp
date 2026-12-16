@@ -137,8 +137,12 @@ void StreamPlayer::play_file(const std::string& name,uint64_t generation) {
     while(track<mp4.track_count && mp4.track[track].object_type_indication!=MP4_OBJECT_TYPE_HEVC)++track;
     if(track==mp4.track_count)throw std::runtime_error("This player requires an HEVC recording");
     const auto& t=mp4.track[track];
-    if(t.SampleDescription.video.width!=unsigned(width_) || t.SampleDescription.video.height!=unsigned(height_))
-        throw std::runtime_error("Recording dimensions do not match the current display pipeline");
+    // CX10 r14: accept any recording format the decoder can handle
+    // (864p120, 1080p60, 720p, ...); only reject implausible dimensions
+    // beyond the display pipeline's capability as a safety bound.
+    if(!t.SampleDescription.video.width || !t.SampleDescription.video.height ||
+       t.SampleDescription.video.width>unsigned(width_) || t.SampleDescription.video.height>unsigned(height_))
+        throw std::runtime_error("Recording dimensions exceed the display pipeline capability");
     if(!t.sample_count || !t.timescale || t.dsi_bytes<23)throw std::runtime_error("Recording has no playable video");
     const auto* cfg=t.dsi;const unsigned length_bytes=(cfg[21]&3)+1;
     std::vector<std::vector<uint8_t>> parameters;unsigned at=23;

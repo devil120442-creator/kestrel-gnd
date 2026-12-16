@@ -9,7 +9,7 @@ namespace kestrel_ui {
 // The mode in force: -1 FIXED (a channel picked, or no automatic mode offered
 // here), 0 AUTO, 1 AUTO HOP.
 inline int channel_mode(bool automatic,int auto_channels,int hop) {return automatic && auto_channels>0 ? (hop?1:0) : -1;}
-inline const char* channel_mode_name(int mode) {return mode==1?"AUTO HOP":mode==0?"AUTO":"FIXED";}
+inline const char* channel_mode_name(int mode) {return mode==1?"自動跳頻":mode==0?"AUTO":"固定";}
 // RADIO > Channel's value: where the link is, and how it got there.
 inline std::string channel_row_text(int mhz,int mode) {
     return mhz>0?std::to_string(mhz)+" MHz  "+channel_mode_name(mode):"--";
@@ -18,11 +18,11 @@ inline std::string channel_row_text(int mhz,int mode) {
 // RADIO > Channel Hop's), what OK does from a picked channel, or why AUTO is
 // not offered.
 inline std::string channel_auto_text(const ChannelState& c) {
-    if(c.country<0) return "AUTO   -   not available: set SYSTEM > Time Zone first";
-    if(!c.auto_channels) return "AUTO   -   not available: no channel allowed in "+c.country_name;
+    if(c.country<0) return "AUTO   -   不可用：先設定系統時區";
+    if(!c.auto_channels) return  "AUTO   -   不可用：無允許頻道於 "+c.country_name;
     const std::string n=std::to_string(c.auto_channels);
-    if(c.mode==1) return "AUTO HOP   -   the air unit hops by itself on "+n+" allowed in "+c.country_name;
-    return "AUTO   -   "+std::string(c.mode==0?"":"OK: ")+"the quietest of "+n+" allowed in "+c.country_name+" at link-up";
+    if(c.mode==1) return  "AUTO HOP   -   天空端自行跳轉於 "+n+ " 允許於 "+c.country_name;
+    return "AUTO   -   "+std::string(c.mode==0?"":"OK: ")+ "最安靜者於 "+n+ " 允許於 "+c.country_name+" 連線時";
 }
 // RADIO > Channel Hop, both receivers': ON is AUTO HOP, OFF plain AUTO (or a
 // channel picked on the page, which turns it off). Offered where AUTO is;
@@ -34,12 +34,12 @@ inline void channel_hop_control(BackendState& b,bool usable,const std::string& w
     c.value=s.mode==1?1:0;
     c.choices={{0,"OFF"},{1,"ON"}};
     c.text=c.choices[size_t(c.value)].label;
-    c.reason=!usable?why:s.country<0?"Set SYSTEM > Time Zone first: the air unit hops only on channels your country allows.":
-             !s.auto_channels?"No channel is allowed in "+s.country_name+".":"";
+    c.reason=!usable?why:s.country<0?"先設定系統時區：天空端僅在國家允許頻道跳轉。":
+             !s.auto_channels? "無允許頻道於 "+s.country_name+".":"";
     const std::string n=std::to_string(s.auto_channels);
-    c.choice_help={"The link stays on one channel: AUTO's quietest at link-up, or the one picked on RADIO > Channel.",
-                   "The air unit hops by itself on the "+n+" channels allowed in "+s.country_name+
-                   ". Picking a channel on RADIO > Channel turns it off."};
+    c.choice_help={"鏈路留在單一頻道：連線時 AUTO 最安靜者，或無線電頻道所選。",
+                    "天空端自行跳轉於 "+n+ " 個允許頻道於 "+s.country_name+
+                   "。在無線電頻道選頻道會關閉它。"};
 }
 // The page's top right: where the link is now.
 inline std::string channel_link_text(const ChannelState& c) {

@@ -23,10 +23,10 @@ inline std::vector<kestrel_ui::PromptItem> cal_items(const display::CalibrationR
     std::vector<T> v;
     for (const auto& it : run.items())
         switch (it.result) {
-        case R::Now: v.push_back({it.label, "TESTING", T::Now}); break;
-        case R::Pass: v.push_back({it.label, "PASS", T::Good}); break;
-        case R::Fail: v.push_back({it.label, "FAIL", T::Bad}); break;
-        case R::Skipped: v.push_back({it.label, "SKIPPED", T::Quiet}); break;
+        case R::Now: v.push_back({it.label, "測試中", T::Now}); break;
+        case R::Pass: v.push_back({it.label, "通過", T::Good}); break;
+        case R::Fail: v.push_back({it.label, "失敗", T::Bad}); break;
+        case R::Skipped: v.push_back({it.label, "已跳過", T::Quiet}); break;
         default: v.push_back({it.label, "", T::Waiting}); break;
         }
     return v;
@@ -52,27 +52,27 @@ inline std::string cal_upper(std::string s) {
 // offered ("New screen"; "" from the menu). left_s >= 0: it closes by itself
 // in that many seconds.
 inline kestrel_ui::Prompt cal_intro(const display::CalibrationRun* run, const std::string& reason, int left_s) {
-    kestrel_ui::Prompt p = cal_panel(reason.empty() ? "CALIBRATE SCREEN" : "CALIBRATE SCREEN  -  " + cal_upper(reason),
-                                     {"Each mode below is tried in turn, with a beep.",
-                                      "The screen can go black for a few seconds while it switches.",
-                                      "Then: ENTER if the picture is stable, BACK if not, an arrow stops."},
-                                     {{"ENTER", "Start"}, {"BACK", "Not now"}}, run);
+    kestrel_ui::Prompt p = cal_panel(reason.empty() ? "螢幕校準" : "螢幕校準  -  " + cal_upper(reason),
+                                     {"以下每個模式依序試，伴隨嗶聲。",
+                                      "切換時螢幕可能黑屏幾秒。",
+                                      "之後：畫面穩定按 ENTER，不穩定按 BACK，方向鍵停止。"},
+                                     {{"ENTER", "開始"}, {"BACK", "現在不要"}}, run);
     if (left_s >= 0) {
         p.countdown = sync_text("%d s", left_s);
-        p.footer = "Then it closes by itself";
+        p.footer = "之後會自行關閉";
     } else {
-        p.footer = "No answer counts as no";
+        p.footer = "未回答視為否";
     }
     return p;
 }
 
 // A mode on trial, left_s to answer.
 inline kestrel_ui::Prompt cal_step(const display::CalibrationRun& run, int left_s) {
-    kestrel_ui::Prompt p = cal_panel(sync_text("CALIBRATE SCREEN  -  TEST %zu OF %zu", run.index() + 1, run.count()),
-                                     {"Is the picture stable?", "The screen can take a few seconds to show a new mode."},
-                                     {{"ENTER", "Yes"}, {"BACK", "No"}, {"ARROW", "Stop"}}, &run);
+    kestrel_ui::Prompt p = cal_panel(sync_text("螢幕校準  -  測試 %zu / %zu", run.index() + 1, run.count()),
+                                     {"畫面穩定嗎？", "螢幕顯示新模式可能需要幾秒。"},
+                                     {{"ENTER", "是"}, {"BACK", "否"}, {"ARROW", "停止"}}, &run);
     p.countdown = sync_text("%d s", left_s);
-    p.footer = "No answer counts as no";
+    p.footer = "未回答視為否";
     return p;
 }
 
@@ -85,21 +85,21 @@ inline kestrel_ui::Prompt cal_follow(const display::CalibrationRun& run, bool on
                                      bool clock = false) {
     std::vector<std::string> lines;
     if (!on)
-        lines = {"The screen's own mode first, steady, for it to lock on.",
-                 clock ? "Then Refresh Sync FOLLOW starts moving its clock." : "Then Refresh Sync FOLLOW starts moving its frames."};
+        lines = {"先用螢幕自身模式穩定顯示，讓它鎖定。",
+                 clock ? "之後刷新同步 FOLLOW 開始移動其時鐘。" : "之後刷新同步 FOLLOW 開始移動其幀。"};
     else
-        lines = {clock ? std::string("FOLLOW now moves the screen's clock, as it does for a camera.")
-                 : sim_fps ? sync_text("Refresh Sync FOLLOW now times the screen to a %d fps video, made up.", sim_fps)
-                           : std::string("Refresh Sync FOLLOW now times the screen to the camera."),
-                 "Does the picture stay steady, with no blinking and no black frames?"};
-    kestrel_ui::Prompt p = cal_panel("CALIBRATE SCREEN  -  REFRESH SYNC FOLLOW", std::move(lines), {}, &run);
+        lines = {clock ? std::string("FOLLOW 現在移動螢幕時鐘，如同對相機一樣。")
+                 : sim_fps ? sync_text("刷新同步 FOLLOW 現在把螢幕對齊到模擬的 %d fps 影像。", sim_fps)
+                           : std::string("刷新同步 FOLLOW 現在把螢幕對齊到相機。"),
+                 "畫面保持穩定、無閃爍、無黑幀嗎？"};
+    kestrel_ui::Prompt p = cal_panel("螢幕校準  -  刷新同步 FOLLOW", std::move(lines), {}, &run);
     if (!on || !ready) {
-        p.keys = {{"ARROW", "Stop"}};
-        p.countdown = "Preparing...";
+        p.keys = {{"ARROW", "停止"}};
+        p.countdown = "準備中...";
     } else {
-        p.keys = {{"ENTER", "Steady"}, {"BACK", "Blinked"}, {"ARROW", "Stop"}};
+        p.keys = {{"ENTER", "穩定"}, {"BACK", "閃爍"}, {"ARROW", "停止"}};
         p.countdown = sync_text("%d s", left_s);
-        p.footer = "No answer counts as blinked";
+        p.footer = "未回答視為閃爍";
     }
     return p;
 }
@@ -107,19 +107,19 @@ inline kestrel_ui::Prompt cal_follow(const display::CalibrationRun& run, bool on
 // Done and saved: how many modes were shown, and what the screen is set to.
 inline kestrel_ui::Prompt cal_done(const display::CalibrationRun* run, size_t seen, size_t all,
                                    std::vector<std::string> then) {
-    std::vector<std::string> lines = {sync_text("%zu of %zu modes shown.", seen, all)};
+    std::vector<std::string> lines = {sync_text("%zu / %zu 個模式有顯示。", seen, all)};
     for (std::string& l : then) lines.push_back(std::move(l));
-    return cal_panel("SCREEN CALIBRATED", std::move(lines), {{"ENTER", "Close"}}, run);
+    return cal_panel("螢幕已校準", std::move(lines), {{"ENTER", "關閉"}}, run);
 }
 
 // Stopped (an arrow, M): nothing saved.
 inline kestrel_ui::Prompt cal_stopped(const display::CalibrationRun* run) {
-    return cal_panel("CALIBRATION STOPPED", {"Nothing saved: the screen is back as it was."}, {{"ENTER", "Close"}}, run);
+    return cal_panel("校準已停止", {"未保存：螢幕恢復原狀。"}, {{"ENTER", "關閉"}}, run);
 }
 
 // Where it cannot run, why.
 inline kestrel_ui::Prompt cal_not_possible(const std::string& why) {
-    return cal_panel("CALIBRATE SCREEN", {"Not possible here.", why}, {{"ENTER", "Close"}});
+    return cal_panel("螢幕校準", {"此處無法進行。", why}, {{"ENTER", "關閉"}});
 }
 
 }  // namespace screen

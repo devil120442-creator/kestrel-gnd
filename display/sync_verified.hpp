@@ -61,8 +61,9 @@ inline const char* why_not(int mode, int bits, bool lead_in_step) {
     if (allowed(mode, bits, lead_in_step)) return nullptr;
     switch (mode) {
     case kFollow:
-        if (!(bits & kFollowTried)) return "not tried on this screen: Calibrate Screen";
-        return "this screen blanked on it in calibration";
+        if (!(bits & kFollowTried)) return "此螢幕未試過：螢幕校準";
+        return "校準時此螢幕在此模式黑屏";
+    case kLead: return "此螢幕無模式與相機同步";
     default: return "";
     }
 }

@@ -1,0 +1,13 @@
+vo-aacenc 0.1.3, vendored for the DVR audio track (CX10 r42).
+
+Source: http://downloads.sourceforge.net/project/opencore-amr/vo-aacenc/vo-aacenc-0.1.3.tar.gz
+SHA-256 (tarball): e51a7477a359f18df7c4f82d195dab4e14e7414cbd48cf79cc195fc446850f36
+(matches the Buildroot package hash in buildroot/package/vo-aacenc/vo-aacenc.hash)
+License: Apache-2.0 (see COPYING).
+
+Vendoring changes: aacenc/SampleCode, aacenc/doc, aacenc/src/asm (ARM32
+assembly, unused on aarch64/host), the Android wrapper .cpp/.h files
+(SoftAACEncoder*, AACEncoder.cpp) and the Android/Config makefiles were
+removed; no source file was modified. The build lists the .c/.cpp files
+explicitly (cmake/ascent.cmake, kg_vo_aacenc; C files only) with include dirs
+common/include, aacenc/inc, aacenc/basic_op.

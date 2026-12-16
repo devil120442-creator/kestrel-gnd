@@ -120,14 +120,14 @@ void OSD::draw_trick_library(int W, int H, float x0, float y0, float pw, float p
     px_fill(X(90), Y(50), 1740 * sx, 980 * sy, T.ground, 0.9f * a);
     px_frame(X(90), Y(50), 1740 * sx, 980 * sy, std::max(1.0f, 2.0f * u), kCyan, 0.25f * a);
     const float title_px = 40 * u * ts;
-    px_text_fx("TRICK LIBRARY", X(140), Y(118), title_px, 0, T.text, a);
+    px_text_fx("技巧庫", X(140), Y(118), title_px, 0, T.text, a);
     char buf[96];
     int landed_n = 0;
     for (int k = 0; k < (int)moves.size(); k++) if (motion::Tricks::get().move_stat(k).landed > 0) landed_n++;
     snprintf(buf, sizeof(buf), "%d / %d LANDED", landed_n, (int)moves.size());
     {   // right-aligned at the list's edge, or after the title where a large one reaches it
         const float cpx = 24 * u * ts, cw = px_text_w(buf, cpx);
-        const float right = std::max(X(700), X(140) + px_text_w("TRICK LIBRARY", title_px) + 24 * u + cw);
+        const float right = std::max(X(700), X(140) + px_text_w("技巧庫", title_px) + 24 * u + cw);
         px_text(buf, std::min(right, X(1790)), Y(118), cpx, 2, kLime, a);
     }
 
@@ -157,7 +157,7 @@ void OSD::draw_trick_library(int W, int H, float x0, float y0, float pw, float p
         px_text(buf, X(690), base, (fs - 2) * u, 2, on ? kLime : T.quiet, a);
     }
     {
-        const char* keys = "UP / DOWN: choose    OK: again    BACK: close";
+        const char* keys = "上下：選擇    OK：再來    BACK：關閉";
         px_text(keys, X(140), Y(1000), fit(keys, 20 * u * ts, 1640 * sx), 0, T.quiet, a);
     }
 
@@ -354,7 +354,7 @@ void OSD::draw_trick_library(int W, int H, float x0, float y0, float pw, float p
     }
     const motion::Tricks::MoveStat st = motion::Tricks::get().move_stat(sel);
     const int goal = motion::trick_move_goal(st.landed);
-    if (st.landed > 0) snprintf(buf, sizeof(buf), "LANDED %d", st.landed); else snprintf(buf, sizeof(buf), "NOT LANDED YET");
+    if (st.landed > 0) snprintf(buf, sizeof(buf), "已落地 %d", st.landed); else snprintf(buf, sizeof(buf), "尚未落地");
     px_text_fx(buf, bx + bw - 34 * u, by + 34 * u + 28 * u * ts, 26 * u * ts, 2, st.landed ? kCyan : T.quiet, a);
     {
         const float gx = bx + bw - 334 * u, gw = 300 * u, gh = 10 * u * ts, gyb = by + 52 * u + 28 * u * ts;
@@ -422,7 +422,7 @@ void OSD::draw_trick_library(int W, int H, float x0, float y0, float pw, float p
         px_poly(k, 16, lit ? kLime : kLight, a);
         px_text(label, cx, cy + R + 14 * u + 18 * u * lo, 18 * u * lo, 1, T.quiet, a);
     };
-    stick(bx + 760 * u, clampf(s.yaw / 700.0f), clampf(-(s.thrust - 1.0f) / 1.1f), "THROTTLE / YAW");
-    stick(bx + 940 * u, clampf(s.roll / 900.0f), clampf(s.pitch / 800.0f), "PITCH / ROLL");
+    stick(bx + 760 * u, clampf(s.yaw / 700.0f), clampf(-(s.thrust - 1.0f) / 1.1f), "油門 / 偏航");
+    stick(bx + 940 * u, clampf(s.roll / 900.0f), clampf(s.pitch / 800.0f), "俯仰 / 翻滾");
     px_flush();
 }

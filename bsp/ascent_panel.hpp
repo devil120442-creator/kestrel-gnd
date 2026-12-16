@@ -48,6 +48,45 @@ inline Key decode(uint16_t word) {
 }
 } // namespace gnd485
 
+// Caddx Ascent Goggles CX10 (Gnd401): eight keys on one ADC ladder on
+// I2C-1 (not the VRX's I2C-3), same 0x54 address and register 0. The
+// 1800 mV key is MATCH (pairing): it is Link, never a normal key. ESC is
+// 600 mV and maps to Back. There is no GPIO match key on this board
+// (GPIO2 is VRX-only), so no LINK GPIO is opened. The beeper is the
+// same first PWM controller as the Gnd485's, named in bsp/ascent.cpp
+// and driven through BoxBeeper, so no PWM facts live here.
+namespace gnd401 {
+constexpr const char *compatible = "caddx,ascent-f401";
+constexpr const char *adc_device = "/dev/i2c-1";
+constexpr uint16_t adc_address = 0x54;
+constexpr uint8_t adc_register = 0;
+struct Level {
+    Key key;
+    int mv;
+};
+// Stock CX10 table (ar_ldy_gnd .rodata, ±89 mV window). Do not use the
+// VRX table: its 1800 mV entry is Back and it has no 600 mV entry.
+constexpr Level levels[] = {{Key::Rec, 400},  {Key::Back, 600}, {Key::Up, 800},   {Key::Left, 1000},
+                            {Key::Right, 1200}, {Key::Ok, 1400},  {Key::Down, 1600}, {Key::Link, 1800}};
+constexpr bool reports(Key key) {
+    for (const auto &level : levels)
+        if (level.key == key)
+            return true;
+    return false;
+}
+// The pairing key is Link (tap = pair, 8 s hold = upgrade, handled by
+// the debouncer); there is no tap/hold OkBack key on this board.
+static_assert(reports(Key::Link) && reports(Key::Back) && !reports(Key::OkBack),
+              "the Gnd401 pairs on Link and escapes on Back, no tap/hold key");
+inline Key decode(uint16_t word) {
+    const int mv = ((word >> 4) & 255) * 3300 / 256;
+    for (const auto &level : levels)
+        if (mv >= level.mv - 89 && mv <= level.mv + 89)
+            return level.key;
+    return Key::None;
+}
+} // namespace gnd401
+
 // Skyzone SteadyDigital: seven GPIO keys as one polled evdev device (fpvOS DT
 // label). PAIR is this board's LINK. No beeper. The d-pad centre is hard to
 // press without tilting the pad, so it is REC (occasional, and a hard press

@@ -32,7 +32,7 @@ void FontAtlas::load(std::istream& input) {
        baseline_<pixels_ || baseline_>=cell_height_)
         throw std::runtime_error("Invalid HUD font dimensions");
     const uint32_t count = u32(input);
-    if (count < 2 || count > 256) throw std::runtime_error("Invalid HUD font glyph count");
+    if (count < 2 || count > 1024) throw std::runtime_error("Invalid HUD font glyph count");
     // The glyph records are read into a temporary: the ink is sized once,
     // when the whole atlas's size is known.
     std::vector<uint8_t> staged;
@@ -42,7 +42,7 @@ void FontAtlas::load(std::istream& input) {
         if (code > 0x10ffff || (i && code <= glyphs_.back().code) || width < 1 || width > 192 || advance > 192 * 64)
             throw std::runtime_error("Invalid HUD font glyph metrics");
         const size_t size = size_t(width) * cell_height_, offset = staged.size();
-        if (offset + size > 1024 * 1024) throw std::runtime_error("Invalid HUD font bitmap data");
+        if (offset + size > 4 * 1024 * 1024) throw std::runtime_error("Invalid HUD font bitmap data");
         staged.resize(offset + size);
         if (!input.read(reinterpret_cast<char*>(staged.data() + offset), std::streamsize(size)))
             throw std::runtime_error("Invalid HUD font bitmap data");
@@ -62,7 +62,7 @@ void FontAtlas::load(std::istream& input) {
         throw std::runtime_error("HUD font must include the fallback glyph");
 }
 std::vector<size_t> FontAtlas::indices(const std::string& text) const {
-    if (text.size() > 256) throw std::invalid_argument("HUD text exceeds 256 bytes");
+    if (text.size() > 1024) throw std::invalid_argument("HUD text exceeds 256 bytes");
     const auto fallback = std::find_if(glyphs_.begin(), glyphs_.end(), [](const Glyph& g) { return g.code == '?'; });
     std::vector<size_t> result;
     for (size_t i = 0; i < text.size();) {

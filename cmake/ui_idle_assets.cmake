@@ -84,6 +84,7 @@ if(KESTREL_UI_FONT OR KESTREL_UI_BACKGROUND)
             "${_bf_tool}" "${_profile_wedge}" "${_ui_assets}"
         DEPENDS "${_profile_wedge}" ${_idle_tool_inputs} ${_bf_tool_inputs}
             "${PROJECT_SOURCE_DIR}/tools/ui_profiles_bake.py" "${PROJECT_SOURCE_DIR}/tools/ui_font_bake.py"
+            "${PROJECT_SOURCE_DIR}/tools/zh_chars.txt"
             "${KESTREL_UI_FONT}" "${KESTREL_UI_BACKGROUND}" VERBATIM)
     # Owns kestrel-ui-wedge-bake and profiles.stamp (with the 1280x720, 1920x1080 and
     # menu-fonts trees the bake writes).

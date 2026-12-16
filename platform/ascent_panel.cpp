@@ -81,6 +81,10 @@ PanelKey steadydigital_key(int fd, bool &ok) {
 
 struct AscentPanel::Impl {
     Fd adc, gpio, keys;
+    const char *adc_path = nullptr; // retry open in poll (see there)
+    uint16_t adc_address = 0;
+    uint8_t adc_register = 0;
+    board::Key (*decode)(uint16_t) = nullptr;
     std::unique_ptr<BoxBeeper> beeper;
     std::mutex mutex;
     std::condition_variable wake;
@@ -96,10 +100,12 @@ struct AscentPanel::Impl {
                 keys.value = -1;
             }
             printf("panel: SteadyDigital keys=%s\n", keys.value >= 0 ? "ready" : "unavailable");
-        } else if (!board_is(board::gnd485::compatible)) {
-            printf("panel: no front panel known for this board\n");
-        } else {
+        } else if (board_is(board::gnd485::compatible)) {
             open_gnd485();
+        } else if (board_is(board::gnd401::compatible)) {
+            open_gnd401();
+        } else {
+            printf("panel: no front panel known for this board\n");
         }
         try {
             inputs = std::thread([this] { poll(); });
@@ -108,13 +114,21 @@ struct AscentPanel::Impl {
             throw;
         }
     }
-    void open_gnd485() {
-        adc.value = open(board::gnd485::adc_device, O_RDWR | O_CLOEXEC);
+    void open_adc(const char *path, uint16_t address, uint8_t reg, board::Key (*decode_fn)(uint16_t)) {
+        adc_path = path;
+        adc_address = address;
+        adc_register = reg;
+        decode = decode_fn;
+        adc.value = open(path, O_RDWR | O_CLOEXEC);
         // Prevent another Kestrel instance consuming the same ADC presses.
         if (adc.value >= 0 && flock(adc.value, LOCK_EX | LOCK_NB) != 0) {
             close(adc.value);
             adc.value = -1;
         }
+    }
+    void open_gnd485() {
+        open_adc(board::gnd485::adc_device, board::gnd485::adc_address, board::gnd485::adc_register,
+                 board::gnd485::decode);
         for (unsigned i = 0; i < 64; ++i) {
             Fd chip{open(("/dev/gpiochip" + std::to_string(i)).c_str(), O_RDONLY | O_CLOEXEC)};
             gpiochip_info info{};
@@ -136,6 +150,16 @@ struct AscentPanel::Impl {
         printf("panel: ADC=%s LINK=%s beeper=%s\n", adc.value >= 0 ? "ready" : "unavailable",
                gpio.value >= 0 ? "ready" : "unavailable", beeper->available() ? "ready" : "unavailable");
     }
+    void open_gnd401() {
+        open_adc(board::gnd401::adc_device, board::gnd401::adc_address, board::gnd401::adc_register,
+                 board::gnd401::decode);
+        // No LINK GPIO on this board: the ADC ladder's 1800 mV key is the
+        // pairing key (Key::Link), and GPIO2 is VRX-only. The beeper is
+        // the same BoxBeeper as the Gnd485's (bsp/ascent.cpp).
+        beeper = std::make_unique<BoxBeeper>(bsp::board().beeper);
+        printf("panel: ADC=%s LINK=n/a beeper=%s\n", adc.value >= 0 ? "ready" : "unavailable",
+               beeper->available() ? "ready" : "unavailable");
+    }
     ~Impl() { finish(); }
     void finish() {
         {
@@ -151,20 +175,51 @@ struct AscentPanel::Impl {
     void poll() {
         PanelDebouncer adc_keys, link, gpio_keys;
         bool adc_failed = false, gpio_failed = false, keys_failed = false;
+        int retry_tick = 0, retry_count = 0;
         for (;;) {
             {
                 std::unique_lock<std::mutex> lock(mutex);
                 if (wake.wait_for(lock, std::chrono::milliseconds(20), [this] { return stop; }))
                     return;
             }
+            // CX10 r28: the ADC node (/dev/i2c-1) can register after this
+            // process starts (deferred probe); a one-shot open failure used
+            // to kill every front-panel key incl. REC for the whole session
+            // (diag 2026-12-13: panel ADC=unavailable, no record toggle log,
+            // silent no-record). Retry the open every 200 ms (CX10 r49;
+            // was 1 s, which added up to ~1 s after the node appeared).
+            if (adc.value < 0 && adc_path) {
+                if (++retry_tick >= 10) {
+                    retry_tick = 0;
+                    const int fd = open(adc_path, O_RDWR | O_CLOEXEC);
+                    if (fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0) {
+                        adc.value = fd;
+                        printf("panel: ADC recovered (%s)\n", adc_path);
+                        fflush(stdout);
+                    } else {
+                        // CX10 r29: say why, about every 10 s. Open failing
+                        // (node absent) and flock failing (another kestrel
+                        // instance holds the panel, e.g. an S62 restart
+                        // whose stop was incomplete) look identical from
+                        // outside -- dead keys, no log -- but need opposite
+                        // fixes.
+                        const int why = errno; // open or flock errno, before close
+                        if (fd >= 0)
+                            close(fd);
+                        if (++retry_count % 50 == 1)
+                            printf("panel: ADC still unavailable (%s: %s%s)\n", adc_path,
+                                   fd >= 0 ? "flock held by another instance: " : "open: ", strerror(why)),
+                                fflush(stdout);
+                    }
+                }
+            }
             if (adc.value >= 0) {
-                uint8_t reg = board::gnd485::adc_register, bytes[2]{};
-                i2c_msg messages[] = {{board::gnd485::adc_address, 0, 1, &reg},
-                                      {board::gnd485::adc_address, I2C_M_RD, 2, bytes}};
+                uint8_t reg = adc_register, bytes[2]{};
+                i2c_msg messages[] = {{adc_address, 0, 1, &reg}, {adc_address, I2C_M_RD, 2, bytes}};
                 i2c_rdwr_ioctl_data transfer{messages, 2};
                 const bool ok = ioctl(adc.value, I2C_RDWR, &transfer) == 2;
                 report(ok, adc_failed, "ADC");
-                push(adc_keys.sample(board::gnd485::decode(uint16_t(bytes[0]) << 8 | bytes[1]), ok, now_ms()));
+                push(adc_keys.sample(decode(uint16_t(bytes[0]) << 8 | bytes[1]), ok, now_ms()));
             }
             if (keys.value >= 0) {
                 bool ok = false;

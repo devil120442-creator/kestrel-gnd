@@ -213,8 +213,9 @@ void set_enabled(bool on) {
         return;
     }
     const unsigned number = prune(log_dir);
-    // Named as the recordings are (DVR::format_timestamped_filename: local
-    // time, fpvOS_YYYYMMDD_HHMMSS), so a flight's log sorts with its videos.
+    // Timestamped (local time, fpvOS_YYYYMMDD_HHMMSS.log) even though
+    // recordings are numbered now (fpvOS_NNNN.mp4, r77): the log's name
+    // is when the boot happened, which the number cannot say.
     // A name already there gets _1, _2...: with the clock reset (see
     // log_number), two boots reach this at the same second.
     char stamp[32];

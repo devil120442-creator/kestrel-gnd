@@ -3,6 +3,7 @@
 #include "ui/region_controls.hpp"
 #include <algorithm>
 #include <cstdio>
+#include <utility>
 
 namespace kestrel_ui {
 namespace {
@@ -55,10 +56,10 @@ int style_at(const UiPreferences& p, const HudCaps& caps) {
 }
 } // namespace
 
-std::vector<HudStyleChoice> canopy_styles() { return {{"OFF", 0, false}, {"CANOPY", 1, true}}; }
-std::vector<HudStyleChoice> vector_styles() { return {{"OFF", 0, false}, {"VECTOR", 1, false}}; }
+std::vector<HudStyleChoice> canopy_styles() { return {{"OFF", 0, false}, {"面板", 1, true}}; }
+std::vector<HudStyleChoice> vector_styles() { return {{"OFF", 0, false}, {"向量", 1, false}}; }
 std::vector<HudStyleChoice> canopy_arena_styles() {
-    return {{"OFF", 0, false}, {"CANOPY", 1, true}, {"ARENA", 2, false}, {"ARENA FULL", 3, false}};
+    return {{"OFF", 0, false}, {"面板", 1, true}, {"記憶體", 2, false}, {"記憶體已滿", 3, false}};
 }
 
 int hud_choice(const UiPreferences& p, const std::string& id, const HudCaps& caps) {
@@ -97,33 +98,27 @@ std::vector<MenuRow> hud_rows(const UiPreferences& p, const HudCaps& caps) {
     const int style = style_at(p, caps);
     // On a canopy: what it reads and where from, said where the style is chosen.
     const bool canopy = style >= 0 && style < int(caps.styles.size()) && caps.styles[size_t(style)].canopy;
-    rows.push_back(choice("hud", "HUD Style", style, std::move(styles), canopy
-        ? std::string("Battery, flight mode and GPS come from the flight controller (polled over MSP) and the "
-                      "HUD's movement from the camera's IMU.\nLink quality is still read off Betaflight's OSD: "
-                      "enable that element there.")
-        : std::string("Which overlay is drawn over the video.")));
+    rows.push_back(choice("hud", "HUD 樣式", style, std::move(styles), canopy
+        ? std::string("電池、飛行模式與 GPS 來自飛控（MSP 輪詢），HUD 移動來自相機 IMU。\n鏈路品質仍讀 Betaflight OSD，請在那裡啟用該元素。")
+        : std::string("影像上繪製的覆蓋層。")));
     if (caps.betaflight_assets)
-        rows.push_back(choice("bf_osd", "Betaflight OSD", at("bf_osd"), off_on(), "Draw Betaflight's own OSD across the screen."));
+        rows.push_back(choice("bf_osd", "Betaflight OSD", at("bf_osd"), off_on(), "在畫面繪製 Betaflight OSD。"));
     else {
-        MenuRow row; row.id = "bf_osd"; row.name = "Betaflight OSD"; row.value = "ASSETS MISSING";
-        row.help = "Install the generated Betaflight glyph atlas.";
+        MenuRow row; row.id = "bf_osd"; row.name = "Betaflight OSD"; row.value = "資源缺失";
+        row.help = "安裝產生的 Betaflight 字形圖集。";
         rows.push_back(row);
     }
     if (p.hud != 0 && style < int(caps.styles.size()) && caps.styles[size_t(style)].canopy)
-        rows.push_back(choice("per_cell", "Canopy Voltage", at("per_cell"), {"PER CELL", "PACK"},
-            "The canopy's headline voltage: per cell reads the same on any pack size."));
-    rows.push_back(choice("clock", "Clock", at("clock"), {"OFF", "IDLE ONLY 12H", "IDLE ONLY 24H", "ON 12H", "ON 24H"},
-        "When the time is shown at the top of the screen, and how it is written."));
-    rows.push_back(choice("dynamic", "Dynamic HUD", at("dynamic"), {"OFF", "SMALL", "MEDIUM", "EXTREME"},
-        "Move the panels horizontally and vertically with the aircraft's camera IMU or flight-controller "
-        "attitude, while keeping them level."));
-    rows.push_back(external("trick_mode", "Trick Score",
-        "Flips, rolls, spins and loops, read from the camera's IMU or the flight controller's, scored over the "
-        "picture: tricks within 2.5 s of each other make a combo. AUTO scores only while armed; ON scores "
-        "disarmed too, for the bench."));
-    rows.push_back(external("trick_library", "Trick Library",
-        "Every trick the score reads: a quad flying it, how it is flown, its points, and how often you have "
-        "landed it."));
+        rows.push_back(choice("per_cell", "面板電壓", at("per_cell"), {"每節", "整包"},
+            "面板主電壓：每節顯示不隨電池節數改變。"));
+    rows.push_back(choice("clock", "時鐘", at("clock"), {"OFF", "僅待機 12H", "僅待機 24H", "開啟 12H", "開啟 24H"},
+        "畫面頂部顯示時間的時機與格式。"));
+    rows.push_back(choice("dynamic", "動態 HUD", at("dynamic"), {"OFF", "小", "中", "極致"},
+        "面板隨相機 IMU 或飛控姿態水平與垂直移動，並保持水平。"));
+    rows.push_back(external("trick_mode", "技巧分數",
+        "翻滾、橫滾、旋轉與筋斗，讀相機或飛控 IMU 計分顯示於畫面：2.5 秒內的動作組成連招。AUTO 僅解鎖時計分；ON 未解鎖也計分，供桌面測試。"));
+    rows.push_back(external("trick_library", "技巧庫",
+        "計分讀取的每個動作：示範飛行、飛法、分數與完成次數。"));
     return rows;
 }
 
@@ -153,7 +148,7 @@ std::vector<Ways> ways(bool can_beep, bool can_show) {
 }
 std::vector<std::string> way_names(const std::vector<Ways>& w) {
     std::vector<std::string> out;
-    for (const Ways& x : w) out.push_back(!x.beep && !x.screen ? "OFF" : x.beep && x.screen ? "BOTH" : x.beep ? "BEEP" : "SCREEN");
+    for (const Ways& x : w) out.push_back(!x.beep && !x.screen ? "OFF" : x.beep && x.screen ? "兩者" : x.beep ? "蜂鳴" : "螢幕");
     return out;
 }
 int way_at(const std::vector<Ways>& w, bool beep, bool screen) {
@@ -174,8 +169,8 @@ void set_bit(int& bits, int bit, bool on) { bits = on ? bits | bit : bits & ~bit
 struct BeepRow { const char* id; const char* name; int bit; const char* help; };
 // Sounds only (OFF or BEEP), with a beeper.
 const BeepRow kBeepRows[] = {
-    {"beep_keys", "Key Press", kBeepKeys, "A click for each key pressed, BIND's too."},
-    {"beep_link", "Pairing Tones", kBeepPairing, "The pairing window's tones: binding, bound, and failed."},
+    {"beep_keys", "按鍵音", kBeepKeys, "每次按鍵發出滴聲，配對鍵也一樣。"},
+    {"beep_link", "配對音", kBeepPairing, "配對視窗音效：配對中、已配對與失敗。"},
 };
 }  // namespace
 
@@ -226,43 +221,36 @@ std::vector<MenuRow> alerts_rows(const UiPreferences& p, const HudCaps& caps, bo
     // Each warning under the side it is about: the air unit's (the quad's
     // flight pack, which it runs off), the ground unit's own, and the rest.
     if (const auto w = craft_ways(caps, beeper); w.size() > 1) {
-        heading("AIR UNIT");
-        rows.push_back(choice("alert_craft_battery", "Battery", at("alert_craft_battery"), way_names(w),
-            "When the quad's flight pack runs low, and again when critical, as its flight controller says: set in "
-            "Betaflight (its warning cell voltages), read from its OSD's battery warning or over MSP. BEEP sounds the alarm; "
-            "SCREEN turns the canopy's voltage and CELL track amber, then red and blinking, with LOW BATT or "
-            "LAND NOW."));
+        heading("天空端");
+        rows.push_back(choice("alert_craft_battery", "電池", at("alert_craft_battery"), way_names(w),
+            "飛行電池低電量與危急時警告，依飛控判定：在 Betaflight 設定警告電壓，讀 OSD 電池警告或 MSP。蜂鳴發出警報；螢幕使面板電壓與 CELL 軌變黃、再變紅閃爍，顯示 LOW BATT 或 LAND NOW。"));
     }
     if (caps.receiver_battery) {
-        heading("GROUND UNIT");
-        rows.push_back(choice("alert_receiver_battery", "Battery", at("alert_receiver_battery"),
+        heading("地面端");
+        rows.push_back(choice("alert_receiver_battery", "電池", at("alert_receiver_battery"),
             way_names(receiver_ways(beeper)),
-            "When this receiver's own pack runs low (amber) and critical (red), as judged from Battery Type and "
-            "Battery Cells below. BEEP sounds the alarm; SCREEN colours its supply on the HUD."));
-        rows.push_back(choice("battery", "Battery Type", at("battery"), {"LIPO", "LI-ION"},
-            "This ground unit's own pack, for its low-battery warning: LiPo amber at 3.5 V a cell, red at 3.3 V; "
-            "Li-ion amber at 3.3 V, red at 3.1 V."));
-        rows.push_back(choice("battery_cells", "Battery Cells", at("battery_cells"), {"AUTO", "1S", "2S", "3S", "4S", "5S", "6S"},
-            "Cells in this ground unit's pack. AUTO guesses from the voltage, which a low Li-ion pack can fool "
-            "(a flat 4S reads as a healthy 3S): set it for Li-ion."));
-        std::string help = "Offset added to the receiver's supply voltage reading to match a multimeter.";
+            "眼鏡自身電池低電量（黃）與危急（紅）時警告，依下方電池類型與節數判定。蜂鳴發出警報；螢幕使 HUD 供電變色。"));
+        rows.push_back(choice("battery", "電池類型", at("battery"), {"LIPO", "LI-ION"},
+            "眼鏡自身電池，供低電量警告：LiPo 每節 3.5V 黃、3.3V 紅；鋰離子 3.3V 黃、3.1V 紅。"));
+        rows.push_back(choice("battery_cells", "電池節數", at("battery_cells"), {"AUTO", "1S", "2S", "3S", "4S", "5S", "6S"},
+            "眼鏡電池節數。AUTO 依電壓猜測，低電量鋰離子可能誤判（沒電的 4S 讀成健康的 3S）：鋰離子請手動設定。"));
+        std::string help = "加到眼鏡供電電壓讀值的偏移，用來對齊電表。";
         if (caps.supply_mv > 0) {
             char h[80];
-            std::snprintf(h, sizeof(h), "Supply calibration offset (raw %.2fV -> %.2fV).", caps.supply_mv / 1000.0f,
+            std::snprintf(h, sizeof(h), "供電校準偏移（原始 %.2fV -> %.2fV）。", caps.supply_mv / 1000.0f,
                           std::max(0, caps.supply_mv + p.voltage_offset_mv) / 1000.0f);
             help = h;
         }
-        rows.push_back(choice("voltage_offset", "Voltage Offset", at("voltage_offset"), offsets(caps.supply_mv), help));
+        rows.push_back(choice("voltage_offset", "電壓偏移", at("voltage_offset"), offsets(caps.supply_mv), help));
     }
-    heading("OTHER");
+    heading("其他");
     if (caps.link_edge_warning)
-        rows.push_back(choice("link_edge_warning", "Link", at("link_edge_warning"), {"OFF", "SCREEN"},
-            "The screen's edge amber for a weak link, red for a very weak link or stalled video."));
-    rows.push_back(choice("alert_recording", "Recording", at("alert_recording"), way_names(recording_ways(beeper)),
-        "BEEP: one beep when a recording starts, two when it ends, three when one would not start. SCREEN: REC "
-        "and its running time, small, at the bottom centre while recording."));
+        rows.push_back(choice("link_edge_warning", "鏈路", at("link_edge_warning"), {"OFF", "螢幕"},
+            "鏈路弱時螢幕邊緣變黃，很弱或影像停滯時變紅。"));
+    rows.push_back(choice("alert_recording", "錄影", at("alert_recording"), way_names(recording_ways(beeper)),
+        "蜂鳴：錄影開始一聲、結束兩聲、無法開始三聲。螢幕：錄影時底部中央小字顯示 REC 與錄影時間。"));
     if (beeper)
-        for (const BeepRow& r : kBeepRows) rows.push_back(choice(r.id, r.name, at(r.id), {"OFF", "BEEP"}, r.help));
+        for (const BeepRow& r : kBeepRows) rows.push_back(choice(r.id, r.name, at(r.id), {"OFF", "蜂鳴"}, r.help));
     return rows;
 }
 
@@ -271,24 +259,24 @@ std::vector<MenuRow> display_rows(const UiPreferences& p, const DisplayCaps& cap
     std::vector<std::string> themes, scales;
     for (int i = 0; i < hud_theme_count(); ++i) themes.push_back(hud_theme_at(i).name);
     for (int i = 5; i <= 20; ++i) scales.push_back(std::to_string(i / 10) + "." + std::to_string(i % 10) + "x");
-    rows.push_back(choice("theme", "Theme", display_choice(p, "theme"), std::move(themes), "Which hues carry which meaning."));
-    rows.push_back(external("bg_video", "Background Video", "Play the idle scene when nothing is linked."));
-    rows.push_back(external("picture_size", "Picture Size", "Shrink the whole picture if your optics clip the edges."));
-    rows.push_back(choice("ui_scale", "UI Scaling", display_choice(p, "ui_scale"), std::move(scales),
-        "Size of the HUD's type and the menu's contents. The panels stay put."));
-    if (caps.no_signal) rows.push_back(external("no_signal", "No Signal", "What the screen shows when the video stops."));
-    MenuRow advanced; advanced.id = advanced.name = "ADVANCED"; advanced.heading = true;
+    rows.push_back(choice("theme", "主題", display_choice(p, "theme"), std::move(themes), "各色相代表的意義。"));
+    rows.push_back(external("bg_video", "背景影像", "未連線時播放待機畫面。"));
+    rows.push_back(external("picture_size", "畫面大小", "光學邊緣被裁切時縮小整個畫面。"));
+    rows.push_back(choice("ui_scale", "介面縮放", display_choice(p, "ui_scale"), std::move(scales),
+        "HUD 字體與選單內容大小，面板位置不變。"));
+    if (caps.no_signal) rows.push_back(external("no_signal", "無訊號", "影像停止時螢幕顯示什麼。"));
+    MenuRow advanced; advanced.id = advanced.name = "進階"; advanced.heading = true;
     rows.push_back(advanced);
     // Runs over the picture (hud/osd_calibrate.cpp); Screen Mode Auto and Refresh
     // Sync then use what it confirmed.
     if (caps.calibrate_screen)
-        rows.push_back(external("calibrate_screen", "Calibrate Screen",
-            "Finds the refresh rates this screen shows, so the video can be in step with the camera."));
-    rows.push_back(external("screen_mode", "Screen Mode", "The screen's resolution and refresh rate."));
-    if (caps.refresh_sync) rows.push_back(external("refresh_sync", "Refresh Sync", "The screen's refresh timed to the camera's pictures."));
+        rows.push_back(external("calibrate_screen", "螢幕校準",
+            "找出此螢幕支援的刷新率，使影像與相機同步。"));
+    rows.push_back(external("screen_mode", "螢幕模式", "螢幕解析度與刷新率。"));
+    if (caps.refresh_sync) rows.push_back(external("refresh_sync", "刷新同步", "螢幕刷新與相機畫面對齊時機。"));
     if (caps.refresh_sync && caps.sync_margin)
-        rows.push_back(external("sync_margin", "Sync Margin", "Refresh Sync's refresh this much later."));
-    rows.push_back(external("frame_mode", "Frame Mode", "How pictures go from the radio to the screen."));
+        rows.push_back(external("sync_margin", "同步餘量", "刷新同步延後這麼多刷新。"));
+    rows.push_back(external("frame_mode", "幀模式", "畫面從無線電到螢幕的方式。"));
     return rows;
 }
 
@@ -296,141 +284,124 @@ std::vector<MenuRow> system_rows(int zone, const SystemCaps& caps, const UiPrefe
     std::vector<MenuRow> rows;
     auto heading = [&](const char* name) { MenuRow h; h.id = h.name = name; h.heading = true; rows.push_back(h); };
     auto at = [&](const char* id) { return hud_choice(p, id, hud); };
-    rows.push_back(external("wifi", "WiFi AP", "The VRX's own WiFi access point, for the phone view."));
+    rows.push_back(external("wifi", "WiFi 熱點", "眼鏡自身 WiFi 熱點，供手機觀看。"));
     // Only where it keeps logs on the card: that is all it does.
     if (hud.card_logs)
-        rows.push_back(choice("debug", "Debug", at("debug"), off_on(),
-            "Keep logs on the card beside the recordings: this receiver's, the radio's frame by frame, "
-            "and the air unit's flight logs."));
+        rows.push_back(choice("debug", "除錯", at("debug"), off_on(),
+            "在卡上錄影旁保留日誌：眼鏡、無線電逐幀與天空端飛行日誌。"));
     if (hud.fps_counter)
-        rows.push_back(choice("fps_counter", "FPS Counter", at("fps_counter"), off_on(),
-            "Show the screen's frame rate and its slowest frame of the last second in the top right corner, "
-            "menu open or not."));
-    heading("WHERE YOU FLY");
-    rows.push_back(external("licence", "Amateur Licence",
-        "Whether you hold an amateur radio licence. With it, the amateur band of your country's ITU region "
-        "reads OK on the channel page; your licence sets the power."));
-    MenuRow area = external("area", "Area",
-        "Where you fly, starting with the part of the world. Sets the clock and which channels the channel "
-        "page allows.");
-    if (caps.web_region) area.help += " Or set it from a phone, on the VRX's web page.";
+        rows.push_back(choice("fps_counter", "FPS 計數", at("fps_counter"), off_on(),
+            "右上角顯示螢幕幀率與過去一秒最慢幀，選單開啟與否都顯示。"));
+    heading("飛行地區");
+    rows.push_back(external("licence", "業餘無線電執照",
+        "是否持有業餘無線電執照。有執照時，所在 ITU 區域業餘頻段在頻道頁顯示可用；功率依執照。"));
+    MenuRow area = external("area", "地區",
+        "飛行地區，先選世界區域。設定時鐘與頻道頁允許的頻道。");
+    if (caps.web_region) area.help += " 或用手機在眼鏡網頁設定。";
     rows.push_back(area);
-    rows.push_back(external("country", "Country", "The country you fly in: its rules for the radio's channels."));
+    rows.push_back(external("country", "國家", "飛行國家：無線電頻道規則。"));
     if (region_timezone_listed(zone))
-        rows.push_back(external("timezone", "Timezone",
-            "Which of the country's time zones the clock shows. The channel rules are the country's either way."));
+        rows.push_back(external("timezone", "時區",
+            "時鐘顯示該國哪個時區，頻道規則仍依國家。"));
+    heading("時間");
+    rows.push_back(external("clock_hour", "小時",
+        "設定眼鏡時鐘小時（0-23），立即生效並寫入 RTC。"));
+    rows.push_back(external("clock_minute", "分鐘",
+        "設定眼鏡時鐘分鐘（0-59），立即生效並寫入 RTC。"));
     // What can only be read, last.
-    heading("INFO");
-    rows.push_back(external("build", "Build", "When this receiver application was built."));
-    rows.push_back(external("version", "Version", "The receiver application version and source revision."));
-    rows.push_back(external("decoder", "Decoder", "The hardware video decoder."));
+    heading("資訊");
+    rows.push_back(external("build", "建置", "此接收程式建置時間。"));
+    rows.push_back(external("version", "版本", "接收程式版本與原始碼修訂。"));
+    rows.push_back(external("decoder", "解碼器", "硬體影像解碼器。"));
     return rows;
 }
 
 std::vector<MenuRow> video_rows(const VideoCaps& caps) {
     std::vector<MenuRow> rows;
-    rows.push_back(external("Video Mode", "Video Mode", "The picture the air unit sends: its size, its rate and, in brackets, its field of view: how much of the camera's width it shows."));
-    rows.push_back(external("Max Bitrate", "Max Bitrate",
-        "Cap on the video bitrate. AUTO follows the link. A cap below it gives a steadier picture and less time "
-        "on the air per frame. fpvOS air units only."));
+    rows.push_back(external("Video Mode", "影像模式", "天空端送出的畫面：尺寸與幀率。"));
+    rows.push_back(external("Max Bitrate", "最大位元率",
+        "影像位元率上限。AUTO 跟隨鏈路，較低上限畫面較穩、每幀占用空中時間較少。僅 fpvOS 天空端。"));
     if (caps.strips)
-        rows.push_back(external("Strips", "Strips",
-            "Each picture sent as strips of rows, the top one out of the air unit's encoder sooner: lower latency. "
-            "More strips: lower still, but less detail in each and more joins where they meet. OFF: whole pictures."));
+        rows.push_back(external("Strips", "分條",
+            "每張畫面分條送出，頂部條較早離開天空端編碼器：延遲較低。分條越多延遲越低，但細節較少、接縫較多。OFF 為整張畫面。"));
     if (caps.max_exposure)
-        rows.push_back(external("Max Exposure", "Max Exposure",
-            "Longest exposure the camera's auto exposure may use. Shorter: less motion blur and a fresher picture, "
-            "the gain making up the light, so more grain when dark. OFF: the camera's own (the P1 Air: 10 ms indoors)."));
+        rows.push_back(external("Max Exposure", "最大曝光",
+            "相機自動曝光可用最長曝光。較短：動態模糊較少、畫面較新，增益補光，暗處噪點較多。OFF 為相機自身（P1 Air 室內 10ms）。"));
     if (caps.anti_flicker)
-        rows.push_back(external("Anti-Flicker", "Anti-Flicker",
-            "Stops mains lighting from flickering or banding in the picture by holding the camera's exposure at "
-            "whole mains half-cycles. Pick your mains frequency (50 Hz: Europe, most of Asia; 60 Hz: the Americas). "
-            "Latency: none on the P1 Air and AIO, which only shorten the exposure; the Ascent Lite lengthens a short "
-            "one to a half-cycle indoors: up to 4 ms more at 60 Hz, 5 ms at 50 Hz, and more motion blur. No effect "
-            "in bright light, or with Max Exposure under 10 ms (50 Hz) or 8 ms (60 Hz)."));
-    for (const char* name : {"Rotate", "Scene", "EV", "White Balance", "Saturation", "Contrast", "Sharpness",
-                             "3D DNR", "Focus Mode"})
-        if (caps.scene || std::string(name) != "Scene")
-            rows.push_back(external(name, name, "Changes the air unit's camera."));
+        rows.push_back(external("Anti-Flicker", "防閃爍",
+            "把相機曝光固定在市電半週期整數倍，避免市電照明閃爍或條紋。選市電頻率（50Hz：歐洲、亞洲多數；60Hz：美洲）。延遲：P1 Air 與 AIO 無，僅縮短曝光；Ascent Lite 室內把短曝光拉長到半週期：60Hz 最多多 4ms、50Hz 多 5ms，動態模糊較多。亮光或最大曝光低於 10ms（50Hz）/8ms（60Hz）時無效。"));
+    for (const auto& [id, name] : {std::pair<const char*, const char*>{"Rotate", "旋轉"}, {"Scene", "場景"},
+                                   {"EV", "EV"}, {"White Balance", "白平衡"}, {"Saturation", "飽和度"},
+                                   {"Contrast", "對比"}, {"Sharpness", "銳利度"}, {"3D DNR", "3D DNR"},
+                                   {"Focus Mode", "對焦模式"}})
+        if (caps.scene || std::string(id) != "Scene")
+            rows.push_back(external(id, name, "變更天空端相機設定。"));
     return rows;
 }
 
 std::vector<MenuRow> radio_rows(const RadioCaps& caps) {
     std::vector<MenuRow> rows;
     if (caps.analog)
-        rows.push_back(external("analog", "Analog Receiver",
-            "Turns this VRX into an analog 5.8 GHz receiver (AnalogAscention). Back to HD in its menu returns here, "
-            "and so does a restart unless its Start-up is REMEMBER. The radio's firmware is not changed: the analog "
-            "one runs from RAM."));
-    const MenuRow firmware = external("radio_firmware", "VRX Radio Firmware", caps.firmware_switch
-        ? "This VRX's own radio firmware: STOCK, or OPEN8030 (open source) when it is installed. The air unit's is "
-          "not changed. Enter applies it: the radio restarts, the picture is back in ~10 s."
-        : "This VRX's own radio firmware. The air unit's is not changed.");
+        rows.push_back(external("analog", "類比接收",
+            "把眼鏡變成類比 5.8GHz 接收機（AnalogAscention）。在其選單回 HD 或重開機即返回，除非啟動設定為 REMEMBER。不變更無線電韌體：類比版在 RAM 執行。"));
+    const MenuRow firmware = external("radio_firmware", "眼鏡無線電韌體", caps.firmware_switch
+        ? "眼鏡自身無線電韌體：STOCK，或已安裝的 OPEN8030（開源）。不變更天空端。按 Enter 套用：無線電重啟，約 10 秒畫面回來。"
+        : "眼鏡自身的無線電韌體，不變更天空端。");
     if (!caps.linked) {
         // Binding is how an air unit becomes associated in the first place;
         // a firmware that does not link is the time to switch.
-        rows.push_back(external("bind", "Bind",
-            "Pairs this VRX with an air unit. Put the air unit in its pairing mode first: hold its bind button "
-            "until the LED turns red."));
+        rows.push_back(external("bind", "配對",
+            "眼鏡與天空端配對。先讓天空端進配對模式：長按配對鍵直到 LED 變紅。"));
         rows.push_back(firmware);
         return rows;
     }
     if (caps.channel)
-        rows.push_back(external("channel", "Channel",
-            "Where the link sits, what is on every channel and what your country allows. With SYSTEM > Time Zone "
-            "set: AUTO takes the quietest allowed channel when the link connects."));
+        rows.push_back(external("channel", "頻道",
+            "鏈路所在頻道、各頻道占用與國家允許範圍。設定系統時區後，AUTO 在連線時選最安靜的允許頻道。"));
     if (caps.channel)
-        rows.push_back(external("channel_hop", "Channel Hop",
-            "ON: the air unit hops by itself on the channels your country allows (SYSTEM > Time Zone). Picking a "
-            "channel on RADIO > Channel turns it off."));
+        rows.push_back(external("channel_hop", "頻道跳轉",
+            "ON：天空端在國家允許頻道自行跳轉（系統時區）。在無線電頻道選頻道會關閉它。"));
     if (caps.power) {
-        rows.push_back(external("power_mode", "TX Power Mode",
-            "FIXED holds the TX Power level. AUTO lets the link ask the air unit for what it needs, up to that level."));
-        rows.push_back(external("power", "TX Power",
-            "Radio output. More reaches further and runs hotter. In AUTO, the most it may use: the air unit asks "
-            "for no more than this."));
+        rows.push_back(external("power_mode", "功率模式",
+            "FIXED 固定發射功率。AUTO 讓鏈路向天空端要求所需功率，上限為該等級。"));
+        rows.push_back(external("power", "發射功率",
+            "無線電輸出。越大距離越遠、越熱。AUTO 時為可用上限，天空端要求不超過此值。"));
     }
     if (caps.max_mcs)
-        rows.push_back(external("max_mcs", "Max MCS", "The highest receive MCS allowed by Open8030."));
+        rows.push_back(external("max_mcs", "最大 MCS", "Open8030 允許的最高接收 MCS。"));
     if (caps.max_bw)
-        rows.push_back(external("max_bw", "Max Bandwidth", caps.open8030
-            ? "How wide the video link may go; below it the link picks its width from the signal. 40 on a strong "
-              "link: more bitrate, a shorter radio frame, less range. Narrower reaches further. Enter applies it, "
-              "no restart."
-            : "How wide the video link may go. 40 widens it on a strong link: more bitrate, a shorter radio frame, "
-              "less range. 20 reaches further. Enter applies it: the radio restarts, the picture is back in ~10 s."));
+        rows.push_back(external("max_bw", "最大頻寬", caps.open8030
+            ? "影像鏈路可多寬；低於上限時鏈路依訊號選寬度。強訊號 40：位元率較高、無線電幀較短、距離較短。較窄距離較遠。按 Enter 套用，不重啟。"
+            : "影像鏈路可多寬。強訊號 40 會升寬：位元率較高、無線電幀較短、距離較短。20 距離較遠。按 Enter 套用：無線電重啟，約 10 秒畫面回來。"));
     rows.push_back(firmware);
     if (caps.link_profile)
-        rows.push_back(external("link_profile", "Link Profile",
-            "LOW LATENCY drops the rate at the first errored frames: steady latency, a softer picture indoors. "
-            "QUALITY follows the signal and lets resends repair what is lost: the most picture, latency varies "
-            "more. BALANCED, the default: as QUALITY, at most MCS 8 at 40 MHz. Applied at once, no restart."));
-    rows.push_back(external("standby", "Auto Standby", "Force the air unit's low-power standby on or off for now."));
+        rows.push_back(external("link_profile", "鏈路模式",
+            "低延遲在最初錯誤幀就降速：延遲穩定，室內畫面較軟。品質跟隨訊號並以重送修復遺失：畫面最好，延遲變化較大。平衡為預設：同品質，40MHz 最多 MCS 8。立即套用，不重啟。"));
+    rows.push_back(external("standby", "自動待機", "暫時強制開啟或關閉天空端低功率待機。"));
     return rows;
 }
 
 std::vector<MenuRow> dvr_rows(const DvrCaps& caps, const UiPreferences& p) {
     std::vector<MenuRow> rows;
-    MenuRow source = external("dvr_source", "Source", caps.screen_source
-        ? "What REC captures: the FPV stream, or the screen."
-        : "Records the FPV stream as the air unit sends it: full quality, no HUD.");
+    MenuRow source = external("dvr_source", "來源", caps.screen_source
+        ? "REC 錄製內容：圖傳串流或整個畫面。"
+        : "錄製天空端送出的 FPV 串流：完整品質，無 HUD。");
     source.editable = caps.screen_source;
     rows.push_back(source);
     if (caps.record)
-        rows.push_back(external("record", "Recording", "Start or stop recording; the REC button does the same."));
-    rows.push_back(choice("rec_on_arm", "Record on Arm", p.rec_on_arm ? 1 : 0, off_on(),
-        "REC starts when the aircraft arms, and stops 3 s after it disarms (unless it arms again by then). "
-        "A recording started or stopped with REC is left as it is."));
+        rows.push_back(external("record", "錄影", "開始或停止錄影；REC 鍵相同。"));
+    rows.push_back(choice("rec_on_arm", "解鎖自動錄影", p.rec_on_arm ? 1 : 0, off_on(),
+        "飛行器解鎖時開始錄影，上鎖後 3 秒停止（期間再解鎖則繼續）。用 REC 手動開始或停止的錄影不受影響。"));
+    rows.push_back(external("dvr_audio_record", "錄音",
+        "錄影時同時錄天空端聲音（原廠天空端或 fpvOS 音頻天空端，Lite+ 有麥克風）；下次錄影生效。"));
     if (caps.gallery)
-        rows.push_back(external("gallery", "Gallery", "Browse and play recordings."));
-    rows.push_back(external("folder", "Folder", "Where recordings are written."));
-    rows.push_back(external("space", "Space Left", "Room remaining on the recordings partition."));
+        rows.push_back(external("gallery", "相簿", "瀏覽與播放錄影檔。"));
+    rows.push_back(external("folder", "資料夾", "錄影檔寫入位置。"));
+    rows.push_back(external("space", "剩餘空間", "錄影分區剩餘空間。"));
     rows.push_back(caps.whole_card
-        ? external("format_card", "Format SD Card", "Erases the whole SD card and makes it one exFAT partition for recordings. Settings and pairing "
-                                                        "are kept. Enter, then Enter again within 5 s.")
-        : external("format_card", "Format DVR",
-              "Erases the recordings partition and formats it again (exFAT). The system, settings and pairing on "
-              "the card are not touched. Enter, then Enter again within 5 s. The VRX restarts when it is done."));
+        ? external("format_card", "格式化 SD 卡", "清除整張 SD 卡並做成單一 exFAT 錄影分區，保留設定與配對。按 Enter，5 秒內再按 Enter。")
+        : external("format_card", "格式化錄影區",
+              "清除錄影分區並重新格式化（exFAT），不動卡上系統、設定與配對。按 Enter，5 秒內再按 Enter。完成後眼鏡重啟。"));
     return rows;
 }
 

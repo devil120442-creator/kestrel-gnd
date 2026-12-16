@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 
 #include "dvr/writer.hpp"
 #include "third_party/minimp4.h"
@@ -76,6 +77,26 @@ int CameraTrack::write_picture(const uint8_t* p, size_t n, int d) {
     const int rc = mp4_h26x_write_nal(&mux_->video, p, int(n), d);
     if (rc == MP4E_STATUS_OK) ++pictures_;
     return rc;
+}
+
+int CameraTrack::add_audio_track(int timescale, int channels, const uint8_t* dsi, int dsi_bytes,
+                                 int default_duration) {
+    if (!mux_) return -1;
+    MP4E_track_t at{};
+    at.object_type_indication = 0x40;   // AAC
+    std::memcpy(at.language, "und", 4);
+    at.track_media_kind = e_audio;
+    at.time_scale = timescale;
+    at.default_duration = default_duration;
+    at.u.a.channelcount = channels;
+    const int track = MP4E_add_track(mux_->mux, &at);
+    if (track >= 0 && dsi && dsi_bytes > 0) MP4E_set_dsi(mux_->mux, track, dsi, dsi_bytes);
+    return track;
+}
+
+int CameraTrack::write_audio(int track, const uint8_t* p, size_t n, int duration) {
+    if (!mux_ || track < 0) return MP4E_STATUS_BAD_ARGUMENTS;
+    return MP4E_put_sample(mux_->mux, track, p, int(n), duration, MP4E_SAMPLE_DEFAULT);
 }
 
 int CameraTrack::duration(uint64_t from_us, uint64_t to_us) const {

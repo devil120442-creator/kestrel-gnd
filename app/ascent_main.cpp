@@ -60,6 +60,11 @@
 #include "ui/frame_cadence.hpp"
 #include <condition_variable>
 #include <csignal>
+#include <algorithm>
+#include <cstdint>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -76,6 +81,77 @@
 
 namespace {
 volatile sig_atomic_t interrupted = 0, menu_requested = 0;
+
+// CX10 (board 401) supply voltage, scheme B (pre-rebase r67 path): the DTB
+// has no vin-channel (enabling it black-screened the panel twice), so the
+// BSP's ar9311_temp in0_input does not exist and SupplyReader returns 0.
+// Read SAR ADC ch1 from userspace via /dev/mem with the vendor sequence
+// (ar9311_temp.c), no DTB change. Divider ratio (permille) from
+// /persist/fpvos/cx10-vin-ratio or /mnt/sd/fpvos/cx10-vin-ratio; default
+// 15216 (calibrated: 8.102V supply showed 7.865V at ratio 14771).
+// Pin mV is logged once a minute as cx10-vin: for calibration.
+bool cx10_board() {
+    static int cached = -1;
+    if (cached < 0) {
+        std::ifstream file("/proc/device-tree/compatible", std::ios::binary);
+        const std::string list((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        cached = 0;
+        for (size_t at = 0; at < list.size();) {
+            const size_t end = list.find('\0', at);
+            if (list.compare(at, (end == std::string::npos ? list.size() : end) - at, "caddx,ascent-f401") == 0) { cached = 1; break; }
+            if (end == std::string::npos) break;
+            at = end + 1;
+        }
+    }
+    return cached == 1;
+}
+int cx10_vin_mv() {
+    static volatile uint32_t* regs = nullptr;
+    static int ref_code = -1;
+    static int ratio = 0;
+    if (!regs) {
+        int fd = ::open("/dev/mem", O_RDWR | O_SYNC);
+        if (fd < 0) return 0;
+        void* map = ::mmap(nullptr, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0xa108000);
+        ::close(fd);
+        if (map == MAP_FAILED) return 0;
+        regs = static_cast<volatile uint32_t*>(map);
+        // Vendor init order: reset, reference off, burst closed, enable.
+        regs[0x200 / 4] = 0;
+        regs[0x2c / 4] &= ~(1u << 3);
+        regs[0x18 / 4] = 1;
+        regs[0x00 / 4] |= (1u << 7);
+    }
+    auto adc_code = [&](bool ref) {
+        if (ref) regs[0x2c / 4] |= (1u << 3);
+        regs[0x24 / 4] = 1; // channel 1: battery divider
+        regs[0x18 / 4] = 0;
+        for (int i = 0; i < 16; i++) (void)regs[0x210 / 4];
+        uint16_t samples[64];
+        for (int i = 0; i < 64; i++) samples[i] = uint16_t(regs[0x210 / 4] & 0x3ff);
+        regs[0x18 / 4] = 1;
+        if (ref) regs[0x2c / 4] &= ~(1u << 3);
+        std::sort(samples, samples + 64);
+        unsigned sum = 0;
+        for (int i = 8; i < 56; i++) sum += samples[i];
+        return int((sum + 24) / 48);
+    };
+    if (ref_code < 0) ref_code = adc_code(true);
+    if (!ratio) {
+        ratio = 15216; // calibrated 2026-12-13: 8.102V supply showed 7.865V at 14771
+        for (const char* path : {"/persist/fpvos/cx10-vin-ratio", "/mnt/sd/fpvos/cx10-vin-ratio"}) {
+            std::ifstream in(path); long value = 0;
+            if ((in >> value) && value >= 500 && value <= 20000) { ratio = int(value); break; }
+        }
+    }
+    const int code = adc_code(false);
+    const long pin_uv = 887000L + long(code - ref_code) * 1980L;
+    if (pin_uv <= 0) return 0;
+    static int log_count = 0;
+    if (++log_count % 60 == 1)
+        std::printf("cx10-vin: code=%d ref=%d pin_mv=%ld ratio=%d\n", code, ref_code, pin_uv / 1000, ratio);
+    return int(pin_uv * ratio / 1000000);
+}
 
 // DISPLAY > Calibrate Screen's panel (display/ascent_calibration.hpp), in the
 // VRX Pro's words (hud/osd_calibrate.cpp, hud/osd_prompt.cpp): its intro, each
@@ -299,6 +375,13 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             char id[64];
             if (::screen_id(id, sizeof(id))) screen = id;
         }
+        // CX10 (r73): fixed built-in panel, no EDID. Use the fixed
+        // cx10-f401 profile ID (same key r72 used for Refresh Sync) so
+        // Calibrate Screen can keep its result and LEAD/AUTO have a
+        // profile. FOLLOW is never tried or offered on CX10 (below):
+        // pixel-clock trim lost lock on this panel (r21), so
+        // kFollowOk is never set for this profile.
+        if (screen.empty() && cx10_board()) screen = "cx10-f401";
         display::ScreenProfile screen_profile = display::ScreenProfile::load(settings, screen);
         o.platform.extra_modes.clear();
         for (const std::string& key : screen_profile.ok)
@@ -372,11 +455,23 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         auto receiver = platform::make_software_receiver(o.platform, codec, &stop);
         // DISPLAY > Refresh Sync before the screen's first modeset: FOLLOW (its
         // clock trimmed) only where calibration saw this screen take it.
+        // CX10 (r72): the built-in BT.1120 panel sends no EDID ID, so
+        // screen is empty and upstream saved_sync() always read AUTO and
+        // the menu never saved (OFF jumped back to AUTO). The panel is
+        // fixed, so keep Refresh Sync under a fixed CX10 key (r73: the
+        // same fixed ID is the calibration profile). Default OFF on CX10:
+        // LEAD/FOLLOW are unvalidated here and cx10 pacing (ar9311_screen)
+        // handles 120->60; a saved value, once picked, is kept.
+        const std::string sync_screen = !screen.empty() ? screen
+            : cx10_board() ? std::string("cx10-f401") : std::string();
         auto saved_sync=[&]{
-            return screen.empty()?display::sync_verified::kAuto
-                :display::sync_verified::menu_value(settings.get(display::setting::display_lock(screen)));
+            if(sync_screen.empty()) return display::sync_verified::kAuto;
+            const auto key=display::setting::display_lock(sync_screen);
+            if(cx10_board() && settings.text(key).empty())
+                return display::sync_verified::kOff;
+            return display::sync_verified::menu_value(settings.get(key));
         };
-        receiver.screen->set_sync_mode(saved_sync(),screen_profile.follow_ok());
+        receiver.screen->set_sync_mode(saved_sync(),(screen_profile.follow_ok() && !cx10_board()));
         auto preview_sink=std::make_shared<PreviewSink>(thumbnails,receiver.screen);
         auto source_decoder=std::make_shared<hal::SourceDecoder>([&] {
             return platform::make_software_decoder(o.platform,codec,preview_sink,&stop);
@@ -415,6 +510,15 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         DvrSink recording_sink(codec,recorder);
         Ar8030Link link(radio_model, o.link, settings, codec, receiver.decoder, &stop);
         link.add_video_sink(&recording_sink);
+        // DVR audio (CX10 r42, reconnected r76): air-unit microphone
+        // packets to the recorder; the menu switch is read at REC
+        // start, and the loop below sends sky cmd 43 en=1/0 with the
+        // recording itself. Both stock and Open8030 air units speak
+        // the same fmt3 G.726LE packets.
+        recorder.set_audio_enabled(settings.get(dvr::setting::dvr_audio_record));
+        link.set_audio_sink([&recorder](const uint8_t* data,size_t len,int port) {
+            recorder.feed_audio(data,len,port);
+        });
         // Strips (kestrel-air's, the P1's): each decoded by a Wave5 decoder of
         // its own straight into its rows of the whole picture (fpvOS kernel
         // patch 0037), the live decoder letting go of the hardware meanwhile.
@@ -563,7 +667,9 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                 if(modes.empty())throw std::runtime_error("No screen mode to try here");
                 // Refresh Sync FOLLOW tried last, in the mode the screen is in,
                 // where this firmware can trim its clock.
-                const std::string follow=receiver.screen->can_follow()
+                // CX10: never try FOLLOW (trim lost lock, r21); the
+                // calibration run then cannot set kFollowOk.
+                const std::string follow=(!cx10_board() && receiver.screen->can_follow())
                     ?display::ascent_cal_key(mode.current,receiver.screen->lists_mode(mode.current)):std::string();
                 printf("menu: screen calibration of %s: %zu modes%s, its intro\n",screen.c_str(),modes.size(),
                        follow.empty()?"":" and FOLLOW");
@@ -579,8 +685,8 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                 // kept at once.
                 if(!screen::sync_takes(value,sync_facts()))
                     throw std::runtime_error("Not offered on this screen");
-                receiver.screen->set_sync_mode(value,screen_profile.follow_ok());
-                if(!screen.empty()) {settings.set(display::setting::display_lock(screen),value);settings.flush();}
+                receiver.screen->set_sync_mode(value,(screen_profile.follow_ok() && !cx10_board()));
+                if(!sync_screen.empty()) {settings.set(display::setting::display_lock(sync_screen),value);settings.flush();}
                 printf("menu: refresh sync %s\n",screen::refresh_sync_label(value));
                 return std::string();
             }
@@ -616,6 +722,13 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                 // The decoder and the UI take a new size from the start.
                 if(value!=o.platform.picture_scale){mode.restart=true;model.quit=true;}
                 return "Picture Size " + std::to_string(value) + "%";
+            }
+            if(id=="dvr_audio_record") {
+                settings.set(dvr::setting::dvr_audio_record,value!=0);
+                settings.flush();
+                recorder.set_audio_enabled(value!=0);
+                printf("menu: audio record %s (next recording)\n",value?"ON":"OFF");
+                return std::string(value?"錄音 ON（下次錄影生效）":"錄音 OFF");
             }
             if(id=="format_card") {
                 const uint64_t t=kestrel_ui::monotonic_us();
@@ -770,7 +883,7 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             if(cal.phase==display::AscentCalibration::Phase::Result && cal.saved) {
                 cal.saved=false;
                 screen_profile=display::ScreenProfile::load(settings,screen);
-                receiver.screen->set_sync_mode(saved_sync(),screen_profile.follow_ok());
+                receiver.screen->set_sync_mode(saved_sync(),(screen_profile.follow_ok() && !cx10_board()));
             }
             if(cal.phase==display::AscentCalibration::Phase::Run) {
                 if(arming || controller.armed(now)) cal.stop(mode,now);
@@ -905,6 +1018,11 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                     ? kestrel_ui::Telemetry::unavailable : millidegrees/10;
                 if(millidegrees!=platform::TemperatureReader::none) telemetry.local_stamp_us=now;
                 telemetry.voltage_mv=supply.millivolts(now/1000);
+                // CX10 scheme B: no hwmon supply input on this board.
+                if(!telemetry.voltage_mv && cx10_board()) {
+                    const int mv=cx10_vin_mv();
+                    if(mv>0 && mv<60000) telemetry.voltage_mv=mv;
+                }
                 if(telemetry.voltage_mv) telemetry.local_stamp_us=now;
             }
             telemetry.stamp_us = state.link.last_update_ms * 1000;
@@ -1074,6 +1192,19 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                 f.recordings_dir=o.recordings; f.recording_error=recording.error;
                 f.trick_mode=kestrel_ui::trick_score::mode(); f.trick_best=motion::Tricks::get().best();
                 controls.update(model,f,now);
+                // DVR audio toggle (default OFF) + sky cmd 43 follows the
+                // recording that actually has an audio track.
+                auto& audiorec=model.backend.controls["dvr_audio_record"]; audiorec={};
+                audiorec.known=audiorec.enabled=true;
+                audiorec.value=settings.get(dvr::setting::dvr_audio_record)?1:0;
+                audiorec.choices={{0,"OFF"},{1,"ON"}};
+                static bool audio_sent=false;
+                const bool want=recorder.is_recording() && recorder.audio_session();
+                if(want!=audio_sent) {
+                    audio_sent=want;
+                    link.set_audio_send(want);
+                    printf("audio: send %s (sky cmd 43)\n",want?"ON":"OFF");
+                }
             }
             {
                 // Armed only while its row stays selected: leaving it, the tab

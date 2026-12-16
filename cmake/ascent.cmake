@@ -4,6 +4,11 @@ if(KESTREL_TESTS)
     add_executable(stream_recorder_test tools/test/stream_recorder_test.cpp)
     target_link_libraries(stream_recorder_test PRIVATE kg_dvr)
     add_test(NAME stream_recorder COMMAND stream_recorder_test)
+    add_executable(audio_record_test tools/test/audio_record_test.cpp)
+    target_link_libraries(audio_record_test PRIVATE kg_dvr)
+    add_test(NAME audio_record COMMAND audio_record_test)
+    add_executable(recording_name_test tools/test/recording_name_test.cpp)
+    add_test(NAME recording_name COMMAND recording_name_test)
     enable_testing()
 endif()
 include_directories("${PROJECT_SOURCE_DIR}" "${PROJECT_BINARY_DIR}")
@@ -43,9 +48,17 @@ include(ui/sources.cmake)
 kestrel_ui_library()
 kestrel_ui_tests()
 add_subdirectory(ui_lvgl)
+# vo-aacenc 0.1.3 (Apache-2.0), vendored for the DVR audio track: C
+# sources only, see third_party/vo-aacenc/README.fpvos.
+file(GLOB VO_AACENC_SOURCES third_party/vo-aacenc/aacenc/src/*.c
+    third_party/vo-aacenc/aacenc/basic_op/*.c third_party/vo-aacenc/common/cmnMemory.c)
+add_library(kg_vo_aacenc STATIC ${VO_AACENC_SOURCES})
+target_include_directories(kg_vo_aacenc PRIVATE third_party/vo-aacenc/common/include
+    third_party/vo-aacenc/aacenc/inc third_party/vo-aacenc/aacenc/basic_op)
+target_compile_options(kg_vo_aacenc PRIVATE -w)
 add_library(kg_dvr STATIC dvr/telemetry_track.cpp dvr/thumbnails.cpp dvr/stream_recorder.cpp dvr/camera_track.cpp dvr/stream_player.cpp dvr/dvr_sink.cpp dvr/hevc_repair.cpp dvr/writer.cpp dvr/mp4.cpp dvr/dvr_library.cpp
-    dvr/dvr_recover.cpp)
-target_link_libraries(kg_dvr PUBLIC kg_base)
+    dvr/dvr_recover.cpp dvr/aac_encoder.cpp)
+target_link_libraries(kg_dvr PUBLIC kg_base kg_vo_aacenc)
 # The web server every receiver runs (the recordings over HTTP, for the fpvOS
 # Companion), as the VRX Pro's build makes it.
 add_library(kg_httpd STATIC httpd/server.cpp)

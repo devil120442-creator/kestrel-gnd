@@ -28,10 +28,10 @@ inline int channel_link_mhz(const gnd::ScanSample& scan,int tx_freq) {
 // with an air unit linked and a scan from the radio in the last 6 s.
 inline void channel_row_state(ReceiverControl& control,bool connected,bool linked,bool fresh,bool has_channels) {
     control.enabled=connected && linked && fresh && has_channels;
-    control.hint="ENTER: OPEN";
-    control.reason=fresh?"OK opens the live channel scan.":"Waiting for a channel scan from the radio.";
-    if(!connected || !linked) control.reason="Connect an air unit.";
-    else if(!has_channels) control.reason="This radio does not expose channel selection.";
+    control.hint="ENTER：開啟";
+    control.reason=fresh?"按 OK 開啟即時頻道掃描。":"等待無線電頻道掃描。";
+    if(!connected || !linked) control.reason="連接天空端。";
+    else if(!has_channels) control.reason="此無線電未提供頻道選擇。";
 }
 inline void fill_channels(ChannelState& result,const gnd::ScanSample& scan,const int* peak_dbm,bool fresh,
                           int link_mhz,int hop,int bw_mhz) {
@@ -100,21 +100,21 @@ public:
     // FIXED, saved, both ends moved (Channel Hop off with it).
     std::string apply(const std::string& id,int value,const BackendState& state) {
         const auto at=state.controls.find("channel");
-        if(at==state.controls.end() || !at->second.enabled) throw std::runtime_error("Channel scan is unavailable");
+        if(at==state.controls.end() || !at->second.enabled) throw std::runtime_error("頻道掃描不可用");
         // Channel Hop OFF on a picked channel: already off, the channel kept.
-        if(id=="channel_hop" && !value && !state.channels.automatic) return "Channel Hop off: the link stays on its channel";
+        if(id=="channel_hop" && !value && !state.channels.automatic) return "頻道跳轉關：鏈路留在其頻道";
         if(id=="channel_hop" || value<=0) {
             const bool hop=id=="channel_hop" && value!=0;
             if(!state.channels.auto_channels) throw std::runtime_error(channel_auto_text(state.channels));
             radio_.set_channel_auto(hop);
             if(!state.channels.automatic) radio_.search_channels();
-            return hop?"Channel Hop on: the air unit hops by itself":"AUTO: the quietest allowed channel";
+            return hop?"頻道跳轉開：天空端自行跳轉":"AUTO：最安靜的允許頻道";
         }
         const auto& readings=state.channels.readings;
         if(std::none_of(readings.begin(),readings.end(),[&](const auto& c){return c.mhz==value;}))
-            throw std::runtime_error("Channel is no longer in the radio's scan");
+            throw std::runtime_error("頻道已不在無線電掃描中");
         radio_.set_channel(value);
-        return "Moving the link to "+std::to_string(value)+" MHz";
+        return  "移動鏈路到 "+std::to_string(value)+" MHz";
     }
 private:
     gnd::Radio& radio_; gnd::ScanSample scan_{};

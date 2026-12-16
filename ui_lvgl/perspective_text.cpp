@@ -51,6 +51,27 @@ const FontAtlas* PerspectiveText::native_font(float pixels) const {
     }
     return font.atlas.get();
 }
+static bool has_cjk(const std::string& text) {
+    // True when the text needs the canopy atlas (the only one with the zh
+    // subset): any non-ASCII codepoint except ° and •, which every native
+    // size carries. The old byte test (>= 0xE3 lead) missed Latin-1 region
+    // names (Å ô ç é), ’, —, … and ·, sending them to a native atlas that
+    // lacks them ('?' fallback). Icons U+E000-E002 still count, as before.
+    for (size_t i = 0; i < text.size();) {
+        uint32_t c = uint8_t(text[i++]);
+        int remaining = 0;
+        if (c >= 0xc2 && c <= 0xdf) { remaining = 1; c &= 0x1f; }
+        else if (c >= 0xe0 && c <= 0xef) { remaining = 2; c &= 0x0f; }
+        else if (c >= 0xf0 && c <= 0xf4) { remaining = 3; c &= 7; }
+        else if (c >= 0x80) return true;
+        for (int n = 0; n < remaining; ++n) {
+            if (i == text.size() || (uint8_t(text[i]) & 0xc0) != 0x80) return true;
+            c = (c << 6) | (uint8_t(text[i++]) & 0x3f);
+        }
+        if (c >= 0x80 && c != 0xb0 && c != 0x2022) return true;
+    }
+    return false;
+}
 std::map<int,PerspectiveText::NativeFont>::iterator PerspectiveText::oldest_evictable(uint64_t busy) const {
     auto oldest=native_fonts_.end();
     for(auto it=native_fonts_.begin();it!=native_fonts_.end();++it)
@@ -72,6 +93,7 @@ void PerspectiveText::keep_sizes(const std::vector<float>& pixels) {
     }
 }
 float PerspectiveText::canvas_advance(const std::string& text,float pixels) const {
+    if(has_cjk(text)) return font_.advance(text)*pixels*scale_/canopy::kFontPixels;
     if(const auto* font=native_font(pixels*scale_))return font->advance(text,pixels*scale_/font->pixels());
     return font_.advance(text)*pixels*scale_/canopy::kFontPixels;
 }
@@ -135,7 +157,7 @@ void PerspectiveText::canvas(lv_layer_t* layer, const std::string& text, float x
                              int offset_x, int offset_y) {
     if (text.empty() || alpha <= 0) return;
     pixels*=scale_;
-    if(const auto* font=native_font(pixels)) {
+    if(const auto* font=has_cjk(text)?nullptr:native_font(pixels)) {
         // The nearest whole-pixel atlas, its glyphs spaced at this size (at
         // 720p 23*720/1080 is 15.33 px: the 15 px atlas's steps fell 2% short,
         // a pixel or two by a word's end, where the VRX Pro's scaled ones land).

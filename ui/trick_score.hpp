@@ -43,7 +43,7 @@ inline std::string apply(Settings& settings, int value) {
     settings.set(hud::setting::trick_mode, value);
     settings.flush();
     motion::Tricks::get().set_mode(static_cast<motion::Tricks::Mode>(value));
-    return value == 0 ? "Trick Score off" : value == 1 ? "Trick Score: armed only" : "Trick Score: armed or not";
+    return value == 0 ? "技巧分數關閉" : value == 1 ? "技巧分數：僅解鎖時" : "技巧分數：解鎖與否皆計";
 }
 
 // The mode as the tricks run it now.

@@ -154,7 +154,7 @@ void OSD::menu_seed_on_open() {
 // as Format: the picture goes, and with it the recording.
 void OSD::analog_enter() {
     if (arm_seen_ == 1) { analog_result_ = "DISARM FIRST"; return; }
-    if (DvrRecorder::instance().is_recording()) { analog_result_ = "STOP RECORDING FIRST"; return; }
+    if (DvrRecorder::instance().is_recording()) { analog_result_ = "先停止錄影"; return; }
     const std::string command = std::string("setsid ") + kAnalogCtl + " start </dev/null >/dev/null 2>&1 &";
     // This is the key thread, real-time (SCHED_FIFO 10), and posix_spawn hands
     // the calling thread's scheduling to the shell and everything it starts:
@@ -169,7 +169,7 @@ void OSD::analog_enter() {
         struct sched_param ordinary = {};
         pthread_setschedparam(pthread_self(), SCHED_OTHER, &ordinary);
     }
-    analog_result_ = run_shell(command.c_str()) == 0 ? "STARTING" : "COULD NOT START";
+    analog_result_ = run_shell(command.c_str()) == 0 ? "啟動中" : "無法啟動";
     if (rt) pthread_setschedparam(pthread_self(), policy, &was);
     printf("menu: RADIO > Analog Receiver: %s\n", analog_result_.c_str());
 }
