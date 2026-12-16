@@ -13,6 +13,9 @@ if(KESTREL_TESTS)
     add_executable(strips_recording_test tools/test/strips_recording_test.cpp)
     target_link_libraries(strips_recording_test PRIVATE kg_dvr)
     add_test(NAME strips_recording COMMAND strips_recording_test)
+    add_executable(audio_record_test tools/test/audio_record_test.cpp)
+    target_link_libraries(audio_record_test PRIVATE kg_dvr)
+    add_test(NAME audio_record COMMAND audio_record_test)
     enable_testing()
 endif()
 include_directories("${PROJECT_SOURCE_DIR}" "${PROJECT_BINARY_DIR}")
@@ -54,8 +57,23 @@ kestrel_ui_library()
 kestrel_ui_tests()
 add_subdirectory(ui_lvgl)
 add_library(kg_dvr STATIC dvr/telemetry_track.cpp dvr/thumbnails.cpp dvr/stream_recorder.cpp dvr/camera_track.cpp dvr/rec_tracks.cpp dvr/stream_player.cpp dvr/dvr_sink.cpp dvr/hevc_repair.cpp dvr/writer.cpp dvr/mp4.cpp dvr/dvr_library.cpp
-    dvr/dvr_recover.cpp)
+    dvr/dvr_recover.cpp dvr/aac_encoder.cpp)
 target_link_libraries(kg_dvr PUBLIC kg_base)
+# The DVR audio track's AAC encoder: vo-aacenc, Buildroot's package of
+# that name (fpvOS's Buildroot carries 0.1.3; BR2_PACKAGE_VO_AACENC),
+# found as the AR8030 client library above is. Without it the encoder
+# is a stub that reports itself unavailable and recordings stay
+# video-only, so a host build needs nothing installed.
+find_library(VO_AACENC_LIB NAMES vo-aacenc)
+find_path(VO_AACENC_INCLUDE_DIR vo-aacenc/voAAC.h)
+if(VO_AACENC_LIB AND VO_AACENC_INCLUDE_DIR)
+    message(STATUS "vo-aacenc: ${VO_AACENC_LIB} (DVR audio track on)")
+    target_compile_definitions(kg_dvr PRIVATE KESTREL_HAVE_VO_AACENC)
+    target_include_directories(kg_dvr PRIVATE "${VO_AACENC_INCLUDE_DIR}")
+    target_link_libraries(kg_dvr PUBLIC "${VO_AACENC_LIB}")
+else()
+    message(STATUS "vo-aacenc not found - DVR recordings will be video-only")
+endif()
 # The web server every receiver runs (the recordings over HTTP, for the fpvOS
 # Companion), as the VRX Pro's build makes it.
 add_library(kg_httpd STATIC httpd/server.cpp)

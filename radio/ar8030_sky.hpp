@@ -84,6 +84,12 @@ enum Cmd : uint8_t {
     CMD_SET_BB_BANDWIDTH  = 0x24,  // u8
     CMD_SET_VIDEO_STRATEGY= 0x25,  // u8
     CMD_SET_CONTRAST      = 0x27,  // u32 contrast
+    // Stock's audio-send switch (SG_MSG_ID_SET_AUDIO_SEND_EN in
+    // ar_ldy_gnd's DWARF): decimal 43 = 0x2B, NOT 0x43 (kestrel-air's
+    // max-exposure below). Payload {u8 0, u8 en}; stock sends en=1 when
+    // its recording starts and en=0 when it stops, and the air unit
+    // then streams microphone packets (fmt 3 G.726) back.
+    CMD_SET_AUDIO_SEND_EN = 43,
     CMD_KA_MAX_BITRATE    = 0x40,  // u32 kbps, 0 = none - kestrel-air only (stock logs and ignores it)
     CMD_KA_MAX_BW         = 0x41,  // u8 MHz, 20 or 40 (0 = none) - kestrel-air only
     CMD_KA_LOGS           = 0x42,  // u8 1/0: the air unit keeps flight logs on its flash - kestrel-air only

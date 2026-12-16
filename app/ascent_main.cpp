@@ -506,6 +506,15 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             dvr::StreamRecorder& r;MspOsd& fc;
             ~RecordingTaps(){app::clear_recording_header(r.inbox());fc.set_frame_tap(nullptr);}
         } recording_taps{recorder,flight_controller};
+        // DVR audio: air-unit microphone packets to the recorder. The
+        // menu switch is read at REC start, and the loop below scans
+        // for packets and sends sky cmd 43 en=1/0 with the recording
+        // itself - nothing is scanned for while it is off. Stock and
+        // kestrel-air units speak the same fmt 3 G.726 packets.
+        recorder.set_audio_enabled(settings.get(dvr::setting::dvr_audio_record));
+        link.set_audio_sink([&recorder](const uint8_t* data,size_t len,int port) {
+            recorder.feed_audio(data,len,port);
+        });
         // Strips (kestrel-air's, the P1's): each decoded by a Wave5 decoder of
         // its own straight into its rows of the whole picture (fpvOS kernel
         // patch 0037), the live decoder letting go of the hardware meanwhile.
@@ -750,6 +759,13 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                 // The decoder and the UI take a new size from the start.
                 if(value!=o.platform.picture_scale){mode.restart=true;model.quit=true;}
                 return "Picture Size " + std::to_string(value) + "%";
+            }
+            if(id=="dvr_audio_record") {
+                settings.set(dvr::setting::dvr_audio_record,value!=0);
+                settings.flush();
+                recorder.set_audio_enabled(value!=0);
+                printf("menu: audio record %s (next recording)\n",value?"ON":"OFF");
+                return std::string(value?"Audio Record ON (next recording)":"Audio Record OFF");
             }
             if(id=="format_card") {
                 const uint64_t t=kestrel_ui::monotonic_us();
@@ -1233,6 +1249,23 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                 f.recordings_dir=o.recordings; f.recording_error=recording.error;
                 f.trick_mode=kestrel_ui::trick_score::mode(); f.trick_best=motion::Tricks::get().best();
                 controls.update(model,f,now);
+                // DVR > Audio Record's value, and sky cmd 43 with the
+                // recording that actually has an audio session: scan
+                // first when turning on (the air unit starts sending
+                // on the command), stop scanning after it when off.
+                auto& audiorec=model.backend.controls["dvr_audio_record"]; audiorec={};
+                audiorec.known=audiorec.enabled=true;
+                audiorec.value=settings.get(dvr::setting::dvr_audio_record)?1:0;
+                audiorec.choices={{0,"OFF"},{1,"ON"}};
+                static bool audio_sent=false;
+                const bool want=recorder.is_recording() && recorder.audio_session();
+                if(want!=audio_sent) {
+                    audio_sent=want;
+                    if(want) link.set_audio_scan(true);
+                    link.set_audio_send(want);
+                    if(!want) link.set_audio_scan(false);
+                    printf("audio: send %s (sky cmd 43)\n",want?"ON":"OFF");
+                }
             }
             {
                 // Armed only while its row stays selected: leaving it, the tab
