@@ -488,11 +488,11 @@ class Ar9311Screen final : public PlaneScreen {
     void set_sync_mode(int mode, bool follow_ok) override {
         if (mode < 0 || mode > display::sync_verified::kAuto || mode == display::sync_verified::kNudge)
             mode = display::sync_verified::kAuto;
-        follow_ok_ = follow_ok;
+        follow_ok_ = follow_ok && pixel_clock_trim_;
         sync_mode_ = mode;
         sync_next_us_ = 0;
     }
-    bool can_follow() const override { return access(kTrimParam, W_OK) == 0; }
+    bool can_follow() const override { return pixel_clock_trim_ && access(kTrimParam, W_OK) == 0; }
     void calibrate_follow(bool on) override { follow_test_ = on; }
     display::RefreshSync sync_status() const override {
         display::RefreshSync r;
@@ -507,6 +507,7 @@ class Ar9311Screen final : public PlaneScreen {
   private:
     display::ClockLock clock_lock_;
     std::atomic<bool> clock_lock_on_{false};
+    bool pixel_clock_trim_ = true; // a board fact: false, the trim is held at 0
     int lock_ratio_ = 1;
     double refresh_us_ = 0;
     uint64_t lock_next_us_ = 0, lock_log_us_ = 0, lock_saved_us_ = 0, prev_vblank_us_ = 0;
@@ -619,6 +620,15 @@ class Ar9311Screen final : public PlaneScreen {
     }
     // Before the first modeset: the saved rate, so the bridge locks to it.
     void clock_lock_start() {
+        if (!pixel_clock_trim_) {
+            // This panel's clock is not trimmed (bsp/ascent_board.hpp):
+            // hold the trim at 0, whatever a saved rate says, and FOLLOW
+            // never runs (can_follow, set_sync_mode).
+            if (access(kTrimParam, W_OK) == 0)
+                write_trim(0);
+            printf("screen lock: this panel's pixel clock is not trimmed, trim held at 0\n");
+            return;
+        }
         if (access(kTrimParam, W_OK) != 0) {
             printf("screen lock: no artosyn_dsi.clock_trim_ppb on this firmware\n");
             return;
@@ -960,7 +970,9 @@ class Ar9311Screen final : public PlaneScreen {
 
   public:
     Ar9311Screen(const std::string &device, bool force, std::atomic<bool> *stop, int width, int height, int hz,
-                 const std::vector<int> &extra_modes) : width_(width), height_(height), ui_damage_{{{width,height},{width,height},{width,height}}}, stop_(stop) {
+                 const std::vector<int> &extra_modes, bool pixel_clock_trim)
+        : width_(width), height_(height), ui_damage_{{{width,height},{width,height},{width,height}}}, stop_(stop),
+          pixel_clock_trim_(pixel_clock_trim) {
         try {
             if (!AscentMode{height,hz}.valid() || AscentMode{height,hz}.width()!=width)
                 throw std::invalid_argument("Unsupported Ascent screen mode");
@@ -1441,9 +1453,9 @@ class Ar9311Screen final : public PlaneScreen {
 };
 } // namespace
 std::shared_ptr<PlaneScreen> make_ar9311_screen(const std::string &path, bool force, std::atomic<bool> *stop, int width, int height, int hz,
-                                                 const std::vector<int> &extra_modes) {
+                                                 const std::vector<int> &extra_modes, bool pixel_clock_trim) {
     try {
-        return std::make_shared<Ar9311Screen>(path, force, stop, width, height, hz, extra_modes);
+        return std::make_shared<Ar9311Screen>(path, force, stop, width, height, hz, extra_modes, pixel_clock_trim);
     } catch (const std::exception& e) {
         throw ScreenError(e.what());
     }

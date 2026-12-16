@@ -37,6 +37,15 @@ int main() {
     CHECK(std::string(bsp::ascent_board_facts(AscentBoard::Gnd401).name) == "gnd401");
     CHECK(std::string(bsp::ascent_board_facts(AscentBoard::Gnd401).compatible) == "caddx,ascent-f401");
     CHECK(std::string(bsp::ascent_board_facts(AscentBoard::Unknown).compatible).empty());
+    // The Gnd401's built-in panel: a fixed screen ID (it sends no EDID
+    // ID) and no pixel-clock trim. The others name their screen by EDID
+    // and may trim.
+    CHECK(std::string(bsp::ascent_board_facts(AscentBoard::Gnd401).fixed_screen_id) == "cx10-f401");
+    CHECK(!bsp::ascent_board_facts(AscentBoard::Gnd401).pixel_clock_trim);
+    for (AscentBoard board : {AscentBoard::Unknown, AscentBoard::Gnd485, AscentBoard::SteadyDigital}) {
+        CHECK(std::string(bsp::ascent_board_facts(board).fixed_screen_id).empty());
+        CHECK(bsp::ascent_board_facts(board).pixel_clock_trim);
+    }
     if (fails)
         return 1;
     std::printf("ascent_board: ok\n");

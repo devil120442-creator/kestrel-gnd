@@ -21,14 +21,25 @@ struct AscentBoardFacts {
     AscentBoard board;
     const char *name;       // for logs: "gnd401"
     const char *compatible; // the device tree's name for it, "" if none
+    // A built-in panel that sends no EDID ID is still one fixed screen:
+    // the ID its calibration profile and Refresh Sync choice are kept
+    // under. "" where the screen names itself by EDID (or is unknown).
+    const char *fixed_screen_id;
+    // Whether Refresh Sync FOLLOW may trim this panel's pixel clock.
+    // False: the trim is held at 0 and FOLLOW is never tried or offered.
+    bool pixel_clock_trim;
 };
 
+// The Gnd401's panel is fixed (1920x1080 at 60 Hz, fed over BT.1120
+// through a bridge) and sends no EDID ID, so it keeps its profile under
+// a fixed ID. Trimming the VO pixel clock slewed that bridge out of
+// lock - picture gone, link alive - so its clock is never trimmed.
 inline constexpr AscentBoardFacts kAscentBoards[] = {
-    {AscentBoard::Unknown, "unknown", ""},
-    {AscentBoard::Gnd485, "gnd485", "caddx,ascent-gnd485"},
-    {AscentBoard::Gnd401, "gnd401", "caddx,ascent-f401"},
-    {AscentBoard::SteadyDigital, "steadydigital", "skyzone,steadydigital"},
-    {AscentBoard::Draco, "draco", "hglrc,draco-vrx"},
+    {AscentBoard::Unknown, "unknown", "", "", true},
+    {AscentBoard::Gnd485, "gnd485", "caddx,ascent-gnd485", "", true},
+    {AscentBoard::Gnd401, "gnd401", "caddx,ascent-f401", "cx10-f401", false},
+    {AscentBoard::SteadyDigital, "steadydigital", "skyzone,steadydigital", "", true},
+    {AscentBoard::Draco, "draco", "hglrc,draco-vrx", "", true},
 };
 
 constexpr AscentBoardFacts ascent_board_facts(AscentBoard board) {

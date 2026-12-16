@@ -105,6 +105,7 @@ inline bool needs_calibration(const std::vector<ModeFact>& modes, float fps, boo
 struct SyncFacts {
     int bits = 0;                  // the screen's calibration answers (ScreenProfile::sync)
     bool clock_follow = false;     // FOLLOW trims the screen's clock (the AR9311s)
+    bool pixel_clock_trim = true;  // this panel's clock may be trimmed at all (a board fact)
     bool lead_capable = false;     // the air unit holds its camera to a screen (its info's camlock=)
     std::vector<ModeFact> modes;   // the screen's, at its size now
     bool calibrated = false;
@@ -114,8 +115,11 @@ struct SyncFacts {
     int shown = 4;                 // the value the row is on (the saved one, or one on trial)
 };
 
-// The calibration answers FOLLOW is offered by.
-inline int sync_bits(const SyncFacts& f) { return f.bits; }
+// The calibration answers FOLLOW is offered by. A panel whose clock is
+// not trimmed never takes FOLLOW, whatever an old profile says.
+inline int sync_bits(const SyncFacts& f) {
+    return f.pixel_clock_trim ? f.bits : f.bits & ~display::sync_verified::kFollowOk;
+}
 // LEAD can hold here: the air unit holds its camera, and a mode is in step.
 inline bool lead_in_step(const SyncFacts& f) {
     const float fps = f.now.camera_fps > 0 ? f.now.camera_fps : f.camera_fps;
@@ -140,6 +144,8 @@ inline std::string sync_help(int mode, const SyncFacts& f) {
         now = rs.holding ? " Holding now." : rs.why ? sync_text(" Now: %s.", rs.why) : "";
     switch (mode) {
     case sv::kFollow:
+        if (!f.pixel_clock_trim)
+            return "This panel's pixel clock is not trimmed, so FOLLOW is not offered.";
         if (f.clock_follow) {
             if (live && !display::in_step(hz, fps))
                 return "Cannot hold here: the refresh is not the camera's rate or twice it. " +
@@ -163,6 +169,8 @@ inline std::string sync_help(int mode, const SyncFacts& f) {
         if (live) return sync_text("The camera is held to this screen's %.2f Hz, which is left alone.%s", hz, now.c_str());
         return "The camera is held to the screen, which is left alone.";
     case sv::kAuto: {
+        if (!f.pixel_clock_trim)
+            return "Runs LEAD here: this panel's pixel clock is not trimmed, so FOLLOW is not offered.";
         const int eff = sv::effective(sv::kAuto, sync_bits(f));
         if (f.clock_follow && eff == sv::kFollow)
             return sync_text("Runs %s here: FOLLOW, seen on this screen, and LEAD where the screen's clock cannot reach "
@@ -194,7 +202,10 @@ inline SyncRow sync_row(const SyncFacts& f) {
             r.choices.push_back({m, refresh_sync_label(m)});
             r.helps.push_back(sync_help(m, f));
         } else {
-            missing += sync_text("%s%s: %s", missing.empty() ? "" : "; ", refresh_sync_label(m), sv::why_not(m, bits, lead));
+            const char* why = m == sv::kFollow && !f.pixel_clock_trim
+                                  ? "this panel's pixel clock is not trimmed"
+                                  : sv::why_not(m, bits, lead);
+            missing += sync_text("%s%s: %s", missing.empty() ? "" : "; ", refresh_sync_label(m), why);
         }
     }
     if (!missing.empty() && !r.helps.empty()) r.helps[0] = "Not offered here - " + missing + ".";
