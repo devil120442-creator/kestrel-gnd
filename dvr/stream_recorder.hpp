@@ -49,16 +49,26 @@ public:
     static constexpr uint64_t kRollBytes=3584ull<<20, kRollHardBytes=3840ull<<20;
     void set_roll_bytes(uint64_t at,uint64_t hard) {roll_at_=at;roll_hard_=hard;roll_forced_=true;}
     void set_parameter_sets(const std::vector<std::vector<uint8_t>>&) override;
+    // DVR audio: the menu switch, read at REC start - turning it on
+    // mid-recording takes effect at the next recording (the file's
+    // tracks are fixed when it opens). feed_audio takes one air-unit
+    // audio packet (8-byte header + payload, stock format) from the
+    // radio thread; packets are dropped, never blocking, when the queue
+    // is full or no audio recording is running.
+    void set_audio_enabled(bool on) {audio_want_=on;}
+    bool audio_session() const {return audio_session_.load();}
+    void feed_audio(const uint8_t* data,size_t len,int port);
     void feed(std::shared_ptr<std::vector<uint8_t>>,uint64_t us) override;
     void feed(const bus::PictureRef&,uint64_t us) override;
 private:
     struct Item {
-        enum Kind {Start,Stop,Params,Frame} kind=Frame;
+        enum Kind {Start,Stop,Params,Frame,Audio} kind=Frame;
         std::shared_ptr<std::vector<uint8_t>> data;
         bus::PictureRef picture;
         std::vector<std::vector<uint8_t>> params;
         uint64_t us=0;
         uint64_t rx=0;   // when it was queued (rec_now_us): the data tracks' clock
+        uint32_t pts_ms=0; uint8_t fmt=0,seq=0; int port=0;   // Audio
         size_t size() const {return picture?picture->len:data?data->size():0;}
         const uint8_t* bytes() const {return picture?picture->data():data->data();}
     };
@@ -68,6 +78,9 @@ private:
     const VideoCodec codec_;
     const int width_,height_,fps_;
     std::atomic<bool> requested_{false};
+    std::atomic<bool> audio_want_{false},audio_session_{false};
+    std::atomic<uint64_t> audio_dropped_{0};
+    size_t queued_frames_=0,queued_audio_=0;   // under mutex_, as queued_
     std::atomic<uint64_t> session_{0};
     std::atomic<bool> roll_wanted_{false},roll_forced_{false};
     std::atomic<uint64_t> roll_at_{kRollBytes},roll_hard_{kRollHardBytes};

@@ -16,7 +16,9 @@
 //   - the unified recording's data tracks (dvr/rec_tracks.hpp): the IMU SEI
 //     taken out of the pictures into a GPMF track, the JSON metadata track,
 //     and any track a producer registers (RecInbox::add_track - the HUD
-//     overlay's), all on the video's timeline.
+//     overlay's), all on the video's timeline;
+//   - an AAC audio track where the recorder sets one (set_audio, before
+//     open): after the data tracks, named in the header's tracks map.
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -24,6 +26,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -131,6 +134,23 @@ public:
     // and every picture's own duration only above 60 fps, as it was.
     void attach(std::shared_ptr<RecInbox> inbox, bool screen = false) { inbox_ = std::move(inbox); screen_ = screen; }
     void set_screen(bool on) { screen_ = on; }   // (without an inbox: video only)
+    // The recording's AAC audio track (the air unit's microphone,
+    // dvr/stream_recorder.cpp): set before open(), so it is in the moov
+    // from the start and in the header's tracks map; clear_audio() for a
+    // file without one. timescale ticks a second, channels, the
+    // AudioSpecificConfig as DSI, each sample's default duration in
+    // timescale ticks. A track no sample reaches is dropped when the
+    // file is made plain, and kept empty in a fragmented (power-cut)
+    // file, as the GPMF track is.
+    void set_audio(int timescale, int channels, std::vector<uint8_t> dsi, int default_duration) {
+        audio_ = Audio{timescale, channels, std::move(dsi), default_duration};
+    }
+    void clear_audio() { audio_.reset(); }
+    // One audio sample, duration in the track's timescale ticks, in
+    // order (the samples' times are their durations summed from 0, so
+    // the recorder pads silence to place them): the muxer's status, as
+    // write_picture(). BAD_ARGUMENTS where no audio track is open.
+    int write_audio(const uint8_t* p, size_t n, int duration);
     bool is_open() const;
     // Everything written out and the file made plain; the writer is the
     // caller's to finish after it. Closing a closed track does nothing.
@@ -155,6 +175,7 @@ public:
     // (MP4 track_ID - 1).
     int gyro_track() const { return gyro_id_; }
     int meta_track() const { return meta_id_; }
+    int audio_track() const { return audio_id_; }
     uint64_t ticks() const { return ticks_; }   // the open file's video so far, 90 kHz
     static bool refused(int status);   // neither OK nor BAD_ARGUMENTS: the muxer failed
     uint64_t pictures() const { return pictures_; }   // the open file's, written
@@ -183,7 +204,9 @@ private:
     bool screen_ = false;
     std::unique_ptr<rec::GyroTrack> gyro_;
     std::unique_ptr<rec::MetaJson> meta_;
-    int gyro_id_ = -1, meta_id_ = -1;
+    int gyro_id_ = -1, meta_id_ = -1, audio_id_ = -1;
+    struct Audio { int timescale, channels; std::vector<uint8_t> dsi; int default_duration; };
+    std::optional<Audio> audio_;
     std::vector<int> extra_ids_;     // the inbox's tracks, by handle
     uint64_t ticks_ = 0;             // the video's end so far
     uint64_t last_mono_ = 0, last_mono_ticks_ = 0;   // the newest picture's arrival and MP4 time

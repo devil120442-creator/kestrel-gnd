@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 
 #include "dvr/dvr_library.hpp"
@@ -139,32 +140,54 @@ bool CameraTrack::open(DvrWriter* writer, int w, int h, bool fragmented, const s
 }
 
 // The data tracks, after the video (track 1): the GPMF (2), the inbox's own
-// (the overlay, 3), the JSON metadata (4) - and its header at t = 0. Every
-// track must be in the moov, which goes out with the first picture; the
-// GPMF track stays empty without an air unit that sends its IMU, and an
-// empty track is not in the file once it is made plain.
+// (the overlay, 3), the JSON metadata (4), the audio where one is set (5) -
+// and the header at t = 0, naming them all. Every track must be in the
+// moov, which goes out with the first picture; the GPMF track stays empty
+// without an air unit that sends its IMU, the audio track without packets,
+// and an empty track is not in the file once it is made plain.
 void CameraTrack::open_data_tracks() {
     gyro_.reset();
     meta_.reset();
-    gyro_id_ = meta_id_ = -1;
+    gyro_id_ = meta_id_ = audio_id_ = -1;
     extra_ids_.clear();
-    if (!inbox_) return;
+    if (!inbox_ && !audio_) return;
     MP4E_mux_t* mux = mux_->mux;
-    if (!screen_) gyro_id_ = MP4E_add_meta_track(mux, 90000, "gpmd", nullptr, "fpvOS GPMF");
-    if (gyro_id_ >= 0) gyro_ = std::make_unique<rec::GyroTrack>();
-    nlohmann::json tracks = {{"video", 1}, {"gpmf", gyro_id_ >= 0 ? nlohmann::json(gyro_id_ + 1) : nlohmann::json()},
-                             {"overlay", nullptr}};
-    for (const RecInbox::Track& t : screen_ ? std::vector<RecInbox::Track>() : inbox_->tracks()) {
-        const int id = MP4E_add_meta_track(mux, 90000, t.entry.c_str(), t.mime.c_str(), t.handler.c_str());
-        extra_ids_.push_back(id);
-        if (id < 0) continue;
-        if (t.mime == rec::kOverlayMime) tracks["overlay"] = id + 1;
-        else tracks["other"][t.mime.empty() ? t.entry : t.mime] = id + 1;
+    nlohmann::json tracks = {{"video", 1}, {"gpmf", nullptr}, {"overlay", nullptr}, {"audio", nullptr}};
+    if (inbox_) {
+        if (!screen_) gyro_id_ = MP4E_add_meta_track(mux, 90000, "gpmd", nullptr, "fpvOS GPMF");
+        if (gyro_id_ >= 0) {
+            gyro_ = std::make_unique<rec::GyroTrack>();
+            tracks["gpmf"] = gyro_id_ + 1;
+        }
+        for (const RecInbox::Track& t : screen_ ? std::vector<RecInbox::Track>() : inbox_->tracks()) {
+            const int id = MP4E_add_meta_track(mux, 90000, t.entry.c_str(), t.mime.c_str(), t.handler.c_str());
+            extra_ids_.push_back(id);
+            if (id < 0) continue;
+            if (t.mime == rec::kOverlayMime) tracks["overlay"] = id + 1;
+            else tracks["other"][t.mime.empty() ? t.entry : t.mime] = id + 1;
+        }
+        meta_id_ = MP4E_add_meta_track(mux, 90000, "mett", rec::kMetaMime, "fpvOS meta");
+        if (meta_id_ >= 0) {
+            meta_ = std::make_unique<rec::MetaJson>();
+            tracks["meta"] = meta_id_ + 1;
+        }
     }
-    meta_id_ = MP4E_add_meta_track(mux, 90000, "mett", rec::kMetaMime, "fpvOS meta");
-    if (meta_id_ < 0) return;
-    meta_ = std::make_unique<rec::MetaJson>();
-    tracks["meta"] = meta_id_ + 1;
+    if (audio_) {
+        MP4E_track_t at{};
+        at.object_type_indication = 0x40;   // AAC
+        std::memcpy(at.language, "und", 4);
+        at.track_media_kind = e_audio;
+        at.time_scale = audio_->timescale;
+        at.default_duration = audio_->default_duration;
+        at.u.a.channelcount = audio_->channels;
+        audio_id_ = MP4E_add_track(mux, &at);
+        if (audio_id_ >= 0) {
+            if (!audio_->dsi.empty())
+                MP4E_set_dsi(mux, audio_id_, audio_->dsi.data(), int(audio_->dsi.size()));
+            tracks["audio"] = audio_id_ + 1;
+        }
+    }
+    if (!meta_) return;
 
     nlohmann::json h = nlohmann::json::object();
     const std::string given = inbox_->header();
@@ -291,7 +314,12 @@ void CameraTrack::close() {
     mux_.reset();
     gyro_.reset();
     meta_.reset();
-    gyro_id_ = meta_id_ = -1;
+    gyro_id_ = meta_id_ = audio_id_ = -1;
+}
+
+int CameraTrack::write_audio(const uint8_t* p, size_t n, int duration) {
+    if (!mux_ || audio_id_ < 0) return MP4E_STATUS_BAD_ARGUMENTS;
+    return MP4E_put_sample(mux_->mux, audio_id_, p, int(n), duration, MP4E_SAMPLE_DEFAULT);
 }
 
 bool CameraTrack::write_sets() {

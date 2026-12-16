@@ -481,6 +481,9 @@ std::vector<MenuRow> dvr_rows(const DvrCaps& caps, const UiPreferences& p) {
     rows.push_back(choice("rec_on_arm", "Record on Arm", p.rec_on_arm ? 1 : 0, off_on(),
         "REC starts when the aircraft arms, and stops 3 s after it disarms (unless it arms again by then). "
         "A recording started or stopped with REC is left as it is."));
+    if (caps.audio_record)
+        rows.push_back(external("dvr_audio_record", "Audio Record",
+            "Record the air unit's microphone with the video. Takes effect at the next recording."));
     if (caps.gallery)
         rows.push_back(external("gallery", "Gallery", "Browse and play recordings."));
     rows.push_back(external("folder", "Folder", "Where recordings are written."));

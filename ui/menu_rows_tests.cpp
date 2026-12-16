@@ -277,7 +277,9 @@ int main() {
         dvr.screen_source = true;
         check(find(dvr_rows(dvr), "dvr_source")->editable, "Source a choice with the screen");
         DvrCaps ascent{false, true, true, true};
-        check(names(dvr_rows(ascent)) == "Source, Recording, Record on Arm, Gallery, Folder, Space Left, USB Storage, Format SD Card", "DVR on the AR9311s");
+        ascent.audio_record = true;
+        check(names(dvr_rows(ascent)) == "Source, Recording, Record on Arm, Audio Record, Gallery, Folder, Space Left, USB Storage, Format SD Card", "DVR on the AR9311s");
+        check(!find(dvr_rows(dvr), "dvr_audio_record"), "no Audio Record where the receiver cannot record audio");
         {
             UiPreferences on; on.rec_on_arm = true;
             const std::vector<MenuRow> armed_rows = dvr_rows(ascent, on);   // kept: `row` points into it

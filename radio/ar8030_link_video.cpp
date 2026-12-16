@@ -527,6 +527,33 @@ void Ar8030Link::consume_bytes(const uint8_t* data, size_t len) {
                 if (xor_pending_) { xor_pending_ = false; xor_unchecked_++; }
                 const uint32_t pl = (uint32_t)h[4] | ((uint32_t)h[5] << 8) |
                                     ((uint32_t)h[6] << 16) | ((uint32_t)h[7] << 24);
+                // A PS audio frame, while an audio recording is running
+                // (set_audio_scan): this 42-byte header is the stock PS
+                // header without its 4-byte start code, so h[3] is the
+                // frame type (2 = UAV_FRAME_TYPE_AUDIO), h[4..7] the
+                // data length, ext the bytes before the data, and the
+                // packet ends with the usual magic. The audio data is
+                // not Annex-B: taken whole here, or the start-code scan
+                // would cut it into garbage NALs and its header would
+                // be read as picture metadata. The length and the audio
+                // header's 0x10 byte guard against ever diverting a
+                // video packet. With no audio recording the frame takes
+                // the ordinary path below, as it always has.
+                if (audio_scan_ && h[3] == 2 && pl >= 9 && pl <= 512) {
+                    const size_t data_at = nal_start + 42 + ext;
+                    const size_t pkt_end = data_at + pl + 4;
+                    if (pkt_end > n) break;   // the rest is still on its way
+                    if (accum[pkt_end - 4] == 0xee && accum[pkt_end - 3] == 0x29 &&
+                        accum[pkt_end - 2] == 0x55 && accum[pkt_end - 1] == 0x9f &&
+                        accum[data_at + 1] == 0x10)
+                        emit_audio(accum.data() + data_at, pl, 3);
+                    else
+                        printf("ar8030: a PS audio frame failed its check (len %u) - dropped\n", pl);
+                    i = pkt_end;
+                    nal_start = SIZE_MAX;
+                    pkt_end_pos_ = 0;
+                    continue;
+                }
                 for (uint32_t e = 0; e + 6 <= ext && pl > 0 && pl < AR_MAX_ACCUM;) {
                     const uint8_t *t = h + 42 + e;
                     if (t[0] < 2) break;

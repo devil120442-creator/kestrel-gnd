@@ -89,7 +89,12 @@ enum CamField { CAM_EV = 1, CAM_SAT, CAM_CONTRAST, CAM_SHARPNESS,
                 // Refresh Sync LEAD), sky cmd 0x46 - a kestrel-air that says
                 // camlock=F. The value is not the payload: that is
                 // g_camera_lead (base/camera_lead.hpp) as it is when sent.
-                CAM_CAM_LOCK };
+                CAM_CAM_LOCK,
+                // Stock's audio-send switch, sky cmd 43 decimal
+                // (SG_MSG_ID_SET_AUDIO_SEND_EN, {0, en}): the DVR's
+                // audio recording asks the air unit for its microphone
+                // stream. Appended last: no menu id derives from it.
+                CAM_AUDIO_SEND };
 
 // RF controls on our own radio: rf_control(field, value).
 enum RfField { RF_TX_POWER = 1, RF_MCS, RF_LNA, RF_BW, RF_CHAN, RF_HOP,

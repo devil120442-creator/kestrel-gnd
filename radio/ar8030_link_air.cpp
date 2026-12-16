@@ -506,6 +506,51 @@ void Ar8030Link::on_ctrl_bytes(const uint8_t *buf, int n) {
     // already drain" - taken out of it rather than opening a second socket
     // on a port this client already owns.
     if (msp_bb_port == 2 && fc_out_.watched()) feed_fc(buf, n);
+    // Type-6 audio messages, if the unit sends them here - only while
+    // an audio recording is running (set_audio_scan).
+    if (audio_scan_) feed_audio_ctrl(buf, n);
+}
+
+// Stock audio on the control socket: com-msg type 6, the whole message
+// body one audio packet (8-byte header + payload). Reassembled across
+// reads like feed_fc.
+void Ar8030Link::feed_audio_ctrl(const uint8_t *buf, int n) {
+    audio_rx_.insert(audio_rx_.end(), buf, buf + n);
+    size_t i = 0;
+    const size_t have = audio_rx_.size();
+    while (have - i >= 6) {
+        const uint8_t *b = audio_rx_.data() + i;
+        if (b[0] != 0xFE || b[1] != 0xA5 || (uint8_t)(b[3] + b[4] + b[5]) != b[2]) { i++; continue; }
+        const size_t body = (size_t)((b[4] | (b[5] << 8)) >> 4);
+        if (body < 1 || body > 0xFFA) { i++; continue; }
+        const size_t len = 6 + body + 1 + 4;
+        if (have - i < len) break;
+        const uint32_t want = (uint32_t)b[len - 4] | ((uint32_t)b[len - 3] << 8) |
+                              ((uint32_t)b[len - 2] << 16) | ((uint32_t)b[len - 1] << 24);
+        if (sky::Proto::crc32c(b, len - 4) != want) { i++; continue; }
+        if (b[6] == 6 && body > 8) emit_audio(b + 6, body, 2);
+        i += len;
+    }
+    audio_rx_.erase(audio_rx_.begin(), audio_rx_.begin() + (long)i);
+    if (audio_rx_.size() > 16384) audio_rx_.clear();
+}
+
+// One audio packet from either entrance: counted and logged by port
+// (the first packets hex-dumped, so a first test can check the header
+// and bit packing against the stock format), then to the DVR sink.
+void Ar8030Link::emit_audio(const uint8_t *data, size_t len, int port) {
+    if (port >= 0 && port < 4) audio_pkts_[port]++;
+    const uint64_t total = audio_pkts_[2] + audio_pkts_[3];
+    if (audio_dumped_ < 3) {
+        audio_dumped_++;
+        printf("audio: port%d packet len=%zu head:", port, len);
+        for (size_t k = 0; k < len && k < 32; k++) printf(" %02x", data[k]);
+        printf("\n");
+    }
+    if (total == 1 || total % 200 == 0)
+        printf("audio: port2_pkts=%llu port3_pkts=%llu\n",
+               (unsigned long long)audio_pkts_[2], (unsigned long long)audio_pkts_[3]);
+    if (audio_sink_) audio_sink_(data, len, port);
 }
 
 // The air unit sends the FC's serial bytes as message 0x02, up to 172 bytes
@@ -901,6 +946,7 @@ void Ar8030Link::apply_pending_settings() {
             case CAM_HOP_OFF:   cmd = sky::CMD_SET_BB_FREQ;    name = "own hopping off, at kHz"; break;
             case CAM_PWR:       cmd = sky::CMD_SET_BB_PWR;      name = "air power mW"; break;
             case CAM_FOCUS:     cmd = sky::CMD_SET_CHN_FOCUS;   name = "focus mode";   break;
+            case CAM_AUDIO_SEND: cmd = sky::CMD_SET_AUDIO_SEND_EN; name = "audio send"; break;
             default: continue;
         }
         // kestrel-air's own commands: kept for when a kestrel-air announces
@@ -947,6 +993,11 @@ void Ar8030Link::apply_pending_settings() {
         } else if (item.first == CAM_PWR) {
             uint8_t v[2] = { (uint8_t)(item.second & 0xFF),
                              (uint8_t)((item.second >> 8) & 0xFF) };
+            f = sky_proto.build(cmd, v, sizeof(v));
+        } else if (item.first == CAM_AUDIO_SEND) {
+            // {u8 0, u8 en} - stock's SG_MSG_ID_SET_AUDIO_SEND_EN
+            // payload (cmd 43 decimal), sent at its recording start/stop.
+            uint8_t v[2] = { 0, (uint8_t)item.second };
             f = sky_proto.build(cmd, v, sizeof(v));
         } else if (item.first == CAM_FOCUS) {
             // {u8 chn, u8 enable} - ar_ldy_gnd's own debug line for this
