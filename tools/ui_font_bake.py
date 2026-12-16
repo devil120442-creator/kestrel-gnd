@@ -112,15 +112,19 @@ def main():
     # 40 px, scaled to this size, and no kerning. The menus and the HUD then
     # set every string to the same width on both receivers.
     reference = ImageFont.truetype(str(args.font), 40)
-    codes = list(range(32, 127)) + [0xB0, 0x2022, 0xE000, 0xE001, 0xE002]
+    # Only these three private-use codes are icons. Testing code >= 0xE000
+    # also matches fullwidth punctuation (U+FF08..U+FF1F) and any other
+    # glyph above the private-use area, baking them as the icon bitmap.
+    icons = (0xE000, 0xE001, 0xE002)
+    codes = list(range(32, 127)) + [0xB0, 0x2022, *icons]
     chars = [chr(code) for code in codes]
     # An icon advances by its slot (iw), so a right-aligned one ends where
     # the VRX Pro's slot ends, as a left-aligned one starts where it starts.
     slot = icon_height_units() * 1.35
-    advances = [round(slot * pixels / 40 * 64) if code >= 0xE000 else round(round(reference.getlength(char)) * pixels / 40 * 64) for code, char in zip(codes, chars)]
+    advances = [round(slot * pixels / 40 * 64) if code in icons else round(round(reference.getlength(char)) * pixels / 40 * 64) for code, char in zip(codes, chars)]
     payload = bytearray(struct.pack("<4s5I", b"KUIF", 1, pixels, cell, baseline, len(codes)))
     for code, char, advance in zip(codes, chars, advances):
-        if code >= 0xE000:
+        if code in icons:
             image = icon(code, (round(96 * pixels / 40), cell))
             payload.extend(struct.pack("<IIi", code, image.width, advance))
             payload.extend(image.tobytes())
