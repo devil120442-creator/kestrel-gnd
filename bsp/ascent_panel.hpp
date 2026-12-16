@@ -2,11 +2,13 @@
 #include <cstdint>
 #include <linux/input-event-codes.h>
 
+#include "bsp/ascent_board.hpp"
+
 namespace bsp::ascent_panel {
 // The AR9311 receivers' front panels. Each board has its own wiring and its
-// own key map, in its own block below; the device tree names the board, and
-// one without a block here gets no panel. These are board facts, not Linux
-// device enumeration.
+// own key map, in its own block below; bsp/ascent_board.hpp says which
+// board this is, and one without a block here gets no panel. These are
+// board facts, not Linux device enumeration.
 // OkBack is a raw key only, never an event: a tap is OK, a hold is Back. Only
 // a board whose map names it has that behaviour (the SteadyDigital's back key).
 enum class Key { None, Up, Down, Left, Right, Ok, Back, Rec, Link, Upgrade, OkBack };
@@ -23,7 +25,7 @@ struct Button {
 // key - OK and Back are separate and act on the press, no tap/hold - LINK on a
 // GPIO line, and a PWM beeper.
 namespace gnd485 {
-constexpr const char *compatible = "caddx,ascent-gnd485";
+constexpr const char *compatible = ascent_board_facts(AscentBoard::Gnd485).compatible;
 constexpr const char *adc_device = "/dev/i2c-3";
 constexpr uint16_t adc_address = 0x54;
 constexpr uint8_t adc_register = 0;
@@ -64,7 +66,7 @@ inline Key decode(uint16_t word) {
 // same first PWM controller as the Gnd485's, named in bsp/ascent.cpp
 // and driven through BoxBeeper, so no PWM facts live here.
 namespace gnd401 {
-constexpr const char *compatible = "caddx,ascent-f401";
+constexpr const char *compatible = ascent_board_facts(AscentBoard::Gnd401).compatible;
 constexpr const char *adc_device = "/dev/i2c-1";
 constexpr uint16_t adc_address = 0x54;
 constexpr uint8_t adc_register = 0;
@@ -101,7 +103,7 @@ inline Key decode(uint16_t word) {
 // keeps it from starting by accident); the back key is OK on a tap and Back
 // once held (with the menu closed, Back opens the gallery).
 namespace steadydigital {
-constexpr const char *compatible = "skyzone,steadydigital";
+constexpr const char *compatible = ascent_board_facts(AscentBoard::SteadyDigital).compatible;
 constexpr const char *keys_device = "steadydigital-keys";
 // One key at a time: the first held in this order wins. PAIR comes first: a
 // press that also pulls another line is still LINK; then the d-pad centre
@@ -118,7 +120,7 @@ constexpr Button buttons[] = {{KEY_WPS_BUTTON, Key::Link}, {KEY_ENTER, Key::Rec}
 // workaround and no tap/hold key. PAIR (CONNECT) is this board's LINK. No
 // beeper.
 namespace draco {
-constexpr const char *compatible = "hglrc,draco-vrx";
+constexpr const char *compatible = ascent_board_facts(AscentBoard::Draco).compatible;
 constexpr const char *keys_device = "draco-keys";
 // One key at a time: the first held in this order wins. PAIR comes first: a
 // press that also pulls another line is still LINK. ENTER, the d-pad's

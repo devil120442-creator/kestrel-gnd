@@ -1,0 +1,70 @@
+#pragma once
+// Which AR9311 receiver this is, in one place. One runtime serves the
+// Ascent VRX (Gnd485), the Ascent Goggles CX10 (Gnd401) and the
+// SteadyDigital and the HGLRC Draco, and their wiring differs, so the device tree names the
+// board and this is the only code that reads that name: the panel, the
+// screen and the sync code ask here instead of each checking the
+// compatible list (or the model string) for itself. A board with no row
+// here is Unknown, and code reading the facts treats it as it treated a
+// board it did not know before.
+
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <string_view>
+
+namespace bsp {
+
+enum class AscentBoard { Unknown, Gnd485, Gnd401, SteadyDigital, Draco };
+
+struct AscentBoardFacts {
+    AscentBoard board;
+    const char *name;       // for logs: "gnd401"
+    const char *compatible; // the device tree's name for it, "" if none
+};
+
+inline constexpr AscentBoardFacts kAscentBoards[] = {
+    {AscentBoard::Unknown, "unknown", ""},
+    {AscentBoard::Gnd485, "gnd485", "caddx,ascent-gnd485"},
+    {AscentBoard::Gnd401, "gnd401", "caddx,ascent-f401"},
+    {AscentBoard::SteadyDigital, "steadydigital", "skyzone,steadydigital"},
+    {AscentBoard::Draco, "draco", "hglrc,draco-vrx"},
+};
+
+constexpr AscentBoardFacts ascent_board_facts(AscentBoard board) {
+    for (const AscentBoardFacts &facts : kAscentBoards)
+        if (facts.board == board)
+            return facts;
+    return kAscentBoards[0];
+}
+
+// The board a device-tree compatible list names: NUL-separated, most
+// specific first, so the first entry with a row above is the board.
+// Anything else in the list (the SoC's own compatibles) is not a board.
+inline AscentBoard ascent_board_of(std::string_view compatible_list) {
+    for (size_t at = 0; at < compatible_list.size();) {
+        const size_t end = compatible_list.find('\0', at);
+        const std::string_view entry =
+            compatible_list.substr(at, (end == std::string_view::npos ? compatible_list.size() : end) - at);
+        for (const AscentBoardFacts &facts : kAscentBoards)
+            if (facts.board != AscentBoard::Unknown && entry == facts.compatible)
+                return facts.board;
+        if (end == std::string_view::npos)
+            break;
+        at = end + 1;
+    }
+    return AscentBoard::Unknown;
+}
+
+// This unit's board, read once. No device tree (a host build, a test):
+// Unknown, as a board with no row here reads.
+inline AscentBoardFacts ascent_board() {
+    static const AscentBoardFacts facts = [] {
+        std::ifstream file("/proc/device-tree/compatible", std::ios::binary);
+        const std::string list((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        return ascent_board_facts(ascent_board_of(list));
+    }();
+    return facts;
+}
+
+} // namespace bsp

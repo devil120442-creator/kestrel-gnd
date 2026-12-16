@@ -357,6 +357,7 @@ if(KESTREL_TESTS)
     kestrel_test(sync_verified_test)  # display/sync_verified.hpp: header only
     kestrel_test(calibration_test)  # display/calibration.hpp: header only
     kestrel_test(refresh_sync_menu_test)  # screen/refresh_sync_menu.hpp: header only
+    kestrel_test(ascent_board_test)     # bsp/ascent_board.hpp: header only
     kestrel_test(gallery_stats_test ui)
     kestrel_test(link_view_test hud)
     # The DVR recordings over HTTP: the HUD sidecar, CORS for the fpvOS Companion.

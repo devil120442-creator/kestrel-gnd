@@ -155,6 +155,8 @@ if(KESTREL_TESTS)
     add_test(NAME v4l2_queue COMMAND v4l2_queue_test)
     add_executable(ascent_panel_test tools/test/ascent_panel_test.cpp)
     add_test(NAME ascent_panel COMMAND ascent_panel_test)
+    add_executable(ascent_board_test tools/test/ascent_board_test.cpp)
+    add_test(NAME ascent_board COMMAND ascent_board_test)
     add_executable(board_feedback_test tools/test/board_feedback_test.cpp bsp/vrx_pro.cpp bsp/pc.cpp bsp/ascent.cpp
         bsp/p1_goggle.cpp platform/supply.cpp platform/temperature.cpp platform/pwm_beeper.cpp platform/box_beeper.cpp)
     target_include_directories(board_feedback_test PRIVATE ${PROJECT_SOURCE_DIR})
