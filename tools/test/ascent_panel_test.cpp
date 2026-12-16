@@ -182,5 +182,19 @@ int main() {
         got = r.take({C{11500, K::Back, true}, C{11600, K::Back, false}}, true, 0, true, 15000);
         check(got.empty(), "a tap more than 2 s back is not played back");
     }
+    // Gnd401 (CX10): eight ADC keys on I2C-1; ESC (600 mV) is Back and
+    // MATCH (1800 mV) is Link, never Back.
+    namespace g401 = bsp::ascent_panel::gnd401;
+    check(g401::decode(31 << 4) == K::Rec, "Gnd401 400mV REC");
+    check(g401::decode(47 << 4) == K::Back, "Gnd401 606mV BACK");
+    check(g401::decode(62 << 4) == K::Up, "Gnd401 799mV UP");
+    check(g401::decode(78 << 4) == K::Left, "Gnd401 1005mV LEFT");
+    check(g401::decode(93 << 4) == K::Right, "Gnd401 1199mV RIGHT");
+    check(g401::decode(109 << 4) == K::Ok, "Gnd401 1405mV OK");
+    check(g401::decode(124 << 4) == K::Down, "Gnd401 1598mV DOWN");
+    check(g401::decode(140 << 4) == K::Link, "Gnd401 1805mV LINK");
+    check(g401::decode(0) == K::None, "Gnd401 idle");
+    for (unsigned word = 0; word < 65536; ++word)
+        check(g401::decode(uint16_t(word)) != K::OkBack, "no Gnd401 reading is the tap/hold key");
     puts("panel debounce, recovery, repeats, LINK, OkBack and per-board key map tests passed");
 }
