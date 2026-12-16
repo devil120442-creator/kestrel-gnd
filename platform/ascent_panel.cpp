@@ -1,6 +1,7 @@
 #include "platform/ascent_panel.hpp"
 #include <pthread.h>
 #include "platform/panel_beeper.hpp"
+#include "bsp/ascent_board.hpp"
 #include "bsp/bsp.hpp"
 #include <chrono>
 #include <condition_variable>
@@ -9,8 +10,6 @@
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <linux/gpio.h>
 #include <linux/i2c-dev.h>
 #include <linux/i2c.h>
@@ -35,20 +34,6 @@ struct Fd {
             close(value);
     }
 };
-// Device-tree compatible list (NUL-separated); the panel is board wiring.
-bool board_is(const char *compatible) {
-    std::ifstream file("/proc/device-tree/compatible", std::ios::binary);
-    const std::string list((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    for (size_t at = 0; at < list.size();) {
-        const size_t end = list.find('\0', at);
-        if (list.compare(at, (end == std::string::npos ? list.size() : end) - at, compatible) == 0)
-            return true;
-        if (end == std::string::npos)
-            break;
-        at = end + 1;
-    }
-    return false;
-}
 // The evdev node whose device name matches, opened read-only.
 int open_evdev(const char *name) {
     for (unsigned i = 0; i < 32; ++i) {
@@ -110,14 +95,16 @@ struct AscentPanel::Impl {
         printf("panel: %s keys=%s\n", label, keys.value >= 0 ? "ready" : "unavailable");
     }
     Impl() {
-        if (board_is(board::steadydigital::compatible)) {
+        const bsp::AscentBoardFacts facts = bsp::ascent_board();
+        printf("panel: board %s\n", facts.name);
+        if (facts.board == bsp::AscentBoard::SteadyDigital) {
             open_polled_keys("SteadyDigital", board::steadydigital::keys_device, board::steadydigital::buttons,
                              std::size(board::steadydigital::buttons));
-        } else if (board_is(board::draco::compatible)) {
+        } else if (facts.board == bsp::AscentBoard::Draco) {
             open_polled_keys("Draco", board::draco::keys_device, board::draco::buttons, std::size(board::draco::buttons));
-        } else if (board_is(board::gnd485::compatible)) {
+        } else if (facts.board == bsp::AscentBoard::Gnd485) {
             open_gnd485();
-        } else if (board_is(board::gnd401::compatible)) {
+        } else if (facts.board == bsp::AscentBoard::Gnd401) {
             open_gnd401();
         } else {
             printf("panel: no front panel known for this board\n");
