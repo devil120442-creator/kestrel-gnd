@@ -72,6 +72,25 @@ int main() {
     r = screen::sync_row(f);
     CHECK(offers(r, sv::kLead) && r.value == sv::kLead);
     CHECK(screen::sync_help(sv::kLead, f).find("does not hold its camera") != std::string::npos);
+    // A built-in panel whose pixel clock is not trimmed (a board fact):
+    // FOLLOW is not offered even where an old profile saw it, AUTO runs
+    // LEAD, and the row says why instead of asking for calibration.
+    f = screen::SyncFacts{};
+    f.clock_follow = true;
+    f.pixel_clock_trim = false;
+    f.bits = sv::kFollowTried | sv::kFollowOk;
+    f.lead_capable = true;
+    f.camera_fps = 60;
+    f.modes = {{"1920x1080 @ 60 Hz", 60, true, true, false}};
+    f.now.mode_hz = 60;
+    f.now.camera_fps = 60;
+    f.shown = sv::kAuto;
+    r = screen::sync_row(f);
+    CHECK(offers(r, sv::kOff) && offers(r, sv::kAuto) && offers(r, sv::kLead) && !offers(r, sv::kFollow));
+    CHECK(r.helps[0].find("FOLLOW: this panel's pixel clock is not trimmed") != std::string::npos);
+    CHECK(screen::sync_run(sv::kAuto, f) == sv::kLead);
+    CHECK(!screen::sync_takes(sv::kFollow, f) && screen::sync_takes(sv::kLead, f));
+    CHECK(screen::sync_help(sv::kAuto, f).find("Runs LEAD here") != std::string::npos);
     if (fails) return 1;
     std::printf("refresh_sync_menu: ok\n");
     return 0;
