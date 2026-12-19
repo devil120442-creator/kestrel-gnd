@@ -12,6 +12,7 @@
 #include "base/camera_lead.hpp"
 #include "base/frame_mode.hpp"
 #include "dvr/format_card.hpp"
+#include "ui/flight_script.hpp"
 #include "ui/format_card_flow.hpp"
 #include "dvr/usb_storage.hpp"
 #include "ui/usb_storage_flow.hpp"
@@ -191,6 +192,7 @@ struct Options {
     platform::SoftwareSetup platform;
     std::string trace_dir, settings_file, recordings;
     std::string assets = "/usr/share/kestrel/ui", input, control, preferences, command, screenshot;
+    std::string flight_script;   // --flight-script: a recorded flight over the live picture (ui/flight_script.hpp)
     bool radio = true, menu = false, vector = false, profile = false;
     unsigned seconds = 0;
     bool explicit_mode = false;
@@ -261,6 +263,8 @@ Options options(int argc, char **argv) {
             o.vector = true;
         else if (arg == "--replay")
             o.link.replay_path = value();
+        else if (arg == "--flight-script")
+            o.flight_script = value();
         else if (arg == "--seconds") {
             auto s = value();
             size_t end = 0;
@@ -291,6 +295,8 @@ Options options(int argc, char **argv) {
                  "  --recordings DIR    Existing folder for received-stream MP4 recordings\n"
                  "  --profile           Log UI and display timing every five seconds\n"
                  "  --trace-dir DIR     Watch DIR/ltrace.req; write frame timing to DIR/ltrace.bin\n"
+                 "  --flight-script FILE  A recorded flight's telemetry over the live picture, looped\n"
+                 "                      (tools/flight_script.py; the bench: tools/bench/flight_replay.sh)\n"
                  "  --drm DEVICE --decoder DEVICE --replay FILE", bsp::board().name);
             exit(0);
         } else
@@ -389,6 +395,18 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         kestrel_ui::trick_score::load(settings);   // HUD > Trick Score
         motion::ImuReader imu_reader(radio_model.imu());
         MspOsd flight_controller;
+        // --flight-script: the flight's MSP to the decoder in place of the
+        // air unit's flight controller (its bytes dropped), its readings over
+        // the radio's before the UI's tick, looped.
+        std::unique_ptr<kestrel_ui::FlightReplay> flight_replay;
+        uint64_t flight_replay_t0 = 0;
+        if (!o.flight_script.empty()) {
+            kestrel_ui::FlightScript script; std::string error;
+            if (!script.load(o.flight_script, error)) throw std::runtime_error("--flight-script: " + error);
+            printf("flight script: %s, %zu events, %.0f s, looped\n", o.flight_script.c_str(), script.events.size(),
+                   (script.end_us() - script.start_us()) / 1e6);
+            flight_replay = std::make_unique<kestrel_ui::FlightReplay>(std::move(script));
+        }
         // Resources outlive every thread, including when creating one fails.
         std::atomic<bool> stop = false;
         const auto assets_root = std::filesystem::path(o.assets);
@@ -598,6 +616,12 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             fprintf(stderr,"preferences: %s; starting with defaults\n",error.what());
         }
         kestrel_ui::Controller controller(model);
+        // The bench's comparison (tools/bench/flight_replay.sh HOLD_US=0): the
+        // canopy figures' hold, in us, in place of 4 Hz's.
+        if (const char* hold = getenv("KESTREL_FIGURE_HOLD_US")) {
+            controller.set_figure_hold_us(strtoull(hold, nullptr, 10));
+            printf("hud: figure hold %s us (KESTREL_FIGURE_HOLD_US)\n", hold);
+        }
         ascent::Stats stats;
         stats.screen_mode(screen_w, screen_h, float(mode.current.hz));
         dvr::StreamPlayer::State playback;
@@ -959,7 +983,18 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                     model.backend.serial={}; model.backend.flight={};
                     fc_last_frames=flight_controller.msp_counts().frames;
                 }
-                if(chunk.n) flight_controller.parse_bytes(chunk.b,chunk.n);
+                // --flight-script: the script is the flight controller; the live one's bytes are dropped.
+                if(chunk.n && !flight_replay) flight_controller.parse_bytes(chunk.b,chunk.n);
+            }
+            if (flight_replay) {
+                // Its clock starts with the live picture: armed before it,
+                // Record on Arm would refuse (no video yet).
+                if (!flight_replay_t0 && model.backend.media.video_fresh(now)) {
+                    flight_replay_t0 = now; printf("flight script: started\n");
+                }
+                if (flight_replay->done()) { flight_replay->restart(); flight_replay_t0 = now; printf("flight script: again\n"); }
+                if (flight_replay_t0) flight_replay->step(now - flight_replay_t0, now,
+                    [&](uint16_t f, const uint8_t* p, size_t n) { flight_controller.handle_msp_frame(f, p, n); }, model.backend);
             }
             const auto fc_counts=flight_controller.msp_counts();
             model.backend.serial.frames=fc_counts.frames;
@@ -1411,6 +1446,7 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             // No Signal > IDLE SCREEN: the picture gone a while brings it back;
             // LAST PICTURE leaves it on the screen.
             if (model.reveal.tick(ui_now, no_signal == base::kNoSignalIdle)) printf("[UI] no picture for a while - back to the idle screen\n");
+            if (flight_replay) flight_replay->reapply(model.backend, ui_now);
             controller.tick(ui_now);
             if(recorder.is_recording()) {
                 try {recorder.set_telemetry(app::record_hud(controller,model,ui_now));}

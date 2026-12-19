@@ -7,7 +7,8 @@ set(KESTREL_UI_SRC
     ui/model.cpp ui/controller.cpp ui/hud_data.cpp ui/preferences.cpp
     ui/receiver_controls.cpp ui/receiver_rows.cpp ui/hud_theme.cpp ui/menu_rows.cpp ui/hud_battery.cpp ui/keys.cpp ui/arena.cpp
     ui/gallery_stats.cpp ui/gallery_strip.cpp ui/sim_scenes.cpp
-    ui/canopy_slots.cpp ui/remote_config.cpp ui/overlay_track.cpp ui/overlay_player.cpp ui/resources.cpp)
+    ui/canopy_slots.cpp ui/remote_config.cpp ui/overlay_track.cpp ui/overlay_player.cpp ui/resources.cpp
+    ui/flight_script.cpp)
 list(TRANSFORM KESTREL_UI_SRC PREPEND "${PROJECT_SOURCE_DIR}/")
 # What the model links beyond the base: zlib, for the recording's HUD overlay
 # track (ui/overlay_track.hpp), which both engines fill. Static where the
