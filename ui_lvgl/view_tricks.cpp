@@ -6,11 +6,11 @@
 // flight's card on disarming (above Betaflight's STATS page while that is up).
 //
 // What it costs: these receivers repaint a whole 1080p frame in ~30 ms, and the overlay's every
-// frame for the second or two a trick is up. So each frame is first laid out without drawing
-// (View::update_tricks): every word, box, arc and spark as a rectangle and what it
-// shows, and only those that changed since the last frame are repainted - where they were and
-// where they are, a few rectangles - never a band of empty screen. Text stays at fixed sizes (a
-// size that changed every frame would be rasterised every frame): words slide and fade rather
+// other frame (update_tricks) for the second or two a trick is up. So each frame is first laid
+// out without drawing (View::update_tricks): every word, box, arc and spark as a rectangle and
+// what it shows, and only those that changed since the last repaint are repainted - where they
+// were and where they are, a few rectangles - never a band of empty screen. Text stays at
+// fixed sizes (a size that changed every frame would be rasterised every frame): words slide and fade rather
 // than scale or turn, and a number counting up is drawn digit by digit, so it is rasterised
 // once for each digit, not once for each frame it counts. The sparks are worked out from the
 // time since the trick landed, not kept, so any repaint draws them the same.
@@ -30,6 +30,9 @@ constexpr float kPi = 3.14159265358979f;
 constexpr int64_t kLandMs = 440, kHoldMs = 1150, kFlyMs = 300, kArriveMs = kHoldMs + kFlyMs;
 constexpr int64_t kCountUpMs = 700, kCardInMs = 250, kCardOutMs = 600, kCalloutMs = 2200;
 constexpr int64_t kFar = int64_t(1) << 40;
+// Repainted at most this often while something moves (update_tricks): two 60 Hz frames, less
+// the frame clock's jitter.
+constexpr int64_t kRepaintMs = 29;
 
 const float kLime[3] = { 0.70f, 1.00f, 0.00f };
 const float kCyan[3] = { 0.00f, 0.90f, 1.00f };
@@ -274,15 +277,26 @@ void View::update_tricks(uint64_t now) {
         const bool moving = ca < 1900 || ts.new_best || ts.summary_for_ms - ca < kCardOutMs;
         keys[2] = (moving ? "m" + std::to_string(t) : "s" + std::to_string(ts.ended_score)) + (ts.stats_page ? "t" : "c");
     }
-    bool still = true;
+    bool still = true, moving = false;
     for (int i = 0; i < 3; i++) {
-        still = still && keys[i] == trick_keys_[i] && (keys[i].empty() || keys[i][0] != 'm');
-        trick_keys_[i] = keys[i];
-        trick_areas_[i] = areas[i];
+        const bool m = !keys[i].empty() && keys[i][0] == 'm';
+        still = still && keys[i] == trick_keys_[i] && !m;
+        moving = moving || m;
     }
-    hidden_tricks_ = keys[0].empty() && keys[1].empty() && keys[2].empty();
     (void)now;
     if (still) return;   // nothing moves, nothing changed: what is on the screen stays
+    // While something moves, a repaint every other frame (30 a second at 60 Hz): each one costs
+    // these receivers 2-9 ms of the UI thread, and a burst of tricks keeps one moving for ten
+    // seconds and more (the combo's ring runs down 2.5 s after each trick) - kestrel-gnd went
+    // from ~70% to 120% of a core in a flight. The timelines are by the clock, so a skipped frame
+    // only shows its motion a frame later. With nothing moving, a change is repainted at once.
+    // Until the next repaint, what is drawn is what was painted (trick_shown_): LVGL repaints
+    // parts of this layer for others too (a HUD change under it), and the newer state there
+    // would tear what moves.
+    if (moving && t - trick_shown_.now_ms < kRepaintMs && t >= trick_shown_.now_ms) return;
+    for (int i = 0; i < 3; i++) { trick_keys_[i] = keys[i]; trick_areas_[i] = areas[i]; }
+    hidden_tricks_ = keys[0].empty() && keys[1].empty() && keys[2].empty();
+    trick_shown_ = ts;
 
     // This frame laid out without drawing, and compared with the last: what changed is repainted,
     // where it was and where it is now.
@@ -359,7 +373,7 @@ void View::update_tricks(uint64_t now) {
 }
 
 void View::draw_tricks(lv_layer_t* layer) {
-    const TrickState& ts = model_.backend.tricks;
+    const TrickState& ts = trick_shown_;
     const auto& theme = hud_theme_at(model_.theme);
     const float u = unit(), cx = width_ * 0.5f;
     const int64_t t = ts.now_ms;

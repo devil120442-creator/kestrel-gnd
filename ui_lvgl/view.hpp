@@ -101,6 +101,7 @@ private:
     std::array<std::string,3> trick_keys_;
     std::array<lv_area_t,3> trick_areas_{};
     std::vector<TrickMark> trick_marks_;
+    TrickState trick_shown_;   // the tricks as last repainted: what draw_tricks draws
     bool hidden_tricks_=true;
     void update_tricks(uint64_t now);
     void draw_tricks(lv_layer_t* layer);
