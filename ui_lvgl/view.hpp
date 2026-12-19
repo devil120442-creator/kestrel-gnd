@@ -285,6 +285,7 @@ private:
     int overlay_theme_ = -1;
     uint64_t overlay_hud_revision_ = 0, overlay_us_ = 0;
     lv_obj_t* overlay_capture_ = nullptr;
+    std::vector<uint32_t> overlay_pixels_;   // the band capture_overlay draws into (view_overlay.cpp)
     int overlay_drawing_ = 0;   // what overlay_capture_ draws: 1 the OSD, 2 the clock
     void capture_overlay();
     bool overlay_snapshot(int what, int x, int y, int w, int h, std::vector<uint32_t>& out);

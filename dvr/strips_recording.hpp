@@ -169,6 +169,10 @@ private:
         i = next_sc(0);
         while (i < n) {
             const size_t start = i + 3;
+            // A slice: the sets are before it. Seen by its header, before
+            // looking for its end - a picture without sets was scanned to
+            // its last byte (2.4 MB/s at 20 Mbit/s) to find nothing.
+            if (start < n && ((au[start] >> 1) & 0x3f) < 32) break;
             size_t end = next_sc(start);
             size_t stop = end;
             while (stop > start && au[stop - 1] == 0) stop--;   // a 4-byte start code's leading zero
@@ -178,8 +182,6 @@ private:
                     std::vector<uint8_t> ps = {0, 0, 0, 1};
                     ps.insert(ps.end(), au.begin() + (long)start, au.begin() + (long)stop);
                     out.push_back(std::move(ps));
-                } else if (type < 32) {
-                    break;   // the picture's slices: the sets are before them
                 }
             }
             i = end;

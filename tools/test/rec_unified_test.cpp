@@ -1,3 +1,4 @@
+#include <algorithm>
 // The unified recording (dvr/rec_tracks.hpp, dvr/camera_track.hpp, the
 // muxer's metadata tracks, dvr/dvr_recover.cpp): one MP4 with the video, the
 // GPMF gyro track and the JSON metadata track.
@@ -276,6 +277,25 @@ void unit_checks() {
         Bytes o2;
         std::vector<dvr::rec::ImuMsg> m2;
         check(!dvr::rec::strip_imu_sei(plain.data(), plain.size(), o2, m2) && o2.empty(), "nothing to strip: untouched");
+        // At the end (the receiver's own recordings): cut off in place.
+        size_t n = au.size();
+        std::vector<dvr::rec::ImuMsg> m3;
+        check(dvr::rec::strip_trailing_imu_sei(au.data(), n, m3), "a trailing IMU SEI found");
+        check(n == plain.size() && std::equal(plain.begin(), plain.end(), au.begin()),
+              "cut to the picture before it, the other SEI kept");
+        check(m3.size() == 1 && m3[0].pts_us == msgs[0].pts_us && m3[0].s.size() == msgs[0].s.size(),
+              "the same message as the whole-picture search");
+        size_t n2 = plain.size();
+        std::vector<dvr::rec::ImuMsg> m4;
+        check(!dvr::rec::strip_trailing_imu_sei(plain.data(), n2, m4) && n2 == plain.size() && m4.empty(),
+              "no trailing IMU SEI: untouched");
+        // Not last (a stream as it came, with something after it): left to strip_imu_sei.
+        Bytes mid = au;
+        const Bytes tail{0, 0, 0, 1, 40 << 1, 1, 5, 2, 'h', 'i', 0x80};
+        mid.insert(mid.end(), tail.begin(), tail.end());
+        size_t n3 = mid.size();
+        std::vector<dvr::rec::ImuMsg> m5;
+        check(!dvr::rec::strip_trailing_imu_sei(mid.data(), n3, m5) && n3 == mid.size(), "not last: untouched");
     }
     // The fit: arrival jitter removed, scale learned.
     {

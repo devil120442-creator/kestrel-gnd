@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <thread>
 
 namespace {
@@ -78,6 +79,70 @@ int main() {
     check(!engine.enc, "REC off: the engine lets go of the encoder");
     engine.frame(0xff000000);
     check(taken(inbox).empty(), "nothing after REC off");
+
+    // image() gives only what differs from the layer as recorded: after every
+    // frame a reader's layer is the engine's, pixel for pixel, whatever boxes
+    // the engine gave (the same pixels again, patches far apart, the layer
+    // whole between syncs), and far fewer pixels went to deflate.
+    {
+        struct ToDecoder final : overlay::Sink {
+            overlay::Decoder decoder;
+            bool ok = true;
+            void sample(const uint8_t* b, size_t size, uint64_t, bool) override { ok = decoder.apply(b, size) && ok; }
+        } sink;
+        overlay::Encoder::Options o;
+        o.threaded = false;
+        o.sync_interval_us = 40 * 16000;
+        overlay::Encoder enc(sink, o);
+        enc.start(0);
+        const int w = 200, h = 120;
+        std::vector<uint32_t> truth(size_t(w) * h, 0);
+        uint32_t seed = 12345;
+        auto rnd = [&](int n) { seed = seed * 1664525u + 1013904223u; return int((seed >> 8) % uint32_t(n)); };
+        bool same = true;
+        uint64_t given = 0;
+        for (int frame = 0; frame < 400; ++frame) {
+            const bool sync = enc.begin(uint64_t(frame) * 16000);
+            // A few patches change, anywhere in the layer.
+            for (int n = rnd(4); n > 0; --n) {
+                const int pw = 1 + rnd(24), ph = 1 + rnd(12), px = rnd(w - pw), py = rnd(h - ph);
+                const uint32_t colour = 0xff000000u | uint32_t(rnd(1 << 24));
+                for (int y = py; y < py + ph; ++y) for (int x = px; x < px + pw; ++x) truth[size_t(y) * w + x] = colour;
+            }
+            if (sync) {
+                enc.define(3, 1, 10, 20, w, h);
+                enc.image(3, 0, 0, w, h, truth.data(), size_t(w));
+                given += uint64_t(w) * h * 4;
+            } else {
+                // A box that holds every change (as a renderer's damage does), or the layer whole.
+                const bool whole = rnd(10) == 0;
+                const int bx = whole ? 0 : rnd(20), by = whole ? 0 : rnd(10);
+                const int bw = whole ? w : w - bx - rnd(20), bh = whole ? h : h - by - rnd(10);
+                // Patches outside the box wait for a later frame: the reader is behind there, as the engine says.
+                enc.image(3, bx, by, bw, bh, truth.data() + size_t(by) * w + bx, size_t(w));
+                given += uint64_t(bw) * bh * 4;
+                enc.end();
+                const auto& l = sink.decoder.layers()[3];
+                for (int y = by; y < by + bh && same; ++y)
+                    same = l.pixels.size() == truth.size() &&
+                           !memcmp(&l.pixels[size_t(y) * w + bx], &truth[size_t(y) * w + bx], size_t(bw) * 4);
+                // The engine's next whole image puts the rest right; keep the reader's view of it for now.
+                continue;
+            }
+            enc.end();
+            const auto& l = sink.decoder.layers()[3];
+            same = same && l.pixels == truth;
+        }
+        // A last whole image: every patch left outside a box is in.
+        enc.begin(399 * 16000 + 8000);   // not a sync: that one defines its layers again
+        enc.image(3, 0, 0, w, h, truth.data(), size_t(w));
+        enc.end();
+        check(sink.ok, "changed boxes: every sample decodes");
+        check(same && sink.decoder.layers()[3].pixels == truth, "changed boxes: the reader's layer is the engine's after every frame");
+        const auto st = enc.stats();
+        printf("     changed boxes: %llu KB given, %llu KB to deflate\n", (unsigned long long)(given >> 10), (unsigned long long)(st.raw_bytes >> 10));
+        check(st.raw_bytes * 4 < given, "changed boxes: under a quarter of the pixels given went to deflate");
+    }
 
     printf("%s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;

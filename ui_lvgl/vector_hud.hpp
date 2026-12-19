@@ -1,5 +1,6 @@
 #pragma once
 #include "hud_renderer.hpp"
+#include "slot_regions.hpp"
 #include "perspective_text.hpp"
 
 namespace kestrel_ui {
@@ -23,7 +24,7 @@ private:
     HudData data_;
     lv_obj_t* screen_ = nullptr;
     std::vector<lv_obj_t*> objects_;
-    std::vector<std::vector<uint8_t>> signatures_;
+    SlotRegions slots_;
     const HudBuffer* last_buffer_ = nullptr;
     int previous_slot_ = -1;
     uint32_t reused_ = 0;

@@ -11,7 +11,8 @@
 #
 # RUNTIME: the runtime to test (default: the image's own); SECONDS: measured
 # after REC starts (default 60); HOLD_US: the canopy figures' hold in us
-# (0: none, for the comparison; default the runtime's own, 250000).
+# (0: none, for the comparison; default the runtime's own, 250000);
+# OVERLAY_LEVEL: the overlay track's zlib level (default the runtime's own, 3).
 #
 # REC starts by itself when the script arms (DVR > Record on Arm); press
 # REC otherwise. Fails over the limits, each overridable:
@@ -37,6 +38,7 @@ mount -t squashfs -o loop,ro "$RUNTIME" /opt/kestrel || { echo "cannot mount $RU
 # The service's wrapper, its own options kept and ours added after them.
 sed 's/^set --$/:/' /usr/bin/kestrel-gnd-run > "$RUN" && chmod +x "$RUN"
 if [ -n "${HOLD_US:-}" ]; then export KESTREL_FIGURE_HOLD_US=$HOLD_US; fi
+if [ -n "${OVERLAY_LEVEL:-}" ]; then export KESTREL_OVERLAY_LEVEL=$OVERLAY_LEVEL; fi
 "$RUN" --flight-script "$SCRIPT" > "$LOG" 2>&1 &
 sleep 3
 P=$(pidof kestrel-gnd) || { echo "kestrel-gnd did not start:"; tail -20 "$LOG"; umount /opt/kestrel; /etc/init.d/S60kestrel-gnd start; exit 1; }

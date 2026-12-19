@@ -224,6 +224,13 @@ void Ar8030Link::run() {
     // the connect/socket diagnostics below actually reach the log.
     setvbuf(stdout, nullptr, _IOLBF, 0);
     SchedulingHelper::set_thread_params_max_realtime("AR8030_RX", 20);
+    // The AR9311's SDIO driver (ar_libre driver/sdio.c) reads every slice of
+    // the picture on a kernel thread it leaves at ordinary priority: with a
+    // recording on, that thread waited behind the recording's (P1 Nano VRX
+    // bench, 12-19: a slice's radio->here p99 13-14 ms against 10 without
+    // REC, and 10 with this). Just under this thread, which takes what that
+    // one reads: above it (21) the bench showed no gain.
+    SchedulingHelper::raise_kernel_thread("arlink-sdio-rx", 19);
     printf("ar8030: source starting (host=%s:%d slot=%d port=%d) decode=%s\n",
            host.c_str(), host_port, slot, video_port,
            decode_enabled ? "ON" : "off (--ar8030-decode to enable)");

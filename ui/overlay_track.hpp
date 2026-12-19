@@ -112,13 +112,27 @@ struct Stats {
 class Encoder {
 public:
     struct Options {
-        uint64_t sync_interval_us = 2000000;
+        // A sync sample gives every layer whole: on the Nano VRX + Ascent Lite
+        // flight (12-18) syncs were 62% of the pixels and 70% of the deflate
+        // at 2 s and level 6, and the recording's deflate took ~18% of an A53
+        // core on a receiver with none to spare. A player rewinds to the sync
+        // before where it lands (dvr/stream_player.cpp), so a longer interval
+        // only means more samples applied after a seek, never a missing HUD.
+        uint64_t sync_interval_us = 10000000;
         size_t queue_bytes = 4u << 20;   // pixels waiting for the worker (a sync sample's are ~2.6 MB at 1080p)
         // zlib's levels. On the SteadyDigital flight: 3/6 123 KB/s for 7.8 ms/s
         // of an Apple M5 core, 6/6 113 KB/s for 10.5, 1/1 181 KB/s for 4.2
-        // (an A53 is ~17x slower). Sync samples are half the bytes.
+        // (an A53 is ~17x slower). On the 12-18 flight's syncs level 1 took
+        // 37% of level 6's time for 1.7x the bytes (still ~1% of the video's).
+        // On a P1 Nano VRX bench (12-19, the 15:11 tricks flight replayed,
+        // recording): level 1 deflated in 4.2 s what 3 did in 4.6 s, for 1.2x
+        // the bytes - rec-overlay 6.8% of a core against 7.4%. Kept at 3.
+        // image() keeps each layer's pixels as recorded, to give only what
+        // changed: layers up to this many pixels (a 1080p HUD panel is ~0.25 M,
+        // 1 MB of RAM while recording; Betaflight's full-screen band is not).
+        size_t shadow_pixels = 512u << 10;
         int level = 3;
-        int sync_level = 6;              // a sync sample's (-1: level)
+        int sync_level = 1;              // a sync sample's (-1: level)
         int strategy = 0;                // zlib's (Z_DEFAULT_STRATEGY)
         bool threaded = true;            // false: deflate in end() (tests)
     };
@@ -156,6 +170,13 @@ private:
     struct Record { uint8_t layer, op; std::array<uint8_t, 10> fixed; uint8_t fixed_size; std::vector<Rect> rects; };
     struct Frame { uint64_t t = 0; bool sync = false; size_t bytes = 0; std::vector<Record> records; };
     Record& record(uint8_t layer, uint8_t op);
+    // A layer as the samples given so far leave it (UI thread). valid: it is
+    // the reader's too; not after a dropped frame or a partial image the
+    // encoder could not place, until the layer is given whole.
+    struct Shadow { int w = 0, h = 0; bool valid = false; std::vector<uint32_t> pixels; };
+    struct Box { int x, y, w, h; };
+    void changed(Shadow& s, int x, int y, int w, int h, const uint32_t* pixels, size_t stride, std::vector<Box>& out);
+    std::array<Shadow, 256> shadows_;
     void write(Frame& frame);           // worker: serialize, deflate, emit
     void run();
     Sink& sink_;

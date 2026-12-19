@@ -1,6 +1,7 @@
 #pragma once
 #include "hud_buffer.hpp"
 #include "hud_renderer.hpp"
+#include "slot_regions.hpp"
 #include "perspective_text.hpp"
 #include "arena_panel.hpp"
 #include "lvgl.h"
@@ -48,7 +49,7 @@ private:
     // As VectorHud: a region whose inputs are those of the frame before is
     // copied from it, not drawn again - a reading on the right blade no
     // longer costs the left one and the status line.
-    std::vector<std::vector<uint8_t>> signatures_;
+    SlotRegions slots_;
     const HudBuffer* last_buffer_ = nullptr;
     int previous_slot_ = -1;
     uint32_t reused_ = 0;

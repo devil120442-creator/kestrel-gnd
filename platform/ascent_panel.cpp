@@ -1,4 +1,5 @@
 #include "platform/ascent_panel.hpp"
+#include <pthread.h>
 #include "platform/panel_beeper.hpp"
 #include "bsp/bsp.hpp"
 #include <chrono>
@@ -108,7 +109,7 @@ struct AscentPanel::Impl {
             printf("panel: no front panel known for this board\n");
         }
         try {
-            inputs = std::thread([this] { poll(); });
+            inputs = std::thread([this] { pthread_setname_np(pthread_self(), "panel"); poll(); });
         } catch (...) {
             finish();
             throw;

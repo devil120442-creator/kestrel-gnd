@@ -118,25 +118,29 @@ void HudView::render(const HudData& data, HudBuffer& buffer, uint32_t slot) {
     // the others where they are as one is added).
     if (quad_masks_.size() > 1024) quad_masks_.clear();
     if (arena_layout_ && data_.arena_style) arena_theme(data_.theme);
-    if (last_buffer_ != &buffer || signatures_.size() != objects_.size()) {
+    if (last_buffer_ != &buffer || slots_.regions() != objects_.size()) {
         previous_slot_ = -1; last_buffer_ = &buffer;
-        signatures_.assign(objects_.size(), {});
+        slots_.reset(objects_.size());
     }
     reused_ = 0;
     for (size_t i = 0; i < objects_.size(); ++i) {
         auto key = signature(i);
-        if (previous_slot_ >= 0 && key == signatures_[i]) {
-            if (uint32_t(previous_slot_) != slot)
+        const auto plan = slots_.plan(slot, previous_slot_, i, key);
+        if (plan != SlotRegions::Plan::Draw) {
+            if (plan == SlotRegions::Plan::Copy)
                 std::memcpy(buffer.region(slot, i), buffer.region(uint32_t(previous_slot_), i), layout_.regions[i].bytes());
-            reused_ |= 1u << i;
+            // The same pixels as the frame before: no damage to look for.
+            if (slots_.unchanged(previous_slot_, i, key)) reused_ |= 1u << i;
+            slots_.hold(slot, i, std::move(key));
             continue;
         }
-        signatures_[i] = std::move(key);
+        slots_.forget(slot, i);
         const auto& r = layout_.regions[i]; lv_draw_buf_t draw{};
         if (lv_draw_buf_init(&draw, r.width, r.height, LV_COLOR_FORMAT_ARGB8888, r.width * 4,
                              buffer.region(slot, i), r.bytes()) != LV_RESULT_OK ||
             lv_snapshot_take_to_draw_buf(objects_[i], LV_COLOR_FORMAT_ARGB8888, &draw) != LV_RESULT_OK)
             throw std::runtime_error("HUD region rendering failed");
+        slots_.hold(slot, i, std::move(key));
     }
     previous_slot_ = int(slot);
 }

@@ -174,6 +174,10 @@ private:
     uint64_t ticks_ = 0;             // the video's end so far
     uint64_t last_mono_ = 0, last_mono_ticks_ = 0;   // the newest picture's arrival and MP4 time
     std::vector<uint8_t> strip_buf_;
+    // The newest HUD readings snapshot of its 100 ms, not yet compared.
+    std::shared_ptr<const media::TelemetrySample> held_reading_;
+    uint64_t held_reading_t_ = 0;
+    void apply_held_reading();
 };
 
 }  // namespace dvr

@@ -322,6 +322,9 @@ class DVR {
 
         static void* run_dvr_thread(void* arg) {
             DVR* instance = static_cast<DVR*>(arg);
+#ifdef __linux__
+            pthread_setname_np(pthread_self(), "dvr-mux");   // its CPU in top -H
+#endif
             instance->run_dvr();
             return nullptr;
         }

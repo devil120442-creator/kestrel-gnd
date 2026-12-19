@@ -1,5 +1,9 @@
 #include "display.hpp"
 #include "view.hpp"
+#include "hud_view.hpp"
+#include "hud_buffer.hpp"
+#include <cstring>
+#include <memory>
 #include "ui/controller.hpp"
 #include "ui/hud_theme.hpp"
 #include <cstdio>
@@ -425,6 +429,39 @@ int main(int argc, char** argv) {
                 if(amber_hi-amber_lo<50 || amber_changes>60) throw std::runtime_error("Amber did not breathe as red does");
                 model.backend.playback_warning=0; model.link_edge_warning=false;
                 for(int i=0;i<60;++i) frame();
+            }
+            {
+                // The renderer's two slots, drawn alternately: a region unchanged
+                // since two frames ago is kept, one only the other slot has is
+                // copied (ui_lvgl/slot_regions.hpp). Every slot must still hold
+                // exactly what a full draw of the same frame gives - here a fresh
+                // buffer every frame, so the reference draws everything.
+                kestrel_ui::HudView live(1920, 1080, argv[1]), fresh(1920, 1080, argv[1]);
+                kestrel_ui::HudBuffer buffer(live.layout());
+                std::unique_ptr<kestrel_ui::HudBuffer> reference[2];
+                auto base = controller.hud_data(now);
+                base.enabled = true; base.show_status = true; base.status = "TEST";
+                for (auto& panel : base.panels) { panel.visible = true; panel.fresh = true; panel.state_opacity = 1; }
+                const char* left[]  = {"ACRO", "ACRO", "ANGLE", "ACRO", "ACRO", "HORIZON", "HORIZON", "ACRO", "ACRO", "ACRO"};
+                const char* right[] = {"MCS 1", "MCS 2", "MCS 1", "MCS 1", "MCS 2", "MCS 2", "MCS 1", "MCS 1", "MCS 3", "MCS 1"};
+                unsigned kept = 0;
+                for (int f = 0; f < 10; ++f) {
+                    auto d = base;
+                    d.panels[0].state = left[f]; d.panels[1].state = right[f];
+                    if (f == 7) d.status = "OTHER";
+                    const uint32_t slot = uint32_t(f % 2);
+                    live.render(d, buffer, slot);
+                    kept += __builtin_popcount(live.reused_regions());
+                    auto& ref = reference[f % 2];
+                    ref = std::make_unique<kestrel_ui::HudBuffer>(fresh.layout());   // a new buffer: drawn whole
+                    fresh.render(d, *ref, 0);
+                    for (size_t i = 0; i < live.layout().regions.size(); ++i)
+                        if (std::memcmp(buffer.region(slot, i), ref->region(0, i), live.layout().regions[i].bytes()))
+                            throw std::runtime_error("HUD frame " + std::to_string(f) + " region " + std::to_string(i) +
+                                                     ": kept or copied pixels differ from a full draw");
+                }
+                if (!kept) throw std::runtime_error("No HUD region was ever reused across slots");
+                std::printf("HUD slots: 10 frames, both slots match a full draw, %u regions without damage\n", kept);
             }
             std::printf("PASS: 240 frames, menu motion/tabs/themes, text LRU lifetime, stable-cache reuse, channel/clock damage, static idle; bytes=%zu rasters=%llu\n",
                         view.text_cache_bytes(), (unsigned long long)view.text_rasterizations());

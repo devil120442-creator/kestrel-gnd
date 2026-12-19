@@ -1,4 +1,5 @@
 #include "platform/status_led.hpp"
+#include <pthread.h>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -39,6 +40,7 @@ bool StatusLed::write_color(const StatusColor& color) {
         std::to_string(color[1])+" "+std::to_string(color[2])+"\n");
 }
 void StatusLed::run() {
+    pthread_setname_np(pthread_self(), "status-led");
     using namespace std::chrono;
     auto epoch = steady_clock::now();
     StatusColor previous{999,999,999};

@@ -75,6 +75,7 @@ void StreamRecorder::feed(const bus::PictureRef& p,uint64_t us) {
     Item i;i.picture=p;i.us=us;enqueue(std::move(i));
 }
 void StreamRecorder::run() {
+    pthread_setname_np(pthread_self(),"dvr-mux");
     int fd=-1;
     std::unique_ptr<DvrWriter> writer;
     // The file's muxer, its parameter sets and the duration rule

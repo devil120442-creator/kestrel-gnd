@@ -5,6 +5,7 @@
 #include "font_atlas.hpp"
 #include "canopy_wedge.hpp"
 #include "input.hpp"
+#include "slot_regions.hpp"
 #include "ui/preferences.hpp"
 #include "ui/frame_cadence.hpp"
 #include "utils/math_utils.hpp"
@@ -49,6 +50,31 @@ canopy::Point gles_projection(int width, int height, bool left, float x, float y
 int main(int argc, char** argv) {
     using namespace kestrel_ui;
     try {
+        {
+            // The HUD's two slots: a region unchanged since two frames ago is
+            // already in the slot drawn now (no copy), one only the other
+            // slot has is copied, and only then is its damage known to be none.
+            using P = SlotRegions::Plan;
+            SlotRegions s; s.reset(2);
+            const SlotRegions::Key a{1}, b{2};
+            check(s.plan(0, -1, 0, a) == P::Draw, "A fresh buffer is drawn");
+            s.hold(0, 0, a); s.hold(0, 1, a);
+            check(s.plan(1, 0, 0, a) == P::Copy && !s.unchanged(-1, 0, a) && s.unchanged(0, 0, a),
+                  "The other slot's unchanged region is copied, with no damage");
+            s.hold(1, 0, a);
+            check(s.plan(1, 0, 1, b) == P::Draw, "A changed region is drawn");
+            s.hold(1, 1, b);
+            check(s.plan(0, 1, 0, a) == P::Kept && s.unchanged(1, 0, a),
+                  "Back in slot 0, the region two frames old is kept as it is");
+            check(s.plan(0, 1, 1, b) == P::Copy, "The region changed in slot 1 is copied back");
+            check(s.plan(0, 1, 1, a) == P::Kept && !s.unchanged(1, 1, a),
+                  "A to B to A: slot 0 still holds A, but the frame before showed B: its damage is compared");
+            s.forget(0, 1);
+            check(s.plan(0, 1, 1, a) == P::Draw, "A region whose drawing failed is drawn again");
+            check(s.plan(2, 0, 0, a) == P::Draw && s.plan(0, 1, 0, {}) == P::Draw, "No third slot, no empty key reused");
+            s.reset(2);
+            check(s.plan(0, 1, 0, a) == P::Draw, "A new buffer forgets both slots");
+        }
         {
             // The glow's breath moves in steps (canopy::kEdgePulseSteps): few
             // repaints, within one step of the smooth curve, a pure function of t.

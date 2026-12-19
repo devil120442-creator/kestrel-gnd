@@ -223,16 +223,18 @@ void CameraTrack::take_inbox() {
     MP4E_mux_t* mux = mux_->mux;
     for (const auto& m : in.msp)
         if (meta_) meta_->msp(to_ticks(m.mono_us) * 100 / 9, m.cmd, m.p.data(), m.p.size());
+    // The HUD's snapshots come one a UI frame (60 a second), the track keeps
+    // a sample per 100 ms at most: only each 100 ms's last snapshot is
+    // compared (a newer one holds every value an older one in the same 100 ms
+    // had or changed to) - a sixth of the work.
     for (const auto& r : in.readings) {
         if (!meta_) break;
         // no later than the video so far: a sample past the end of the file
         // would make its track the longer
         const uint64_t t = std::min(to_ticks(r.mono_us), ticks_ ? ticks_ - 1 : 0);
-        std::string j;
-        uint64_t at = 0;
-        if (meta_->take(t, j, at))
-            MP4E_put_sample_at(mux, meta_id_, j.data(), int(j.size()), at, 1, MP4E_SAMPLE_RANDOM_ACCESS);
-        meta_->readings(t, *r.s);
+        if (held_reading_ && t / rec::MetaJson::kMinGap != held_reading_t_ / rec::MetaJson::kMinGap) apply_held_reading();
+        held_reading_ = r.s;
+        held_reading_t_ = t;
     }
     for (const auto& s : in.samples) {
         if (s.handle < 0 || s.handle >= int(extra_ids_.size()) || extra_ids_[s.handle] < 0) continue;
@@ -240,6 +242,16 @@ void CameraTrack::take_inbox() {
         MP4E_put_sample_at(mux, extra_ids_[s.handle], s.bytes.data(), int(s.bytes.size()), to_ticks(s.mono_us), dur,
                            s.sync ? MP4E_SAMPLE_RANDOM_ACCESS : MP4E_SAMPLE_DEFAULT);
     }
+}
+
+void CameraTrack::apply_held_reading() {
+    if (!held_reading_ || !meta_ || !mux_) { held_reading_.reset(); return; }
+    std::string j;
+    uint64_t at = 0;
+    if (meta_->take(held_reading_t_, j, at))
+        MP4E_put_sample_at(mux_->mux, meta_id_, j.data(), int(j.size()), at, 1, MP4E_SAMPLE_RANDOM_ACCESS);
+    meta_->readings(held_reading_t_, *held_reading_);
+    held_reading_.reset();
 }
 
 // The GPMF seconds and JSON samples the video has reached; final: all of it.
@@ -253,6 +265,8 @@ void CameraTrack::write_due(bool final) {
         while (gyro_->take(ticks_, final, g, start, dur))
             MP4E_put_sample_at(mux, gyro_id_, g.data(), int(g.size()), start, dur, MP4E_SAMPLE_RANDOM_ACCESS);
     }
+    // The held snapshot once its 100 ms is over (or the file ends).
+    if (held_reading_ && (final || ticks_ / rec::MetaJson::kMinGap > held_reading_t_ / rec::MetaJson::kMinGap)) apply_held_reading();
     if (meta_) {
         std::string j;
         uint64_t at = 0;
@@ -267,6 +281,7 @@ void CameraTrack::close() {
         take_inbox();
         write_due(true);
     }
+    held_reading_.reset();
     MP4E_close(mux_->mux);
     mp4_h26x_write_close(&mux_->video);
     mux_.reset();
@@ -298,7 +313,10 @@ int CameraTrack::write_picture(const uint8_t* p, size_t n, int d, uint64_t mono_
     // The air unit's IMU leaves the picture for the GPMF track (the format's
     // track 2); a recording without the data tracks keeps it as it came.
     std::vector<rec::ImuMsg> imu;
-    if (gyro_ && hevc_ && rec::strip_imu_sei(p, n, strip_buf_, imu)) {
+    // At the end, as this receiver's own recordings append it: cut off, no
+    // copy. Anywhere else (a stream recorded as it came): the whole picture
+    // looked through and copied without it.
+    if (gyro_ && hevc_ && !rec::strip_trailing_imu_sei(p, n, imu) && rec::strip_imu_sei(p, n, strip_buf_, imu)) {
         p = strip_buf_.data();
         n = strip_buf_.size();
     }

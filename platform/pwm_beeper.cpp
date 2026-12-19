@@ -1,4 +1,5 @@
 #include "platform/pwm_beeper.hpp"
+#include <pthread.h>
 #include <cerrno>
 #include <chrono>
 #include <cmath>
@@ -177,6 +178,7 @@ unsigned PwmBeeper::step_period(unsigned base_ns, int semitones) {
 }
 
 void PwmBeeper::run() {
+    pthread_setname_np(pthread_self(), "beeper");
     std::unique_lock<std::mutex> lock(mutex_);
     const auto preempted = [this] { return stop_ || cancel_ || (tone_ && *tone_ != Tone::Click); };
     while (!stop_) {

@@ -28,6 +28,7 @@ void View::set_overlay(overlay::Encoder* encoder) {
     // A new recording: the track holds nothing yet (its first sample is a
     // sync sample anyway).
     overlay_layers_ = {};
+    if (!overlay_) overlay_pixels_ = {};   // the band's buffer goes with the recording
     overlay_bf_grid_ = {};
     overlay_bf_span_ = {};
     overlay_clock_.clear();
@@ -38,14 +39,25 @@ bool View::overlay_snapshot(int what, int x, int y, int w, int h, std::vector<ui
     overlay_drawing_ = what;
     lv_obj_set_pos(overlay_capture_, x, y);
     lv_obj_set_size(overlay_capture_, w, h);
-    auto* buf = lv_snapshot_take(overlay_capture_, LV_COLOR_FORMAT_ARGB8888);
-    overlay_drawing_ = 0;
-    if (!buf) return false;
+    // Drawn straight into out, as the HUD renderer draws into its regions:
+    // no snapshot buffer of LVGL's and no copy of it (at 1080p a full-height
+    // band was 8.3 MB of each, and the C library kept what it had grown).
     out.resize(size_t(w) * h);
-    for (int row = 0; row < h; ++row)
-        std::memcpy(out.data() + size_t(row) * w, buf->data + size_t(row) * buf->header.stride, size_t(w) * 4);
-    lv_draw_buf_destroy(buf);
-    return true;
+    lv_draw_buf_t draw{};
+    bool ok = lv_draw_buf_init(&draw, uint32_t(w), uint32_t(h), LV_COLOR_FORMAT_ARGB8888, uint32_t(w) * 4,
+                               out.data(), uint32_t(out.size() * 4)) == LV_RESULT_OK &&
+              lv_snapshot_take_to_draw_buf(overlay_capture_, LV_COLOR_FORMAT_ARGB8888, &draw) == LV_RESULT_OK;
+    if (!ok) {   // a buffer LVGL wants larger (an object drawing past its box): its own, copied
+        auto* buf = lv_snapshot_take(overlay_capture_, LV_COLOR_FORMAT_ARGB8888);
+        if (buf) {
+            for (int row = 0; row < h; ++row)
+                std::memcpy(out.data() + size_t(row) * w, buf->data + size_t(row) * buf->header.stride, size_t(w) * 4);
+            lv_draw_buf_destroy(buf);
+            ok = true;
+        }
+    }
+    overlay_drawing_ = 0;
+    return ok;
 }
 void View::capture_overlay() {
     if (!overlay_ || !overlay_->started()) return;
@@ -66,7 +78,10 @@ void View::capture_overlay() {
     std::stable_sort(items.begin(), items.end(),
                      [](const Item& a, const Item& b) { return lv_obj_get_index(a.object) < lv_obj_get_index(b.object); });
     std::array<bool, 12> present{};
-    std::vector<uint32_t> pixels;
+    // Kept between frames: a 1080p band is ~0.4 MB, over the mmap threshold,
+    // so a fresh one was mapped, zeroed and unmapped (~100 page faults) for
+    // every band of every OSD change. LVGL clears what it draws into anyway.
+    auto& pixels = overlay_pixels_;
     const bool theme_changed = overlay_theme_ != model_.theme;
     for (size_t rank = 0; rank < items.size(); ++rank) {
         const uint8_t id = items[rank].id;
@@ -135,27 +150,35 @@ void View::capture_overlay() {
                 int unused, end;
                 bf_.row_span(last, unused, end);
                 y2 = std::min(end, std::min(h, height_) - 1);
-                const int bh = y2 - y1 + 1;
-                if (overlay_snapshot(1, 0, y1, w, bh, pixels)) {
-                    // Only the columns drawn now or before: a row is a few
-                    // words on a band across the screen.
-                    int x1 = w, x2 = 0;
-                    for (int r = row; r <= last && !fresh; ++r)
-                        if (overlay_bf_span_[r][1] > overlay_bf_span_[r][0]) {
-                            x1 = std::min(x1, overlay_bf_span_[r][0]); x2 = std::max(x2, overlay_bf_span_[r][1]);
-                        }
-                    int n1 = w, n2 = 0;
+                // The columns drawn before on these rows (cleared where nothing
+                // is now), and those drawn now, found band by band.
+                int x1 = w, x2 = 0;
+                for (int r = row; r <= last && !fresh; ++r)
+                    if (overlay_bf_span_[r][1] > overlay_bf_span_[r][0]) {
+                        x1 = std::min(x1, overlay_bf_span_[r][0]); x2 = std::max(x2, overlay_bf_span_[r][1]);
+                    }
+                // At most kBand pixel rows at a time: a sync sample's OSD
+                // can cover the whole screen, and one snapshot of it held
+                // a full-screen image twice (16.5 MB at 1080p, which the
+                // SteadyDigital did not have while recording).
+                constexpr int kBand = 64;
+                int n1 = w, n2 = 0;
+                for (int b1 = y1; b1 <= y2; b1 += kBand) {
+                    const int bh = std::min(kBand, y2 - b1 + 1);
+                    if (!overlay_snapshot(1, 0, b1, w, bh, pixels)) continue;
+                    int c1 = w, c2 = 0;
                     for (int yy = 0; yy < bh; ++yy) {
                         const uint32_t* p = pixels.data() + size_t(yy) * w;
                         int a = 0, b = w;
-                        while (a < std::min(n1, b) && !(p[a] >> 24)) ++a;
-                        while (b > std::max(n2, a) && !(p[b - 1] >> 24)) --b;
-                        if (a < b) { n1 = std::min(n1, a); n2 = std::max(n2, b); }
+                        while (a < std::min(c1, b) && !(p[a] >> 24)) ++a;
+                        while (b > std::max(c2, a) && !(p[b - 1] >> 24)) --b;
+                        if (a < b) { c1 = std::min(c1, a); c2 = std::max(c2, b); }
                     }
-                    for (int r = row; r <= last; ++r) overlay_bf_span_[r] = {n1, n2};
-                    x1 = std::min(x1, n1); x2 = std::max(x2, n2);
-                    if (x2 > x1) overlay_->image(id, x1, y1, x2 - x1, bh, pixels.data() + x1, size_t(w));
+                    n1 = std::min(n1, c1); n2 = std::max(n2, c2);
+                    const int e1 = std::min(x1, c1), e2 = std::max(x2, c2);
+                    if (e2 > e1) overlay_->image(id, e1, b1, e2 - e1, bh, pixels.data() + e1, size_t(w));
                 }
+                for (int r = row; r <= last; ++r) overlay_bf_span_[r] = {n1, n2};
                 row = last + 1;
             }
             overlay_bf_grid_ = bf_.grid();

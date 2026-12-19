@@ -48,6 +48,11 @@ bool parse_imu_sei(const uint8_t* nal, size_t len, std::vector<ImuMsg>& out);
 // parsed into msgs; every other NAL unit stays, in order. false: none was
 // there (out is left empty - use the input as it is).
 bool strip_imu_sei(const uint8_t* au, size_t n, std::vector<uint8_t>& out, std::vector<ImuMsg>& msgs);
+// The same where the IMU SEI is the access unit's last NAL unit(s) - as the
+// receiver's own recordings append it (dvr/strips_recording) - without a copy:
+// n is cut to the picture before it. False (n untouched) when the last NAL
+// unit is not one: strip_imu_sei then looks through the whole of it.
+bool strip_trailing_imu_sei(const uint8_t* au, size_t& n, std::vector<ImuMsg>& msgs);
 
 // One GPMF payload (DEVC: DVID, DVNM, a gyro STRM and an accel STRM), as the
 // format and docs-notes/ref/kestrel_remux.py's gpmf_sample write it.

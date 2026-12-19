@@ -1,8 +1,11 @@
 #include "platform/status_led.hpp"
+#include <pthread.h>
 #include <atomic>
+#include <malloc.h>
 // Shared native AR9311 composition root: existing radio, software HUD, platform media.
 #include "base/ltrace.hpp"
 #include "base/no_signal.hpp"
+#include "base/scheduling_helper.hpp"
 #include "base/video_pool.hpp"
 #include "display/mode_trial.hpp"
 #include "display/ascent_calibration.hpp"
@@ -132,6 +135,7 @@ public:
     uint64_t copy_us() const { return copy_us_.load(); }
 private:
     void run() {
+        pthread_setname_np(pthread_self(), "ui-copy");
         std::unique_lock<std::mutex> lock(mutex_);
         for (;;) {
             wake_.wait(lock, [this] { return stop_ || pending_; });
@@ -570,7 +574,17 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             }
         } workers{stop, {}, {}, {}};
         workers.display = std::thread([&] { receiver.screen->run(); });
-        workers.decoder = std::thread([&] { receiver.decoder->run_frame(); });
+        // The decoder's thread hands the hardware each picture and takes it
+        // back: on the live picture's path, between the radio's thread (20)
+        // and the screen's (15). At ordinary priority it shared the cores
+        // with the UI and a recording's threads (P1 Nano VRX bench, 12-19,
+        // a flight replayed: the screen's expected wait 9.2 ms with REC on
+        // against 7.6 without, 7.9 with this and the radio's kernel thread
+        // raised - radio/ar8030_link.cpp).
+        workers.decoder = std::thread([&] {
+            SchedulingHelper::set_thread_params_max_realtime("decoder", 18);
+            receiver.decoder->run_frame();
+        });
         if (o.radio) {
             workers.radio = std::thread([&] {
                 try {
@@ -863,7 +877,14 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         kestrel_ui::View view(controller, ui_w, ui_h, o.assets, &hud);
         // The HUD overlay track of each FPV recording (app/overlay_recording.hpp),
         // the same as the VRX Pro's: the View's layers into the recorder's file.
-        app::OverlayRecording<kestrel_ui::View> overlay_recording(recorder.inbox(), view);
+        // The bench's comparison (tools/bench/flight_replay.sh OVERLAY_LEVEL=):
+        // the overlay track's zlib level, in place of overlay::Encoder's.
+        overlay::Encoder::Options overlay_options;
+        if (const char* level = getenv("KESTREL_OVERLAY_LEVEL")) {
+            overlay_options.level = std::clamp(atoi(level), 0, 9);
+            printf("overlay: zlib level %d (KESTREL_OVERLAY_LEVEL)\n", overlay_options.level);
+        }
+        app::OverlayRecording<kestrel_ui::View> overlay_recording(recorder.inbox(), view, overlay_options);
         // A played recording's HUD from its overlay track (the unified
         // recording's; older ones replay their sidecar's below).
         overlay::Player replay_overlay;
@@ -911,6 +932,7 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         uint64_t longest_render_us = 0, longest_overlay_us = 0;
         std::array<uint64_t, 4> profile_parts{};
         uint64_t reveal_frames = 0;   // the screen's picture count the reveal last saw
+        uint64_t hud_recorded_us = 0;  // the recording's last HUD snapshot (record_hud)
         uint64_t frame_bytes = 0;
         uint64_t profile_copy_us = 0, profile_bytes = 0;
         kestrel_ui::FrameRate frame_rate;
@@ -1142,7 +1164,11 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             {
                 // HUD > Trick Library: the tricks, and each one's record.
                 model.backend.trick_library=trick_library;
-                kestrel_ui::trick_score::library_stats(model.backend);
+                // Only its page shows the record (opened from the menu): 13-20
+                // takes of the tricks' lock a frame, shared with the IMU thread,
+                // for nothing in flight.
+                if(model.menu_open || model.library_open || model.backend.trick_library_stats.empty())
+                    kestrel_ui::trick_score::library_stats(model.backend);
                 // HUD > Trick Score: what to draw, and what to save.
                 const int64_t now_ms=int64_t(kestrel_ui::monotonic_us()/1000);
                 const motion::TrickView tv=motion::Tricks::get().view(now_ms);
@@ -1448,7 +1474,12 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             if (model.reveal.tick(ui_now, no_signal == base::kNoSignalIdle)) printf("[UI] no picture for a while - back to the idle screen\n");
             if (flight_replay) flight_replay->reapply(model.backend, ui_now);
             controller.tick(ui_now);
-            if(recorder.is_recording()) {
+            // The meta track keeps one snapshot per 100 ms (CameraTrack::take_inbox):
+            // built every 50 ms, not every UI frame (~80 named readings each,
+            // 60 a second, most of them thrown away on the muxer's thread).
+            if(!recorder.is_recording()) hud_recorded_us=0;
+            else if(!hud_recorded_us || ui_now-hud_recorded_us>=50000) {
+                hud_recorded_us=ui_now;
                 try {recorder.set_telemetry(app::record_hud(controller,model,ui_now));}
                 catch(const std::exception& e) {
                     recorder.set_telemetry(std::make_shared<media::TelemetrySample>());
@@ -1596,6 +1627,17 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
 } // namespace
 
 int main(int argc, char **argv) {
+#ifdef M_MMAP_THRESHOLD
+    // Memory freed goes back to the system. By default glibc raises its mmap
+    // threshold to the largest block freed, so after one full-screen image
+    // (8.3 MB at 1080p) the next ones came from the heap and stayed there;
+    // and each thread's arena kept its own. With 137 MB and no swap, what
+    // stays held pushed the code out of the page cache: at 1080p with REC
+    // on, the SteadyDigital had 5 MB left and re-read kestrel-gnd from
+    // flash ~15 times a second (12-18).
+    mallopt(M_MMAP_THRESHOLD, 256 * 1024);
+    mallopt(M_ARENA_MAX, 2);
+#endif
     try {
         setvbuf(stdout, nullptr, _IOLBF, 0);
         auto o = options(argc, argv);

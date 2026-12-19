@@ -9,6 +9,9 @@
 #include <fcntl.h>
 #include <linux/videodev2.h>
 #include <poll.h>
+#include <pthread.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -22,6 +25,9 @@ constexpr auto kDst = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
 // allocator rounds each buffer up to a power of two, out of the memory the
 // strips' decoders and buffers share.
 constexpr uint32_t kCodedBytes = 1024 * 1024;
+// What the recording appends to a coded picture: the air unit's IMU SEI
+// (~17 gyro samples at 60 fps) and its capture stamps, well under this.
+constexpr size_t kSeiRoom = 4096;
 
 int xioctl(int fd, unsigned long op, void* arg) {
     int r;
@@ -111,6 +117,10 @@ void Wave5RecEncoder::release() {
 }
 
 void Wave5RecEncoder::run() {
+    pthread_setname_np(pthread_self(), "rec-encoder");
+    // Behind the UI and the decoder when the CPU is short: a busy encoder
+    // only leaves a picture out of the recording (StripsRecording::offer).
+    setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
     std::unique_lock<std::mutex> lk(m_);
     for (;;) {
         cv_.wait(lk, [this] { return quit_ || close_req_ || next_; });
@@ -338,7 +348,11 @@ bool Wave5RecEncoder::encode(const std::shared_ptr<DecodedUnit>& du, uint64_t us
                 }
                 const uint8_t* m = static_cast<const uint8_t*>(coded_[cb.index].map);
                 const size_t n = std::min<size_t>(cp.bytesused - cp.data_offset, coded_[cb.index].size);
-                out.au = std::make_shared<std::vector<uint8_t>>(m + cp.data_offset, m + cp.data_offset + n);
+                // Room for the SEI the recording appends (StripsRecording::coded):
+                // without it, appending reallocated and copied the picture again.
+                out.au = std::make_shared<std::vector<uint8_t>>();
+                out.au->reserve(n + kSeiRoom);
+                out.au->assign(m + cp.data_offset, m + cp.data_offset + n);
                 out.key = (cb.flags & V4L2_BUF_FLAG_KEYFRAME) != 0;
                 if (xioctl(fd_, VIDIOC_QBUF, &cb)) {
                     perror("rec encoder: coded QBUF");

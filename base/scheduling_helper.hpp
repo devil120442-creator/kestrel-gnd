@@ -2,7 +2,13 @@
 #ifndef FPVUE_SCHEDULINGHELPER_H
 #define FPVUE_SCHEDULINGHELPER_H
 
+#include <dirent.h>
 #include <pthread.h>
+#include <sched.h>
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <sys/resource.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -41,6 +47,38 @@ static void set_thread_params_max_realtime(const std::string& tag, const int pri
     } else {
         std::cout << "Changed prio for " << tag << " to SCHED_FIFO:" << param.sched_priority << std::endl;
     }
+}
+
+// A kernel thread by its name (/proc/N/comm), to SCHED_FIFO at priority: one
+// that carries the live picture and that its driver left at ordinary priority
+// shares the cores with everything else. Returns whether one was raised;
+// quiet when there is none by that name (another board, another driver).
+static bool raise_kernel_thread(const char* name, int priority) {
+    DIR* proc = opendir("/proc");
+    if (!proc) return false;
+    bool raised = false;
+    while (const dirent* e = readdir(proc)) {
+        char* end = nullptr;
+        const long pid = strtol(e->d_name, &end, 10);
+        if (pid <= 0 || *end) continue;
+        char path[64], comm[32] = {};
+        snprintf(path, sizeof(path), "/proc/%ld/comm", pid);
+        FILE* f = fopen(path, "r");
+        if (!f) continue;
+        const bool got = fgets(comm, sizeof(comm), f); fclose(f);
+        if (!got) continue;
+        comm[strcspn(comm, "\n")] = 0;
+        if (strcmp(comm, name)) continue;
+        sched_param param{}; param.sched_priority = priority;
+        if (sched_setscheduler(pid_t(pid), SCHED_FIFO, &param) == 0) {
+            std::cout << "Changed prio for kernel thread " << name << " (" << pid << ") to SCHED_FIFO:" << priority << std::endl;
+            raised = true;
+        } else {
+            std::cerr << "Cannot raise kernel thread " << name << ": " << strerror(errno) << std::endl;
+        }
+    }
+    closedir(proc);
+    return raised;
 }
 
 static int get_core_count() {

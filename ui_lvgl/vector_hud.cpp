@@ -30,7 +30,7 @@ VectorHud::VectorHud(int w, int h, const std::string& assets, int)
         region(.621f, .29f, .365f, .375f, hud_ipc::Role::RightWing),
         region(.014f, .775f, .972f, .211f), region(.34f, .405f, .32f, .19f)}};
     layout_.validate();
-    signatures_.resize(layout_.regions.size());
+    slots_.reset(layout_.regions.size());
     screen_ = lv_obj_create(nullptr); lv_obj_remove_style_all(screen_); lv_obj_remove_flag(screen_, LV_OBJ_FLAG_SCROLLABLE);
     for (const auto& r : layout_.regions) {
         auto* object = lv_obj_create(screen_); lv_obj_remove_style_all(object); lv_obj_remove_flag(object, LV_OBJ_FLAG_SCROLLABLE);
@@ -42,23 +42,26 @@ VectorHud::~VectorHud() { if (screen_) lv_obj_delete(screen_); }
 void VectorHud::render(const HudData& data, HudBuffer& buffer, uint32_t slot) {
     if (data.theme < 0 || data.theme >= hud_theme_count() || !(buffer.layout() == layout_)) throw std::runtime_error("Invalid Vector HUD setup");
     data_ = data; text_.begin_frame();text_.set_scale(data.text_scale/10.0f);
-    if (last_buffer_ != &buffer) {
+    if (last_buffer_ != &buffer || slots_.regions() != objects_.size()) {
         previous_slot_ = -1; last_buffer_ = &buffer;
-        for (auto& cached : signatures_) cached.clear();
+        slots_.reset(objects_.size());
     }
     reused_ = 0;
     for (size_t i = 0; i < objects_.size(); ++i) {
         auto key = signature(i);
-        if (previous_slot_ >= 0 && key == signatures_[i]) {
-            if (uint32_t(previous_slot_) != slot)
+        const auto plan = slots_.plan(slot, previous_slot_, i, key);
+        if (plan != SlotRegions::Plan::Draw) {
+            if (plan == SlotRegions::Plan::Copy)
                 std::memcpy(buffer.region(slot, i), buffer.region(uint32_t(previous_slot_), i), layout_.regions[i].bytes());
-            reused_ |= 1u << i;
+            if (slots_.unchanged(previous_slot_, i, key)) reused_ |= 1u << i;
+            slots_.hold(slot, i, std::move(key));
             continue;
         }
+        slots_.forget(slot, i);
         const auto& r = layout_.regions[i]; lv_draw_buf_t draw{};
         if (lv_draw_buf_init(&draw, r.width, r.height, LV_COLOR_FORMAT_ARGB8888, r.width * 4, buffer.region(slot, i), r.bytes()) != LV_RESULT_OK ||
             lv_snapshot_take_to_draw_buf(objects_[i], LV_COLOR_FORMAT_ARGB8888, &draw) != LV_RESULT_OK) throw std::runtime_error("Vector HUD render failed");
-        signatures_[i] = std::move(key);
+        slots_.hold(slot, i, std::move(key));
     }
     previous_slot_ = int(slot);
 }

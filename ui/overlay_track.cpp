@@ -5,6 +5,12 @@
 #include <numeric>
 #include <stdexcept>
 #include <zlib.h>
+#ifdef __linux__
+#include <pthread.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 
 namespace overlay {
 namespace {
@@ -89,6 +95,8 @@ bool Encoder::begin(uint64_t now_us) {
     in_frame_ = true;
     frame_.t = now_us >= origin_ ? now_us - origin_ : 0;
     frame_.sync = force_sync_ || frame_.t >= last_sync_ + options_.sync_interval_us;
+    // A reader may start at a sync sample with nothing: every layer whole again.
+    if (frame_.sync) for (auto& s : shadows_) s.valid = false;
     return frame_.sync;
 }
 Encoder::Record& Encoder::record(uint8_t layer, uint8_t op) {
@@ -101,6 +109,10 @@ void Encoder::define(uint8_t layer, uint8_t z, int x, int y, int w, int h) {
     r.fixed[0] = z; r.fixed[1] = 0;
     for (int i = 0; i < 4; ++i) { r.fixed[2 + 2 * i] = uint8_t(v[i]); r.fixed[3 + 2 * i] = uint8_t(v[i] >> 8); }
     r.fixed_size = 10;
+    auto& s = shadows_[layer];
+    s = Shadow{};
+    // Defined, a layer is transparent: zeros, made when its first image comes.
+    if (w > 0 && h > 0 && size_t(w) * h <= options_.shadow_pixels) { s.w = w; s.h = h; s.valid = true; }
 }
 void Encoder::image(uint8_t layer, int x, int y, int w, int h, std::vector<uint32_t>&& pixels) {
     if (w <= 0 || h <= 0) return;
@@ -112,10 +124,70 @@ void Encoder::image(uint8_t layer, int x, int y, int w, int h, std::vector<uint3
     frame_.bytes += pixels.size() * 4;
     r->rects.push_back(Rect{clamp16(x), clamp16(y), clamp16(w), clamp16(h), std::move(pixels), {}});
 }
+// What of a rectangle differs from the layer as recorded so far, as
+// rectangles: bands of changed rows, and in each the runs of changed columns
+// (8 pixels at a time). Rows or columns up to kJoin apart are one rectangle -
+// each costs a header and a zlib stream.
+void Encoder::changed(Shadow& s, int x, int y, int w, int h, const uint32_t* pixels, size_t stride, std::vector<Box>& out) {
+    constexpr int kJoin = 2, kCell = 8;
+    auto row_differs = [&](int row) {
+        return std::memcmp(&s.pixels[size_t(y + row) * s.w + x], pixels + size_t(row) * stride, size_t(w) * 4) != 0;
+    };
+    const int cells = (w + kCell - 1) / kCell;
+    std::vector<uint8_t> cell(static_cast<size_t>(cells), uint8_t(0));
+    for (int row = 0; row < h;) {
+        if (!row_differs(row)) { ++row; continue; }
+        int last = row;
+        for (int next = row + 1; next < h && next - last <= kJoin + 1; ++next) if (row_differs(next)) last = next;
+        std::fill(cell.begin(), cell.end(), 0);
+        for (int r = row; r <= last; ++r) {
+            const uint32_t* a = &s.pixels[size_t(y + r) * s.w + x];
+            const uint32_t* b = pixels + size_t(r) * stride;
+            for (int c = 0; c < cells; ++c)
+                if (!cell[c] && std::memcmp(a + c * kCell, b + c * kCell, size_t(std::min(kCell, w - c * kCell)) * 4)) cell[c] = 1;
+        }
+        for (int c = 0; c < cells;) {
+            if (!cell[c]) { ++c; continue; }
+            int end = c;
+            for (int next = c + 1; next < cells && next - end <= kJoin + 1; ++next) if (cell[next]) end = next;
+            out.push_back(Box{c * kCell, row, std::min(w, (end + 1) * kCell) - c * kCell, last - row + 1});
+            c = end + 1;
+        }
+        row = last + 1;
+    }
+}
 void Encoder::image(uint8_t layer, int x, int y, int w, int h, const uint32_t* pixels, size_t stride) {
     if (w <= 0 || h <= 0) return;
-    std::vector<uint32_t> copy(size_t(w) * h);
-    for (int row = 0; row < h; ++row) std::memcpy(copy.data() + size_t(row) * w, pixels + size_t(row) * stride, size_t(w) * 4);
+    // Only what differs from the layer as the samples so far leave it: the
+    // capture gives the box around everything it redrew, most of it the same
+    // pixels again (on a P1 Nano VRX, a flight replayed: 62 MB of such boxes
+    // to deflate in 90 s, 9% of a core).
+    auto& s = shadows_[layer];
+    const bool inside = s.w > 0 && x >= 0 && y >= 0 && x + w <= s.w && y + h <= s.h;
+    const bool whole = inside && x == 0 && y == 0 && w == s.w && h == s.h;
+    if (inside && (s.valid || whole)) {
+        if (s.pixels.empty()) s.pixels.assign(size_t(s.w) * s.h, 0);
+        std::vector<Box> boxes;
+        if (whole && (!s.valid || frame_.sync)) boxes.push_back(Box{0, 0, w, h});
+        else changed(s, x, y, w, h, pixels, stride, boxes);
+        s.valid = true;
+        for (const auto& b : boxes) {
+            std::vector<uint32_t> copy;
+            copy.reserve(size_t(b.w) * b.h);
+            for (int row = 0; row < b.h; ++row) {
+                const uint32_t* from = pixels + size_t(b.y + row) * stride + b.x;
+                copy.insert(copy.end(), from, from + b.w);
+                std::memcpy(&s.pixels[size_t(y + b.y + row) * s.w + x + b.x], from, size_t(b.w) * 4);
+            }
+            image(layer, x + b.x, y + b.y, b.w, b.h, std::move(copy));
+        }
+        return;
+    }
+    if (inside) s.valid = false;   // the layer changes by more than this encoder followed
+    // Filled row by row, not zeroed first and then written.
+    std::vector<uint32_t> copy;
+    copy.reserve(size_t(w) * h);
+    for (int row = 0; row < h; ++row) copy.insert(copy.end(), pixels + size_t(row) * stride, pixels + size_t(row) * stride + w);
     image(layer, x, y, w, h, std::move(copy));
 }
 void Encoder::image_alpha(uint8_t layer, int x, int y, int w, int h, const uint8_t* alpha, size_t stride) {
@@ -150,11 +222,14 @@ void Encoder::end() {
     ++stats_.frames;
     // After a drop only a sync sample can follow: the frames between would
     // change layers the reader no longer has right.
-    if (dropping_ && !frame_.sync) { ++stats_.dropped; frame_ = Frame(); return; }
+    if (dropping_ && !frame_.sync) { ++stats_.dropped; frame_ = Frame(); for (auto& s : shadows_) s.valid = false; return; }
     if (options_.threaded && queued_bytes_ && queued_bytes_ + frame_.bytes > options_.queue_bytes) {
         ++stats_.dropped;
         if (!dropping_) ++stats_.drops;
         dropping_ = true; force_sync_ = true;
+        // This frame's images are in no sample: the layers as followed are
+        // not the reader's any more, until each is given whole (the sync).
+        for (auto& s : shadows_) s.valid = false;
         frame_ = Frame();
         return;
     }
@@ -227,6 +302,12 @@ void Encoder::write(Frame& frame) {
     if (frame.sync) ++stats_.syncs;
 }
 void Encoder::run() {
+#ifdef __linux__
+    pthread_setname_np(pthread_self(), "rec-overlay");   // its CPU in top -H, apart from the UI's
+    // Behind the UI and the decoder when the CPU is short: falling behind
+    // only drops frames from the track (until a sync), never holds them up.
+    setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
+#endif
     std::unique_lock<std::mutex> lock(mutex_);
     for (;;) {
         wake_.wait(lock, [&] { return quit_ || !queue_.empty(); });

@@ -371,6 +371,7 @@ private:
         // search is tens of ms of CPU, not real-time work (each read is timed).
         struct sched_param sp = {};
         pthread_setschedparam(pthread_self(), SCHED_OTHER, &sp);
+        pthread_setname_np(pthread_self(), "frame-clock");   // not the radio thread's name it was started with
         std::vector<fe_read> buf;
         std::mt19937 rng((unsigned)mono_us());
         uint64_t last_fail_log = 0;

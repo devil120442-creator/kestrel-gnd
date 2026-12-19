@@ -140,6 +140,35 @@ bool strip_imu_sei(const uint8_t* au, size_t n, std::vector<uint8_t>& out, std::
     return stripped;
 }
 
+bool strip_trailing_imu_sei(const uint8_t* au, size_t& n, std::vector<ImuMsg>& msgs) {
+    size_t end = n;
+    bool stripped = false;
+    for (;;) {
+        // The last start code, within an SEI's reach of the end (the
+        // recorder takes none past 4 KB).
+        const size_t floor = end > 8192 ? end - 8192 : 0;
+        size_t sc = SIZE_MAX;
+        for (size_t i = end >= 3 ? end - 3 : 0; i + 3 <= end && i >= floor; --i) {
+            if (au[i] == 0 && au[i + 1] == 0 && au[i + 2] == 1) { sc = i; break; }
+            if (i == 0) break;
+        }
+        if (sc == SIZE_MAX || sc == 0) break;
+        const uint8_t* nal = au + sc + 3;
+        size_t len = end - (sc + 3);
+        while (len && nal[len - 1] == 0) len--;
+        const size_t before = msgs.size();
+        if (len < 2 || ((nal[0] >> 1) & 0x3f) != 40 || !memmem(nal, len, kImuUuid, 16) || !parse_imu_sei(nal, len, msgs)) {
+            msgs.resize(before);
+            break;
+        }
+        stripped = true;
+        end = sc;
+        while (end && au[end - 1] == 0) end--;   // a 4-byte start code's leading zero
+    }
+    if (stripped) n = end;
+    return stripped;
+}
+
 // ---- GPMF ---------------------------------------------------------------------------------
 
 std::vector<uint8_t> gpmf_sample(uint64_t stmp_us, uint32_t tsmp_g, uint32_t tsmp_a,
