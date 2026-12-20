@@ -1309,7 +1309,7 @@ void OSD::draw_analog_canopy(const CanopyIn& in) {
         canvas_->text(buf, x, BL(base, T_ROW), T_ROW, false, c[0], c[1], c[2]);
         x += canvas_->text_width(buf, T_ROW);
         if (in.vrx_volts > 0.5f) {   // (an unwired or failed read: none, not a plausible zero)
-            const int n = canopy::supply_cells(in.vrx_volts);
+            const int n = kestrel_ui::supply_auto_cells(in.vrx_volts);
             c = alert_c(n ? canopy::cell_alert(in.vrx_volts / (float)n) : 0);
             snprintf(buf, sizeof buf, "  %.1fV", in.vrx_volts);
             canvas_->text(buf, x, BL(base, T_ROW), T_ROW, false, c[0], c[1], c[2]);

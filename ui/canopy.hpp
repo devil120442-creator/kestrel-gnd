@@ -317,7 +317,8 @@ inline const char* vtx_heat_warning(bool have_temp, float c, bool camera_off, bo
 }
 // The receiver's own supply. Per-cell so it reads the same on any pack: the
 // ADC gives a raw pack voltage and the cell count is inferred from it (3S/4S/6S
-// are what a barrel jack sees in practice). Thresholds are the usual lithium
+// are what a barrel jack sees in practice) - from the highest it has held,
+// kestrel_ui::supply_auto_cells, as a pack's voltage falls through these steps. Thresholds are the usual lithium
 // ones - 3.5V/cell is "land soon", 3.3V is "now". Li-ion cells (18650, 21700)
 // run lower before they are spent: 3.3V and 3.1V.
 constexpr float kCellWarnV = 3.50f, kCellLowV = 3.30f;

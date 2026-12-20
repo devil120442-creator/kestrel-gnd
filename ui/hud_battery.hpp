@@ -47,8 +47,25 @@ constexpr float kWarnedCellLevel = 0.12f;
 // The receiver's own supply (HUD > Battery Type, Battery Cells, Voltage
 // Offset). Its reading with the offset the user set: 0 with no reading.
 int supply_calibrated_mv(int raw_mv, int offset_mv);
+// Battery Cells on AUTO: the pack's cells, inferred from the highest voltage
+// it has held (canopy::supply_cells), not from the voltage now - a 6S sagging
+// under 21.5 V read as a healthy 5S, so the warning never came on 5S and 6S
+// and went away again on 4S. A count only rises, and only once
+// kSettle readings in a row say so (a spike is not a bigger pack); until
+// the first has settled it is the reading's own.
+class SupplyCells {
+public:
+    static constexpr int kSettle = 120;   // a second or two of HUD frames
+    int update(float volts);              // the cells to judge this reading by, 0 with none
+    int cells() const { return cells_; }
+private:
+    int cells_ = 0, rising_ = 0, agree_ = 0;
+};
+// The receiver's one supply, for every reader in the process (the HUD of
+// either engine, the beeper).
+int supply_auto_cells(float volts);
 // 0 fine, 1 low, 2 critical, -1 no reading. Per cell, over the pack the user
-// set (`cells` 1-6, `li_ion`), else the cells inferred from the voltage
-// (canopy::supply_cells): LiPo 3.5 / 3.3 V a cell, Li-ion 3.3 / 3.1 V.
+// set (`cells` 1-6, `li_ion`), else the cells inferred (supply_auto_cells):
+// LiPo 3.5 / 3.3 V a cell, Li-ion 3.3 / 3.1 V.
 int supply_alert(int millivolts, int cells, bool li_ion);
 } // namespace kestrel_ui

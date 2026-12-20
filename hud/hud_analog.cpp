@@ -17,6 +17,7 @@
 #include "hud/osd_detail.hpp"
 #include "ui/hud_theme.hpp"
 #include "ui/canopy.hpp"
+#include "ui/hud_battery.hpp"
 #include "hud/vec_icons.hpp"
 #include "system/gnd/analog_channels.hpp"
 
@@ -125,7 +126,7 @@ void OSD::draw_analog_hud(Frame& f) {
     snprintf(b, sizeof b, "%.0fC", vrx_temp_cached_);
     text_l(b, YB(row[1]), lab, alert_c(canopy::temperature_alert(vrx_temp_cached_)));
     if (vrx_volts_cached_ > 0.5f) {   // (when the ADC has read one)
-        const int n = canopy::supply_cells(vrx_volts_cached_);
+        const int n = kestrel_ui::supply_auto_cells(vrx_volts_cached_);
         snprintf(b, sizeof b, "%.1fV", vrx_volts_cached_);
         text_l(b, YB(row[2]), mid * 1.2f, alert_c(n ? canopy::cell_alert(vrx_volts_cached_ / (float)n) : 0));
     }

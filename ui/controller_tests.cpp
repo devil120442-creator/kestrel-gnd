@@ -453,6 +453,22 @@ int main() {
             }
             check(supply_alert(0, 0, false) == -1 && supply_alert(16800, 0, false) == 0 && supply_alert(13600, 4, false) == 1 &&
                   supply_alert(13600, 4, true) == 0 && supply_alert(9600, 0, false) == 2, "the receiver's supply");
+            {
+                // Battery Cells on AUTO: the pack's cells are those of its
+                // highest voltage, so a 6S falling through 21.5 V is no 5S.
+                SupplyCells pack;
+                check(pack.update(0.0f) == 0 && pack.update(25.2f) == 6 && pack.update(11.1f) == 3, "no pack settled: each reading's own cells");
+                for (int i = 0; i < SupplyCells::kSettle; i++) pack.update(25.0f);
+                check(pack.cells() == 6 && pack.update(21.0f) == 6 && canopy::cell_alert(21.0f / pack.update(21.0f)) == 1 &&
+                      canopy::cell_alert(19.8f / pack.update(19.8f)) == 2 && pack.update(0.0f) == 6,
+                      "a 6S stays a 6S as it sags: low at 3.5 V a cell, critical at 3.3");
+                SupplyCells four;
+                for (int i = 0; i < SupplyCells::kSettle; i++) four.update(16.6f);
+                for (int i = 0; i < SupplyCells::kSettle - 1; i++) four.update(17.8f);
+                check(four.update(16.6f) == 4 && four.cells() == 4, "a spike short of the settling time is not a bigger pack");
+                for (int i = 0; i < SupplyCells::kSettle; i++) four.update(20.5f);
+                check(four.cells() == 5 && four.update(13.4f) == 5, "a higher voltage that holds is: the count only rises");
+            }
             check(supply_calibrated_mv(0, 500) == 0 && supply_calibrated_mv(12000, -250) == 11750 &&
                   supply_calibrated_mv(200, -1000) == 0, "Voltage Offset: on a reading, never below 0");
             check(supply_alert(supply_calibrated_mv(14000, 0), 4, false) == 1 &&
