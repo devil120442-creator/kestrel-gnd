@@ -532,7 +532,7 @@ std::vector<MenuRow> analog_rows(int tab, const AnalogCaps& caps) {
         // Last of the colour rows, so its going moves only the ones after it.
         if (caps.hue) opt(gnd::kOptHue);
         for (int id : {gnd::kOptGamma, gnd::kOptBlackLevel, gnd::kOptWhiteLevel, gnd::kOptHighlights,
-                       gnd::kOptColourTemp, gnd::kOptTint})
+                       gnd::kOptColourTemp, gnd::kOptTint, gnd::kOptLevelFix})
             opt(id);
         rows.push_back(external("analog_sharp", "Sharpness",
             "How much the picture's edges are sharpened, from SOFT to CRISP. Sharper shows more detail, and more "
@@ -544,8 +544,8 @@ std::vector<MenuRow> analog_rows(int tab, const AnalogCaps& caps) {
         for (int id : {gnd::kOptFlip, gnd::kOptAspect}) opt(id);
         opt(gnd::kOptPreset);
         rows.push_back(external("analog_preset_save", "Save Preset",
-            "Keeps the picture - Brightness to Tint, Sharpness, Noise Reduction and Colour - in the preset chosen "
-            "above, in place of what it held."));
+            "Keeps the picture - Brightness to Level Colour Fix, Sharpness, Noise Reduction and Colour - in the "
+            "preset chosen above, in place of what it held."));
         rows.push_back(external("analog_preset_load", "Load Preset",
             "Sets the picture from the preset chosen above. Flip and Aspect Ratio stay as they are."));
         rows.push_back(external("analog_reset", "Reset Picture",

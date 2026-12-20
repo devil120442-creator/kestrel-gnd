@@ -10,7 +10,8 @@
 // gain, and how the picture is placed and turned. The reception's (Diversity,
 // Narrow Filter, Weak Signal Assist, Fade Hold), White Level, Colour
 // Temperature, Tint and the presets follow its later menu (0.1.0-beta9), with
-// the defaults it flies with.
+// the defaults it flies with, and Level Colour Fix its 0.1.0-beta10 (ON, as
+// its receiver has it from then on).
 // RADIO has the radio's (Fine Tune, Gain, the reception's), the air unit's
 // VIDEO tab the picture's while ANALOG, and the channel page's SCAN Search
 // Bands.
@@ -39,6 +40,7 @@ enum AnalogOpt {
     kOptHighlights,     // 0 cut at 100 IRE, 1 rolled off, 2 rolled off more
     kOptColourTemp,     // -50 .. 50, steps of 5: - warmer, + cooler
     kOptTint,           // -50 .. 50, steps of 5: - greener, + more magenta
+    kOptLevelFix,       // the fast decoder's level colour fix: 0 off, 1 on (the default)
     kOptFlip,           // upside down
     kOptAspect,         // 0 4:3 (the default), 1 16:9 (the whole screen), 2 ZOOM (4:3 filling the width)
     kOptPreset,         // 1 .. 3: the preset Save Preset and Load Preset use
@@ -124,6 +126,10 @@ inline constexpr AnalogOptInfo kAnalogOpts[kAnalogOptCount] = {
      "The white balance: - warmer (towards amber), + cooler (towards blue). 0: as the camera sends it."},
     {"analog_tint", "Tint", 0, -50, 50, 5, nullptr, nullptr,
      "The white balance's other axis: - towards green, + towards magenta. 0: as the camera sends it."},
+    {"analog_level_fix", "Level Colour Fix", 1, 0, 1, 1, detail::kOffOn, nullptr,
+     "Gives bright colours back as the camera sends them - pale walls, skin, yellow - which the radio "
+     "otherwise loses or turns. PAL and NTSC. It fades out by itself on a weak signal. OFF: the colours "
+     "of earlier versions."},
     {"analog_flip", "Flip", 0, 0, 1, 1, detail::kOffOn, nullptr,
      "Turns the picture upside down, for a camera mounted upside down."},
     {"analog_aspect", "Aspect Ratio", 0, 0, 2, 1, detail::kAspect, nullptr,
@@ -163,13 +169,14 @@ inline void analog_opt_text(int id, int v, char* buf, size_t cap) {
 // Sharpness, Noise Reduction and Colour, the receiver's own settings).
 inline constexpr int kPictureOpts[] = {kOptBrightness, kOptContrast, kOptSaturation, kOptHue, kOptGamma,
                                        kOptBlackLevel, kOptWhiteLevel, kOptHighlights, kOptColourTemp, kOptTint,
-                                       kOptFlip, kOptAspect};
+                                       kOptLevelFix, kOptFlip, kOptAspect};
 // What a preset holds (VIDEO > Save Preset / Load Preset): the picture's
 // options but how it is placed and turned (Flip, Aspect Ratio: the camera's
 // mounting and the screen's, not a look), with Sharpness, Noise Reduction and
 // Colour.
 inline constexpr int kPresetOpts[] = {kOptBrightness, kOptContrast, kOptSaturation, kOptHue, kOptGamma,
-                                      kOptBlackLevel, kOptWhiteLevel, kOptHighlights, kOptColourTemp, kOptTint};
+                                      kOptBlackLevel, kOptWhiteLevel, kOptHighlights, kOptColourTemp, kOptTint,
+                                      kOptLevelFix};
 inline constexpr int kPresetCount = 3;
 
 }  // namespace gnd

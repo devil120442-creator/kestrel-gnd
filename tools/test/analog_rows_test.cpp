@@ -96,6 +96,7 @@ int main() {
         CHECK(b.controls["analog_white_level"].choices.size() == 21);   // 50 .. 150 in 5s
         CHECK(b.controls["analog_colour_temp"].text == "+0" && b.controls["analog_colour_temp"].choices.size() == 21);
         CHECK(labels(b.controls["analog_preset"]) == "1,2,3");
+        CHECK(labels(b.controls["analog_level_fix"]) == "OFF,ON" && b.controls["analog_level_fix"].text == "ON");
         CHECK(b.controls["analog_sharp"].text == "SHARP");
         CHECK(b.controls["analog_signal"].text == "18 dB  GAIN 37");
         CHECK(b.controls["analog_ant_use"].text == "A 70 %  B 30 %");
@@ -140,7 +141,8 @@ int main() {
         caps.hue = false;
         CHECK(names(kestrel_ui::analog_rows(0, caps)).find("Hue") == std::string::npos);
         CHECK(video.rfind("Reset Picture") == video.size() - std::strlen("Reset Picture"));
-        CHECK(video.find("Black Level, White Level, Highlights, Colour Temperature, Tint, Sharpness") != std::string::npos);
+        CHECK(video.find("Black Level, White Level, Highlights, Colour Temperature, Tint, Level Colour Fix, Sharpness") !=
+              std::string::npos);
         CHECK(video.find("Aspect Ratio, Preset, Save Preset, Load Preset, Reset Picture") != std::string::npos);
     }
     if (fails) { std::printf("%d failed\n", fails); return 1; }

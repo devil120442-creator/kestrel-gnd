@@ -24,7 +24,9 @@
 // - RADIO's reception rows and VIDEO's newer picture rows start at
 //   AnalogAscention's defaults and are kept; a preset keeps the picture
 //   (not Flip or Aspect Ratio) and gives it back after a restart, and one
-//   that holds none gives nothing.
+//   that holds none gives nothing. Level Colour Fix starts ON, also with a
+//   settings file from before it (no key of its own), and a preset and Reset
+//   Picture take it too.
 //   cmake -DKESTREL_TESTS=ON ... && ctest
 #include <sys/stat.h>
 #include <unistd.h>
@@ -393,6 +395,7 @@ int main() {
             CHECK(a.opt[gnd::kOptWeakAssist] == 1 && a.opt[gnd::kOptFadeHold] == 1000);
             CHECK(a.opt[gnd::kOptWhiteLevel] == 100 && a.opt[gnd::kOptColourTemp] == 0 && a.opt[gnd::kOptTint] == 0);
             CHECK(a.opt[gnd::kOptPreset] == 1 && a.presets_saved == 0);
+            CHECK(a.opt[gnd::kOptLevelFix] == 1);
             r.set_option(gnd::kOptNarrow, 2);
             r.set_option(gnd::kOptFadeHold, 0);
             r.set_option(gnd::kOptWhiteLevel, 110);
@@ -402,10 +405,12 @@ int main() {
             r.set_option(gnd::kOptBrightness, 10);
             r.set_sharpness(3);
             r.set_colour(false);
+            r.set_option(gnd::kOptLevelFix, 0);
             r.preset_save(2);
             CHECK(r.state().presets_saved == 2);
             r.picture_reset();
             CHECK(r.state().opt[gnd::kOptWhiteLevel] == 100 && r.state().opt[gnd::kOptTint] == 0);
+            CHECK(r.state().opt[gnd::kOptLevelFix] == 1);
             CHECK(r.state().opt[gnd::kOptBrightness] == 0 && r.state().colour && r.state().sharpness == 2);
             r.set_option(gnd::kOptFlip, 1);
             s.flush();
@@ -421,11 +426,33 @@ int main() {
             CHECK(r.preset_load(2));
             a = r.state();
             CHECK(a.opt[gnd::kOptBrightness] == 10 && a.opt[gnd::kOptWhiteLevel] == 110 && a.opt[gnd::kOptTint] == -50);
+            CHECK(a.opt[gnd::kOptLevelFix] == 0);
             CHECK(a.sharpness == 3 && !a.colour && a.noise_reduction);
             CHECK(a.opt[gnd::kOptFlip] == 1 && a.opt[gnd::kOptNarrow] == 2);   // not a preset's
             CHECK(s.all_text().find("analog_preset2_brightness: 10\n") != std::string::npos);
             CHECK(s.all_text().find("analog_preset2_saved: true\n") != std::string::npos);
+            CHECK(s.all_text().find("analog_preset2_level_fix: 0\n") != std::string::npos);
+            r.set_option(gnd::kOptLevelFix, 0);
+            s.flush();
         }
+        {
+            Settings s;
+            s.load(file);
+            analog::Receiver r(s, nullptr, false, p);
+            CHECK(r.state().opt[gnd::kOptLevelFix] == 0);   // OFF, kept
+        }
+    }
+    // ---- Level Colour Fix with a settings file from before it: ON
+    {
+        const std::string file = d + "/before.yaml";
+        put(file, "analog_tint: 5\nanalog_white_level: 110\nanalog_preset1_tint: 5\nanalog_preset1_saved: true\n");
+        Settings s;
+        s.load(file);
+        analog::Receiver r(s, nullptr, false, p);
+        CHECK(r.state().opt[gnd::kOptLevelFix] == 1 && r.state().opt[gnd::kOptTint] == 5);
+        r.set_option(gnd::kOptLevelFix, 0);
+        CHECK(r.preset_load(1));                        // a preset from before it leaves the row as it is
+        CHECK(r.state().opt[gnd::kOptLevelFix] == 0 && r.state().opt[gnd::kOptTint] == 5);
     }
 
     std::system(("rm -rf '" + d + "'").c_str());

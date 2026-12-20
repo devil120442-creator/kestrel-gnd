@@ -290,7 +290,7 @@ void Receiver::apply_option(int id) {
     case gnd::kOptFadeHold: aa_set_fade_hold(v); break;
     case gnd::kOptBrightness: case gnd::kOptContrast: case gnd::kOptSaturation: case gnd::kOptHue:
     case gnd::kOptGamma: case gnd::kOptBlackLevel: case gnd::kOptWhiteLevel: case gnd::kOptHighlights:
-    case gnd::kOptColourTemp: case gnd::kOptTint:
+    case gnd::kOptColourTemp: case gnd::kOptTint: case gnd::kOptLevelFix:
         apply_picture();
         break;
     default: break;
@@ -313,6 +313,7 @@ void Receiver::apply_picture() {
     p.white = opt(gnd::kOptWhiteLevel);   // IRE, as the engine takes it
     p.temp = opt(gnd::kOptColourTemp);
     p.tint = opt(gnd::kOptTint);
+    p.levelfix = opt(gnd::kOptLevelFix);   // (the fast decoder's; the engine's own default is OFF)
     aa_set_picture(&p);
 }
 
