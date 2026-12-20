@@ -31,7 +31,8 @@ void walk(UiPreferences p, const HudCaps& caps, const char* who) {
             UiPreferences q = p;
             check(set_hud_choice(q, row.id, c, caps) && hud_choice(q, row.id, caps) == c,
                   std::string(who) + ": " + row.name + " = " + row.options[size_t(c)]);
-            const MenuRow* again = find(hud_rows(q, caps), row.id);
+            const std::vector<MenuRow> after = hud_rows(q, caps);   // kept: `again` points into it
+            const MenuRow* again = find(after, row.id);
             check(again && again->value == row.options[size_t(c)], std::string(who) + ": " + row.name + " reads it back");
         }
         check(!set_hud_choice(p, row.id, int(row.options.size()), caps), std::string(who) + ": " + row.name + " has no choice past its last");
@@ -104,7 +105,8 @@ int main() {
         check(!find(hud_rows(p, vec), "per_cell") && find(hud_rows(p, vec), "hud")->value == "VECTOR",
               "The vector HUD: no canopy voltage");
         vec.betaflight_assets = false;
-        const MenuRow* bf = find(hud_rows(p, vec), "bf_osd");
+        const std::vector<MenuRow> no_glyphs = hud_rows(p, vec);   // kept: `bf` points into it
+        const MenuRow* bf = find(no_glyphs, "bf_osd");
         check(bf && !bf->editable && bf->value == "ASSETS MISSING", "Betaflight OSD without its glyphs");
 
         UiPreferences arena = p;
@@ -278,7 +280,8 @@ int main() {
         check(names(dvr_rows(ascent)) == "Source, Recording, Record on Arm, Gallery, Folder, Space Left, USB Storage, Format SD Card", "DVR on the AR9311s");
         {
             UiPreferences on; on.rec_on_arm = true;
-            const auto* row = find(dvr_rows(ascent, on), "rec_on_arm");
+            const std::vector<MenuRow> armed_rows = dvr_rows(ascent, on);   // kept: `row` points into it
+            const auto* row = find(armed_rows, "rec_on_arm");
             check(row && row->editable && row->value == "ON" && find(dvr_rows(ascent), "rec_on_arm")->value == "OFF",
                   "Record on Arm: OFF by default, ON as the preference has it");
             UiPreferences q; HudCaps none;
