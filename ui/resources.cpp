@@ -63,10 +63,8 @@ Resources ResourceSampler::sample(const char* proc_stat, const char* meminfo, co
                 return t && b <= t ? int(100 * b / t) : 0;
             };
             r.cpu_pct = pct(0);
-            int top = 0;
             for (int k = 1; k <= CpuTimes::kCores; ++k)
-                if (now.seen[k] && prev_.seen[k]) top = std::max(top, pct(k));
-            r.core_max_pct = top;
+                if (now.seen[k] && prev_.seen[k]) r.core_pct.push_back(pct(k));
         }
         prev_ = now;
         have_prev_ = true;
@@ -165,9 +163,17 @@ std::vector<ResourceLine> resource_lines(const std::string& ui_rate, const Resou
         // Two spaces between figures, as the rate's line has.
         l.push_back({(l.empty() ? std::string() : std::string("  ")) + buf, alert});
     };
-    if (r.cpu_pct >= 0) {
-        std::snprintf(buf, sizeof(buf), "CPU %d%%  CORE %d%%", r.cpu_pct, std::max(r.core_max_pct, 0));
-        add(percent_alert(r.core_max_pct));
+    if (!r.core_pct.empty()) {
+        // "CPU", then each core's figure in its own colour: CPU 96% 28%.
+        std::snprintf(buf, sizeof(buf), "CPU");
+        add(0);
+        for (int pct : r.core_pct) {
+            std::snprintf(buf, sizeof(buf), " %d%%", pct);
+            l.push_back({buf, percent_alert(pct)});
+        }
+    } else if (r.cpu_pct >= 0) {   // no line per core: all of it
+        std::snprintf(buf, sizeof(buf), "CPU %d%%", r.cpu_pct);
+        add(percent_alert(r.cpu_pct));
     }
     if (r.mem_total_mb > 0 && r.mem_used_mb >= 0) {
         std::snprintf(buf, sizeof(buf), "MEM %d/%d MB", r.mem_used_mb, r.mem_total_mb);

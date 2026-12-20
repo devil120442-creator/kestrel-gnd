@@ -130,29 +130,29 @@ std::vector<Scene> make() {
         v.push_back(s);
     }
     // SYSTEM > Debug's figures, top left, with fixed figures (both engines take
-    // them as given, not measured): the CPU red by its busiest core while
+    // them as given, not measured): a CPU core red while
     // recording; amber CPU and memory over the menu; CPU and memory alone, with no
     // decoder or encoder counts, as the VRX Pro reads.
     {
-        Scene s = linked("resources", "Resources, recording: CORE 96% red, decoder and encoder rates");
+        Scene s = linked("resources", "Resources, recording: one core at 96% red, decoder and encoder rates");
         s.arm = 1; s.timer_s = 75; s.cell_v = 3.92f; s.amps = 12.4f; s.recording = true;
         s.resources = true;
-        s.res.cpu_pct = 62; s.res.core_max_pct = 96; s.res.mem_used_mb = 98; s.res.mem_total_mb = 137;
+        s.res.cpu_pct = 62; s.res.core_pct = {96, 28}; s.res.mem_used_mb = 98; s.res.mem_total_mb = 137;
         s.res.decoded_ps = 60; s.res.dropped_ps = 0; s.res.encoded_ps = 60;
         v.push_back(s);
     }
     {
-        Scene s = linked("menu_system_resources", "Resources over GOGGLE > SYSTEM: CORE 81% and MEM 82% amber, 2 drops a second");
+        Scene s = linked("menu_system_resources", "Resources over GOGGLE > SYSTEM: a core at 81% and MEM 82% amber, 2 drops a second");
         s.menu_tab = 5;
         s.resources = true; s.ui_rate = "58 FPS  MAX 21.4 MS";
-        s.res.cpu_pct = 48; s.res.core_max_pct = 81; s.res.mem_used_mb = 112; s.res.mem_total_mb = 137;
+        s.res.cpu_pct = 48; s.res.core_pct = {81, 15}; s.res.mem_used_mb = 112; s.res.mem_total_mb = 137;
         s.res.decoded_ps = 58; s.res.dropped_ps = 2;
         v.push_back(s);
     }
     {
         Scene s = linked("resources_cpu_mem", "Resources with CPU and memory only (no decoder or encoder counts, as the VRX Pro)");
         s.resources = true; s.ui_rate = "30 FPS  MAX 6.1 MS";
-        s.res.cpu_pct = 12; s.res.core_max_pct = 20; s.res.mem_used_mb = 412; s.res.mem_total_mb = 1983;
+        s.res.cpu_pct = 12; s.res.core_pct = {20, 9, 12, 7}; s.res.mem_used_mb = 412; s.res.mem_total_mb = 1983;
         v.push_back(s);
     }
     static const struct { int tab; const char* name; const char* title; } tabs[] = {

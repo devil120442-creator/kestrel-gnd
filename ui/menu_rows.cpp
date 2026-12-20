@@ -325,9 +325,9 @@ std::vector<MenuRow> system_rows(int zone, const SystemCaps& caps, const UiPrefe
         if (hud.fps_counter)
             help += std::string(help.empty() ? "Show" : " Also show") +
                 " what this receiver is spending in the top left corner, menu open or not, each second: the "
-                "screen's frame rate and its slowest frame, the CPU (all of it and its busiest core), memory in use, "
+                "screen's frame rate and its slowest frame, each CPU core, memory in use, "
                 "and where it counts them, pictures decoded and dropped and, while recording, pictures recorded. "
-                "CPU and memory turn amber from 75% and red from 90%.";
+                "Each core and memory turn amber from 75% and red from 90%.";
         rows.push_back(choice("debug", "Debug", at("debug"), off_on(), help));
     }
     heading("WHERE YOU FLY");

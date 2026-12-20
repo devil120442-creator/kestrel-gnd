@@ -3,14 +3,14 @@
 // what this receiver is spending, in the top left corner, once a second -
 //
 //   60 FPS  MAX 4.2 MS
-//   CPU 62%  CORE 96%  MEM 98/137 MB  DEC 60/s  DROP 0/s  REC 60/s
+//   CPU 96% 28%  MEM 98/137 MB  DEC 60/s  DROP 0/s  REC 60/s
 //
-// the UI's rate (ui/frame_rate.hpp), the whole CPU busy and its busiest core
-// (two cores averaged hide the one a real-time thread starves on), memory in
-// use (MemTotal - MemAvailable) against all of it, and where the receiver
-// counts them, its decoder's pictures and drops a second and, while
-// recording, its recording encoder's pictures a second. CPU (by its busiest
-// core) and memory go amber from 75% and red from 90%.
+// the UI's rate (ui/frame_rate.hpp), each core busy in turn (two on the
+// AR9311s, four on the VRX Pro: an average of them hides the one a real-time
+// thread starves on), memory in use (MemTotal - MemAvailable) against all of
+// it, and where the receiver counts them, its decoder's pictures and drops a
+// second and, while recording, its recording encoder's pictures a second.
+// Each core and memory go amber from 75% and red from 90%.
 //
 // The figures are read here, from /proc, on a thread of its own
 // (ResourceMonitor): never on the UI's frame. The decoder's and encoder's
@@ -48,11 +48,12 @@ struct VideoCounts {
 
 // One reading. -1: none (not yet two samples, or nothing counts it here).
 struct Resources {
-    int cpu_pct = -1, core_max_pct = -1;
+    int cpu_pct = -1;               // all the cores together
+    std::vector<int> core_pct;      // each core's, in order (empty: none yet)
     int mem_used_mb = -1, mem_total_mb = -1;
     float decoded_ps = -1, dropped_ps = -1, encoded_ps = -1;
     bool operator==(const Resources& o) const {
-        return cpu_pct == o.cpu_pct && core_max_pct == o.core_max_pct && mem_used_mb == o.mem_used_mb &&
+        return cpu_pct == o.cpu_pct && core_pct == o.core_pct && mem_used_mb == o.mem_used_mb &&
                mem_total_mb == o.mem_total_mb && decoded_ps == o.decoded_ps && dropped_ps == o.dropped_ps &&
                encoded_ps == o.encoded_ps;
     }
