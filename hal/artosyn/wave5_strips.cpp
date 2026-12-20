@@ -882,6 +882,7 @@ void Wave5Strips::finish(Slot& s) {
     newest_ = pic;
     s.pic = -1;
     joined_++;
+    fit_.ran();
     video_counts::add(video_counts::decoded);   // SYSTEM > Debug's figures
     retire_before(pic);
     out_->queue_frame(std::move(du));
@@ -1032,6 +1033,17 @@ void Wave5Strips::run() {
                             dev_[j].boot_out, dev_[j].out_busy ? "busy" : "free",
                             dev_[j].exact ? "running" : dev_[j].registered ? "draining" : "not registered");
                 fprintf(stderr, ")\n");
+                // One decoder that never gave its first picture while every
+                // other gave its own: no memory for it (StripFit).
+                bool memory = !d.registered;
+                for (int j = 0; j < n_ && memory; j++) memory = j == k || dev_[j].boot_out > 0;
+                if (!memory) fit_.ran();
+                else if (fit_.never_started(n_)) {
+                    fprintf(stderr, "strips: %d strips do not fit the decoder's memory (strip %d never started, %d "
+                            "set-ups) - %d at most\n", n_, k, StripFit::kTries, n_ - 1);
+                    if (main_.fits) main_.fits(n_ - 1);
+                    fit_.ran();
+                }
                 teardown(false);
                 break;
             }

@@ -252,8 +252,16 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         std::atomic<int> air_strips_now_{0}, air_strips_max_{0};   // written by the info, read by apply()
         uint64_t strips_asked_ms_ = 0;
         std::string air_run_;
+        // The most strips this receiver's decoders have started (hal: StripFit,
+        // told by the joiner's thread): never asked past it again in this run,
+        // and the choice in the menu comes down to it (apply()).
+        std::atomic<int> strips_fit_{radio::StripVideo::kMax};
+        void strips_fit(int n) {
+            int was = strips_fit_.load();
+            while (n < was && !strips_fit_.compare_exchange_weak(was, n)) {}
+        }
         int strips_wanted() const {
-            const int s = strips.load(), m = air_strips_max_.load();
+            const int s = std::min(strips.load(), strips_fit_.load()), m = air_strips_max_.load();
             return !strips_supported() || s < 2 || m < 2 || rec_whole_ ? 1 : std::min(s, m);
         }
         std::atomic<bool> air_logs;   // hud_debug: the air unit's flight logs, sent at link-up

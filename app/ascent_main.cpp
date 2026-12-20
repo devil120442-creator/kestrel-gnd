@@ -551,11 +551,14 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             link.set_strips(
                 // Unused: the strips' decoders are the joiner's own.
                 [](std::function<void(std::shared_ptr<DecodedUnit>)>, std::atomic<bool>*) { return std::unique_ptr<Vdec>(); },
-                [strips_rec,source_decoder,device,codec] {
+                [strips_rec,source_decoder,device,codec,&link] {
                     return std::unique_ptr<hal::StripJoiner>(new hal::Wave5Strips(codec, device, strips_rec,
                         {[source_decoder](bool on) { source_decoder->hold_live(on); },
                          [source_decoder] { return source_decoder->live_released(); },
-                         [source_decoder] { return source_decoder->playback_wanted(); }}));
+                         [source_decoder] { return source_decoder->playback_wanted(); },
+                         // More strips than the decoder has memory for: the
+                         // link asks the air unit for what fits.
+                         [&link](int n) { link.strips_fit(n); }}));
                 });
             printf("strips: offered (decoded in place)\n");
         }

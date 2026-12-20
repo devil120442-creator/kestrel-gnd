@@ -58,7 +58,24 @@ int main() {
     CHECK(!hal::StripLayout::make(2, 16, W, thin, c, &l));
     const uint32_t short_coded[2] = {552, 560};
     CHECK(!hal::StripLayout::make(2, 16, W, v, short_coded, &l));
+    // Strips the decoder has no memory for (hal::StripFit): the same count
+    // failing to start kTries set-ups in a row is given up on; a picture
+    // joined in between, or another count, starts the count again.
+    {
+        hal::StripFit f;
+        CHECK(hal::StripFit::kTries == 3);
+        CHECK(!f.never_started(4) && !f.never_started(4) && f.never_started(4));   // the third in a row
+        f.ran();
+        CHECK(!f.never_started(4) && !f.never_started(4));
+        f.ran();                                             // a picture came: it was not memory
+        CHECK(!f.never_started(4) && !f.never_started(4) && f.never_started(4));
+        f.ran();
+        CHECK(!f.never_started(4) && !f.never_started(4));
+        CHECK(!f.never_started(3) && !f.never_started(3));   // one fewer asked for: counted from one
+        CHECK(f.never_started(3));
+    }
     if (fails) return 1;
-    std::puts("wave5 strips: 2/3/4 strips stack to 1080 rows in one buffer, every plane aligned, bad layouts refused");
+    std::puts("wave5 strips: 2/3/4 strips stack to 1080 rows in one buffer, every plane aligned, bad layouts refused; "
+              "a count that never starts is given up on at its third set-up");
     return 0;
 }

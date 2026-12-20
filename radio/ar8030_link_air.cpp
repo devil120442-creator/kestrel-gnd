@@ -1224,6 +1224,14 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
         } else { ++it; continue; }
         it = kv.erase(it);
     }
+    // Strips the decoders had no memory for: the choice comes down to what
+    // fits, saved, so the menu shows what runs and the next start asks for it.
+    if (const int fit = std::max(1, strips_fit_.load()); fit < strips.load()) {
+        printf("ar8030: %d strips do not fit this receiver's decoder - Strips is %d now\n", strips.load(), fit);
+        strips = fit;
+        settings_.set(radio::setting::ar8030_strips, fit);
+        strips_asked_ms_ = 0;
+    }
     if (air_strips_max_ > 1 && air_strips_now_ != strips_wanted() && now_ms() - strips_asked_ms_ >= 2000) {
         strips_asked_ms_ = now_ms();
         request_setting(CAM_STRIPS, strips_wanted());

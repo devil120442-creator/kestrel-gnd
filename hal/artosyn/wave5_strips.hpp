@@ -61,6 +61,26 @@ struct StripLayout {
     static bool make(int n, int ov, uint32_t w, const uint32_t visible[], const uint32_t coded[], StripLayout* out);
 };
 
+// Strips the decoder has no memory for. Each strip is a decoder of its own
+// with its own working memory; one too many and the last one's first picture
+// never comes (the driver's "Framebuffer preparation, fail: -12" in the
+// kernel log - nothing an ioctl here returns), while the others give theirs.
+// The set-up is torn down and tried again, and fails the same way for as long
+// as the air unit sends that many strips: no picture at all. After kTries
+// such set-ups in a row at one count, that count does not fit.
+struct StripFit {
+    static constexpr int kTries = 3;
+    int n = 0, tries = 0;
+    // A set-up of `strips` ended with a decoder that never started while the
+    // others ran. True: that many do not fit, ask for one fewer.
+    bool never_started(int strips) {
+        if (strips != n) { n = strips; tries = 0; }
+        return ++tries >= kTries;
+    }
+    // A whole picture joined, or a set-up that ended another way: not memory.
+    void ran() { tries = 0; }
+};
+
 class Wave5Strips final : public StripJoiner {
 public:
     static constexpr int kMax = StripLayout::kMax;
@@ -71,6 +91,9 @@ public:
         // the strips stop (their decoders closed, their packets dropped) until
         // it ends. Not given: never.
         std::function<bool()> playing;
+        // The decoders have no memory for the strips the air unit sends: at
+        // most this many start (StripFit). Not given: no one is told.
+        std::function<void(int)> fits;
     };
     // device: the decoder's node; out: where whole pictures go.
     Wave5Strips(VideoCodec codec, std::string device, std::shared_ptr<FrameSink> out, MainDecoder main);
@@ -187,6 +210,7 @@ private:
     int alloc_fd_ = -1;            // the decoder instance whose compressed buffers they are
     uint32_t epoch_ = 0;
     bool clean_ = false;           // a whole picture shown since the start
+    StripFit fit_;
     int64_t newest_ = -1;          // the newest picture shown
     std::atomic<uint64_t> last_frame_us_{0};
     unsigned long joined_ = 0, incomplete_ = 0, waits_ = 0, decodes_ = 0, errors_ = 0;
