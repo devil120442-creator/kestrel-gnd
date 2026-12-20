@@ -263,7 +263,7 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         std::atomic<int>  steady;     // ar8030_steady: Open8030 here, a block sent again steps its MCS down (0/1)
         // Open8030 here: the caps are due (at link-up, from the menu) while the
         // count in caps_req_'s bits 1.. is past caps_sent_, the one send_caps
-        // last had taken; bit 0: from the menu, AUTO / off sent too, to lift
+        // last had taken; bit 0: from the menu, steady off sent too, to lift
         // what was set. One word, so a change made while send_caps is at it (a
         // try of up to 2 s) is not cleared with the one it sent.
         std::atomic<unsigned> caps_req_{2};
