@@ -189,6 +189,17 @@ int main() {
             check(rates.size()==13 && rates.front().label=="AUTO" && rates.back().value==40000,"Bitrate list is the VRX Pro's");
             check(state.controls.at("Scene").enabled && state.controls.at("Focus Mode").enabled,
                   "An air unit that lists no camera settings takes every one");
+            // 3D DNR: the air unit's default 1 is its tuning's own, Auto here.
+            const int dnr_was=camera.value.dnr3d;
+            for(int v: {1,5,9}) {
+                camera.value.dnr3d=v; ++camera.revision; controls.update(state,now);
+                check(state.controls.at("3D DNR").value==5,"3D DNR 1, 5 and a value the air unit does not know show as Auto");
+            }
+            for(int v: {0,2,3,4}) {
+                camera.value.dnr3d=v; ++camera.revision; controls.update(state,now);
+                check(state.controls.at("3D DNR").value==v,"3D DNR Off, Low, Mid and High show as they are");
+            }
+            camera.value.dnr3d=dnr_was; ++camera.revision; controls.update(state,now);
             std::strcpy(unit.value.info.kv[0].value,"BETAFPV P1 Air"); ++unit.revision; controls.update(state,now);
         }
         // Radio choices use wire values, preserve power mode, and reject

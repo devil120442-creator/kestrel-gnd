@@ -48,6 +48,10 @@ static const int   kSceneCount     = 2;
 static const char* kDnrLabels[]    = { "Off", "Low", "Mid", "High", "Auto" };
 static const int   kDnrVals[]      = { 0, 2, 3, 4, 5 };
 static const int   kDnrCount       = 5;
+// What an air unit's own 3D DNR value shows as. 1 is what a kestrel-air has
+// until the row is first changed (its default), and what the air unit takes
+// every value it does not know as: its tuning's own, which is Auto here.
+inline int dnr_shown(int v) { return v == 0 || (v >= 2 && v <= 4) ? v : 5; }
 // Anti-Flicker (sky cmd 0x1F) was here but is gone: stock's own Camera menu
 // has no such row at all - confirmed against a photo of the stock UI - so it
 // was never a real setting to expose, whatever encoding the command itself
