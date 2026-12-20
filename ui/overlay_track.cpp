@@ -353,11 +353,24 @@ bool Decoder::apply(const uint8_t* bytes, size_t size) {
         switch (op) {
         case Define: {
             if (!need(10)) return false;
-            retire(l);
-            l = Layer();
-            l.defined = true; l.z = u8(); l.blend = u8();
-            l.w = u16(); l.h = u16(); l.x = u16(); l.y = u16();
+            const uint8_t z = u8(), blend = u8();
+            const int w = u16(), h = u16(), x = u16(), y = u16();
+            if (crop_ && l.defined && !l.pixels.empty() && l.w == w && l.h == h) {
+                // The same layer again (a sync sample): its pixels kept for
+                // what is drawn next, never a second buffer beside them.
+                Layer n;
+                n.pixels = std::move(l.pixels);
+                n.bx = l.bx; n.by = l.by; n.bw = l.bw; n.bh = l.bh;
+                n.stale = true;
+                l = std::move(n);
+            } else {
+                retire(l);
+                l = Layer();
+            }
+            l.defined = true; l.z = z; l.blend = blend;
+            l.w = w; l.h = h; l.x = x; l.y = y;
             if (!lazy_) l.pixels.assign(size_t(l.w) * l.h, 0);
+            if (!crop_) { l.bx = l.by = 0; l.bw = l.w; l.bh = l.h; }
             l.version = ++serial_ ? serial_ : ++serial_;
             l.dx0 = 0; l.dy0 = 0; l.dx1 = l.w; l.dy1 = l.h;
             defined[id] = true;
@@ -374,26 +387,31 @@ bool Decoder::apply(const uint8_t* bytes, size_t size) {
                 if (!l.defined) { error_ = "image of an undefined layer"; return false; }
                 const size_t n_px = size_t(w) * h;
                 uLongf out = uLongf(n_px * 4);
-                if (!l.pixels.empty() && x == 0 && w == l.w && y + h <= l.h) {
+                if (!l.pixels.empty() && x == l.bx && w == l.bw && y >= l.by && y + h <= l.by + l.bh &&
+                    (!l.stale || h == l.bh)) {
                     // Whole rows: straight into the layer (no copy of a full-screen image).
-                    if (uncompress(reinterpret_cast<Bytef*>(&l.pixels[size_t(y) * l.w]), &out, bytes + at, len) != Z_OK || out != n_px * 4) {
+                    if (uncompress(reinterpret_cast<Bytef*>(&l.pixels[size_t(y - l.by) * l.bw]), &out, bytes + at, len) != Z_OK || out != n_px * 4) {
                         error_ = "bad image data"; return false;
                     }
+                    l.stale = false;
                 } else {
                     std::vector<uint32_t> px(n_px);
                     if (uncompress(reinterpret_cast<Bytef*>(px.data()), &out, bytes + at, len) != Z_OK || out != n_px * 4) {
                         error_ = "bad image data"; return false;
                     }
-                    if (l.pixels.empty()) {
+                    if (l.stale) { std::fill(l.pixels.begin(), l.pixels.end(), 0u); l.stale = false; }
+                    // What of it is on the layer.
+                    const int cx0 = std::max(0, x), cy0 = std::max(0, y), cx1 = std::min(l.w, x + w), cy1 = std::min(l.h, y + h);
+                    const bool inside = !l.pixels.empty() && cx0 >= l.bx && cy0 >= l.by && cx1 <= l.bx + l.bw && cy1 <= l.by + l.bh;
+                    if (cx0 < cx1 && cy0 < cy1 && !inside && lazy_) {
                         bool blank = true;
                         for (uint32_t p : px) if (p >> 24) { blank = false; break; }
-                        if (blank) { at += len; continue; }   // still transparent
-                        l.pixels.assign(size_t(l.w) * l.h, 0);
+                        if (blank) { at += len; continue; }   // still transparent there
                     }
-                    for (int row = 0; row < h; ++row) {
-                        if (y + row >= l.h) break;
-                        const int cols = std::min(w, l.w - x);
-                        if (cols > 0) std::memcpy(&l.pixels[size_t(y + row) * l.w + x], &px[size_t(row) * w], size_t(cols) * 4);
+                    if (cx0 < cx1 && cy0 < cy1) {
+                        if (!inside && !grow(l, cx0, cy0, cx1 - cx0, cy1 - cy0)) { error_ = "bad layer"; return false; }
+                        for (int row = cy0; row < cy1; ++row)
+                            std::memcpy(&l.pixels[size_t(row - l.by) * l.bw + (cx0 - l.bx)], &px[size_t(row - y) * w + (cx0 - x)], size_t(cx1 - cx0) * 4);
                     }
                 }
                 at += len;
@@ -422,6 +440,29 @@ bool Decoder::apply(const uint8_t* bytes, size_t size) {
         }
     }
     if (sync) for (size_t id = 0; id < 256; ++id) if (!defined[id] && layers_[id].defined) { retire(layers_[id]); layers_[id] = Layer(); }
+    // Defined again and nothing drawn: transparent now.
+    for (size_t id = 0; id < 256; ++id) if (layers_[id].stale) { retire(layers_[id]); layers_[id].stale = false; layers_[id].bw = layers_[id].bh = 0; }
+    return true;
+}
+// The layer's pixels made to cover x, y, w, h too (within the layer): all of
+// the layer, or in a cropping decoder its box grown to hold it.
+bool Decoder::grow(Layer& l, int x, int y, int w, int h) {
+    int nx = 0, ny = 0, nw = l.w, nh = l.h;
+    if (crop_) {
+        nx = x; ny = y; nw = w; nh = h;
+        if (!l.pixels.empty()) {
+            nx = std::min(x, l.bx); ny = std::min(y, l.by);
+            nw = std::max(x + w, l.bx + l.bw) - nx; nh = std::max(y + h, l.by + l.bh) - ny;
+        }
+    }
+    if (nw <= 0 || nh <= 0) return false;
+    std::vector<uint32_t> px(size_t(nw) * nh, 0u);
+    if (!l.pixels.empty())
+        for (int row = 0; row < l.bh; ++row)
+            std::memcpy(&px[size_t(row + l.by - ny) * nw + (l.bx - nx)], &l.pixels[size_t(row) * l.bw], size_t(l.bw) * 4);
+    retire(l);
+    l.pixels = std::move(px);
+    l.bx = nx; l.by = ny; l.bw = nw; l.bh = nh;
     return true;
 }
 void Decoder::retire(Layer& l) {
@@ -440,10 +481,10 @@ void Decoder::compose(uint32_t* out, int width, int height) const {
     for (int id : order) {
         const auto& l = layers_[id];
         const bool tint = l.r != 255 || l.g != 255 || l.b != 255;
-        const int ox = l.x + l.dx, oy = l.y + l.dy;
-        const int x1 = std::max(0, ox), x2 = std::min(width, ox + l.w);
-        for (int y = std::max(0, oy); y < std::min(height, oy + l.h); ++y) {
-            const uint32_t* src = &l.pixels[size_t(y - oy) * l.w];
+        const int ox = l.x + l.dx + l.bx, oy = l.y + l.dy + l.by;
+        const int x1 = std::max(0, ox), x2 = std::min(width, ox + l.bw);
+        for (int y = std::max(0, oy); y < std::min(height, oy + l.bh); ++y) {
+            const uint32_t* src = &l.pixels[size_t(y - oy) * l.bw];
             uint32_t* dst = out + size_t(y) * width;
             for (int x = x1; x < x2; ++x) {
                 uint32_t p = src[x - ox];

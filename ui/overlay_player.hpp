@@ -46,6 +46,10 @@ public:
     // next call. false: the worker is busy with a sample - out is left as it
     // was (the last snapshot, still good to draw).
     bool snapshot(std::vector<Shown>& out);
+    // For a drawing thread that draws none of it now (the HUD hidden, the
+    // playback over): the buffers snapshot() would free at its next call,
+    // freed. Without it they are held for as long as nothing is drawn.
+    void release();
     // Every pushed sample applied (tests).
     void drain();
     std::string error() const;
@@ -57,7 +61,7 @@ private:
     std::deque<std::vector<uint8_t>> queue_;
     bool reset_ = false, busy_ = false, quit_ = false;
     std::string error_;
-    Decoder decoder_{true};   // under apply_
+    Decoder decoder_{true, true};   // under apply_; each layer only the box drawn on
     std::vector<std::vector<uint32_t>> freeing_;   // retired before the last snapshot (the drawing thread's)
     std::thread worker_;
 };

@@ -31,6 +31,7 @@
 #endif
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "third_party/stb/stb_image_write.h"
+#include <zlib.h>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -194,6 +195,60 @@ void hud_sample(Model& m, HudCache& cache, std::shared_ptr<const media::TimedTel
     if (clock != sample.text.end()) b.playback_clock = clock->second;
 }
 #endif
+// A player's decoder (cropping): each layer's pixels only the box drawn on,
+// kept when a sync sample defines the layer again - and what it composes is
+// what a whole-layer decoder does, sample for sample. (A recording's
+// full-screen layer with one small figure on it was 8.3 MB a copy on the P1
+// Nano VRX, two copies at each sync: its playback ran out of memory.)
+void crop_test() {
+    constexpr int W = 200, H = 100;
+    struct Rect { int x, y, w, h; uint32_t colour; };
+    auto sample = [](bool sync, bool define, const std::vector<Rect>& rects) {
+        std::vector<uint8_t> b{1, uint8_t(sync ? 1 : 0), 0, 0};
+        auto u16 = [&](unsigned v) { b.push_back(uint8_t(v)); b.push_back(uint8_t(v >> 8)); };
+        unsigned count = 0;
+        if (define) { ++count; b.push_back(7); b.push_back(1); b.push_back(3); b.push_back(0); u16(W); u16(H); u16(0); u16(0); }
+        if (!rects.empty()) {
+            ++count; b.push_back(7); b.push_back(2); u16(unsigned(rects.size()));
+            for (const auto& r : rects) {
+                std::vector<uint32_t> px(size_t(r.w) * r.h, r.colour);
+                uLongf len = compressBound(uLong(px.size() * 4));
+                std::vector<uint8_t> z(len);
+                compress(z.data(), &len, reinterpret_cast<const Bytef*>(px.data()), uLong(px.size() * 4));
+                u16(unsigned(r.x)); u16(unsigned(r.y)); u16(unsigned(r.w)); u16(unsigned(r.h));
+                for (int i = 0; i < 4; ++i) b.push_back(uint8_t(len >> (8 * i)));
+                b.insert(b.end(), z.begin(), z.begin() + len);
+            }
+        }
+        b[2] = uint8_t(count);
+        return b;
+    };
+    overlay::Decoder whole, crop(true, true);
+    crop.keep_retired(true);
+    std::vector<uint32_t> a(size_t(W) * H), c(size_t(W) * H);
+    auto step = [&](const std::vector<uint8_t>& b, const char* what) {
+        check(whole.apply(b.data(), b.size()) && crop.apply(b.data(), b.size()), std::string("crop test: ") + what + ": " + whole.error() + crop.error());
+        whole.compose(a.data(), W, H);
+        crop.compose(c.data(), W, H);
+        check(a == c, std::string("crop test: ") + what + ": the cropped layer composes differently");
+    };
+    const auto& l = crop.layers()[7];
+    step(sample(true, true, {{50, 40, 20, 10, 0xff102030u}}), "first sync");
+    check(l.pixels.size() == 200 && l.bx == 50 && l.by == 40 && l.bw == 20 && l.bh == 10, "crop test: the layer is not the box drawn on");
+    const uint32_t* held = l.pixels.data();
+    (void)crop.take_retired();
+    step(sample(true, true, {{50, 40, 20, 10, 0xff405060u}}), "the same sync again");
+    check(l.pixels.data() == held && crop.take_retired().empty(), "crop test: a sync sample made a second buffer of the layer");
+    step(sample(false, false, {{150, 90, 30, 30, 0}}), "a transparent rectangle elsewhere");
+    check(l.pixels.data() == held, "crop test: a transparent rectangle grew the layer");
+    step(sample(false, false, {{10, 10, 5, 5, 0x80ffffffu}, {190, 95, 30, 30, 0xff00ff00u}}), "rectangles outside the box, one over the edge");
+    check(l.bx == 10 && l.by == 10 && l.bw == 190 && l.bh == 90, "crop test: the box did not grow to what was drawn");
+    step(sample(true, true, {{60, 45, 4, 4, 0xffff0000u}}), "a sync with less on it");
+    step(sample(true, true, {}), "a sync with nothing on it");
+    check(l.pixels.empty(), "crop test: an empty layer kept its pixels");
+    step(sample(false, false, {{0, 0, W, H, 0x40000080u}}), "the whole layer");
+    step(sample(true, true, {{0, 0, W, 50, 0xff808080u}}), "a sync of its top half");
+}
 // The encoder alone, behind a slow writer: frames are dropped, and every
 // sample written still leaves the reader exactly as the frame it is from
 // (after a drop the next one written is a sync sample).
@@ -259,6 +314,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error("unknown option " + k);
         }
         if (flight.empty()) drop_test();
+        crop_test();
         const int w = 1920, h = 1080;
         lv_init();
         Display display(w, h, "");

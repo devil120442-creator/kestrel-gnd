@@ -32,6 +32,9 @@ void View::update_replay_overlay() {
             replay_shown_.clear();
             replay_on_ = false;
         }
+        // Nothing of it drawn: what its layers let go of is freed here (a
+        // sync sample's, a stopped playback's - 13 MB of a 1080p HUD's).
+        if (replay_player_) replay_player_->release();
         return;
     }
     if (!replay_on_) { lv_obj_remove_flag(replay_obj_, LV_OBJ_FLAG_HIDDEN); replay_on_ = true; }

@@ -204,7 +204,12 @@ struct Layer {
     uint8_t z = 0, blend = 0;
     int x = 0, y = 0, w = 0, h = 0, dx = 0, dy = 0;
     uint8_t opa = 255, r = 255, g = 255, b = 255;
-    std::vector<uint32_t> pixels;   // w x h; empty: transparent (a lazy decoder's, until drawn on)
+    std::vector<uint32_t> pixels;   // bw x bh; empty: transparent (a lazy decoder's, until drawn on)
+    // The part of the layer the pixels cover, in layer coordinates: all of it
+    // (0, 0, w, h), or in a cropping decoder what has been drawn on - the
+    // rest is transparent.
+    int bx = 0, by = 0, bw = 0, bh = 0;
+    bool stale = false;             // defined again over the last pixels, not yet drawn on (inside apply())
     uint32_t version = 0;           // changes whenever the pixels do (never 0 once defined)
     // The pixels changed since clear_damage(), a box in layer coordinates
     // (x0 >= x1: none) - a player's repaint.
@@ -215,7 +220,12 @@ public:
     // lazy: a layer's pixels are allocated only once something not
     // transparent is drawn on it (a player's memory: an empty full-screen
     // layer, as the Betaflight OSD's off, costs nothing).
-    explicit Decoder(bool lazy = false) : lazy_(lazy) {}
+    // crop (with lazy): a layer's pixels cover only the box drawn on so far,
+    // and a layer defined again at the same size keeps them (no second copy
+    // of every layer at each sync sample). On a P1 Nano VRX (137 MB) a
+    // recording's full-screen layer with a 276 x 34 figure on it was 8.3 MB,
+    // and twice that at a sync: playing it ran the receiver out of memory.
+    explicit Decoder(bool lazy = false, bool crop = false) : lazy_(lazy), crop_(lazy && crop) {}
     // false: malformed (error() says why); the layers are then as far as it went.
     bool apply(const uint8_t* bytes, size_t size);
     // Every layer gone (a player's seek).
@@ -228,13 +238,14 @@ public:
     // reader that may still be drawing from them to free later; a decoder
     // with keep_retired false (the default) frees them at once.
     void keep_retired(bool keep) { keep_ = keep; }
-    std::vector<std::vector<uint32_t>> take_retired() { return std::move(retired_); }
+    std::vector<std::vector<uint32_t>> take_retired() { auto r = std::move(retired_); retired_.clear(); return r; }
     void clear_damage() { for (auto& l : layers_) l.dx0 = l.dy0 = l.dx1 = l.dy1 = 0; }
 private:
     void retire(Layer& l);
     std::array<Layer, 256> layers_{};
     std::string error_;
-    bool lazy_ = false, keep_ = false;
+    bool grow(Layer& l, int x, int y, int w, int h);
+    bool lazy_ = false, crop_ = false, keep_ = false;
     uint32_t serial_ = 0;
     std::vector<std::vector<uint32_t>> retired_;
 };

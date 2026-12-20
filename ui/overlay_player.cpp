@@ -69,15 +69,27 @@ bool Player::snapshot(std::vector<Shown>& out) {
         if (!l.defined || !l.visible || l.opa <= 2 || l.pixels.empty()) continue;
         Shown s;
         s.id = id; s.z = l.z; s.opa = l.opa; s.r = l.r; s.g = l.g; s.b = l.b;
-        s.x = l.x; s.y = l.y; s.w = l.w; s.h = l.h; s.dx = l.dx; s.dy = l.dy;
+        // The box its pixels cover, as a layer of that size (the rest is transparent).
+        s.x = l.x + l.bx; s.y = l.y + l.by; s.w = l.bw; s.h = l.bh; s.dx = l.dx; s.dy = l.dy;
         s.pixels = l.pixels.data(); s.version = l.version;
-        s.dx0 = l.dx0; s.dy0 = l.dy0; s.dx1 = l.dx1; s.dy1 = l.dy1;
+        s.dx0 = std::max(0, l.dx0 - l.bx); s.dy0 = std::max(0, l.dy0 - l.by);
+        s.dx1 = std::min(l.bw, l.dx1 - l.bx); s.dy1 = std::min(l.bh, l.dy1 - l.by);
         out.push_back(s);
     }
     decoder_.clear_damage();
     a.unlock();
     std::stable_sort(out.begin(), out.end(), [](const Shown& p, const Shown& q) { return p.z < q.z; });
     return true;   // free_now goes here, outside the lock
+}
+void Player::release() {
+    std::vector<std::vector<uint32_t>> free_now, retired;
+    {
+        std::unique_lock<std::mutex> a(apply_, std::try_to_lock);
+        if (!a.owns_lock()) return;   // the worker on a sample: next time
+        free_now = std::move(freeing_);
+        freeing_.clear();
+        retired = decoder_.take_retired();
+    }
 }
 void Player::drain() {
     std::unique_lock<std::mutex> l(m_);
