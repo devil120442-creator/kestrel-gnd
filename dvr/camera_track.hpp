@@ -54,7 +54,7 @@ namespace rec { class GyroTrack; class MetaJson; }
 //     A sample is written at its time (its own fragment while recording), and
 //     the gap to the next is the sample's in the plain file: give dur_us as the
 //     time it is meant to last (0: 1 tick).
-//   - recording(): whether a recording takes samples now (skip the work if not).
+//   - takes_samples(): whether a recording takes samples now (skip the work if not).
 uint64_t rec_now_us();
 class RecInbox {
 public:
@@ -72,8 +72,12 @@ public:
     // recorder's thread. format, version, tracks, started and clock_valid are
     // the track's own.
     void set_header(std::function<std::string()> f);
+    // recording(): a recording takes the readings and the MSP now.
+    // takes_samples(): and the registered tracks' samples - not a screen
+    // recording, whose picture has the HUD in it already.
     bool recording() const { return recording_; }
-    void set_recording(bool on) { recording_ = on; }
+    bool takes_samples() const { return recording_ && with_samples_; }
+    void set_recording(bool on, bool samples = true) { with_samples_ = samples; recording_ = on; }
     // Counts the files opened (CameraTrack::open): a recording that goes on
     // in a new file (a camera mode change) changes it, so a track writer can
     // start that file with a sync sample.
@@ -103,6 +107,7 @@ private:
     std::function<std::string()> header_;
     uint64_t dropped_ = 0;
     std::atomic<bool> recording_{false};
+    std::atomic<bool> with_samples_{true};
     std::atomic<uint32_t> files_{0};
 };
 
@@ -120,7 +125,12 @@ public:
     // card refused the first write, or the track's init failed).
     bool open(DvrWriter* writer, int w, int h, bool fragmented, const std::string& comment = "");
     // The data tracks' source (null: video only, as before). Before open().
-    void attach(std::shared_ptr<RecInbox> inbox) { inbox_ = std::move(inbox); }
+    // screen: the file is a recording of the screen (the VRX Pro's), its
+    // picture the encoder's with the HUD in it - the JSON track only (the
+    // header says "source":"screen"), no GPMF and none of the inbox's own;
+    // and every picture's own duration only above 60 fps, as it was.
+    void attach(std::shared_ptr<RecInbox> inbox, bool screen = false) { inbox_ = std::move(inbox); screen_ = screen; }
+    void set_screen(bool on) { screen_ = on; }   // (without an inbox: video only)
     bool is_open() const;
     // Everything written out and the file made plain; the writer is the
     // caller's to finish after it. Closing a closed track does nothing.
@@ -138,6 +148,9 @@ public:
     // times go by it. Its kestrel-air-IMU1 SEI go to the GPMF track, not
     // into the file's picture.
     int write_picture(const uint8_t* p, size_t n, int d, uint64_t mono_us = 0);
+    // An encoder's own header (its parameter sets), before its first
+    // picture: into the track's configuration, no picture counted.
+    int write_header(const uint8_t* p, size_t n);
     // Where the open file's data tracks are (-1: none): the muxer's numbers
     // (MP4 track_ID - 1).
     int gyro_track() const { return gyro_id_; }
@@ -167,6 +180,7 @@ private:
     void write_due(bool final);
     uint64_t to_ticks(uint64_t mono_us) const;
     std::shared_ptr<RecInbox> inbox_;
+    bool screen_ = false;
     std::unique_ptr<rec::GyroTrack> gyro_;
     std::unique_ptr<rec::MetaJson> meta_;
     int gyro_id_ = -1, meta_id_ = -1;

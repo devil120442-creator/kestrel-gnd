@@ -35,7 +35,7 @@ int RecInbox::add_track(const std::string& entry, const std::string& mime, const
 }
 
 void RecInbox::put_sample(int handle, std::vector<uint8_t> bytes, uint64_t mono_us, uint32_t dur_us, bool sync) {
-    if (!recording_) return;
+    if (!takes_samples()) return;
     std::lock_guard<std::mutex> l(m_);
     if (handle < 0 || handle >= int(tracks_.size()) || sample_bytes_ + bytes.size() > kMaxSampleBytes) {
         dropped_++;
@@ -125,7 +125,8 @@ bool CameraTrack::open(DvrWriter* writer, int w, int h, bool fragmented, const s
     // card), and add_track would dereference it before checking.
     if (!m->mux) return false;
     if (fragmented) MP4E_set_finalize(m->mux);
-    MP4E_set_full_frame_rate(m->mux);
+    // (A screen recording: above 60 fps only - Apple's players took those for slow motion.)
+    if (!screen_ || nominal_ < 90000 / 60) MP4E_set_full_frame_rate(m->mux);
     if (!comment.empty()) MP4E_set_text_comment(m->mux, comment.c_str());
     if (mp4_h26x_write_init(&m->video, m->mux, w, h, hevc_) != MP4E_STATUS_OK) {
         MP4E_close(m->mux);
@@ -149,11 +150,11 @@ void CameraTrack::open_data_tracks() {
     extra_ids_.clear();
     if (!inbox_) return;
     MP4E_mux_t* mux = mux_->mux;
-    gyro_id_ = MP4E_add_meta_track(mux, 90000, "gpmd", nullptr, "fpvOS GPMF");
+    if (!screen_) gyro_id_ = MP4E_add_meta_track(mux, 90000, "gpmd", nullptr, "fpvOS GPMF");
     if (gyro_id_ >= 0) gyro_ = std::make_unique<rec::GyroTrack>();
     nlohmann::json tracks = {{"video", 1}, {"gpmf", gyro_id_ >= 0 ? nlohmann::json(gyro_id_ + 1) : nlohmann::json()},
                              {"overlay", nullptr}};
-    for (const RecInbox::Track& t : inbox_->tracks()) {
+    for (const RecInbox::Track& t : screen_ ? std::vector<RecInbox::Track>() : inbox_->tracks()) {
         const int id = MP4E_add_meta_track(mux, 90000, t.entry.c_str(), t.mime.c_str(), t.handler.c_str());
         extra_ids_.push_back(id);
         if (id < 0) continue;
@@ -175,7 +176,7 @@ void CameraTrack::open_data_tracks() {
         }
         if (!h.is_object()) h = nlohmann::json::object();
     }
-    nlohmann::json out = {{"format", "fpvos.recording"}, {"version", 1}};
+    nlohmann::json out = {{"format", "fpvos.recording"}, {"version", 1}, {"source", screen_ ? "screen" : "camera"}};
     const std::time_t wall = std::time(nullptr);
     const bool clock_valid = !dvr_lib::clock_unset(int64_t(wall));
     if (clock_valid) {
@@ -330,6 +331,11 @@ int CameraTrack::write_picture(const uint8_t* p, size_t n, int d, uint64_t mono_
     take_inbox();
     write_due(false);
     return rc;
+}
+
+int CameraTrack::write_header(const uint8_t* p, size_t n) {
+    if (!mux_) return MP4E_STATUS_BAD_ARGUMENTS;
+    return mp4_h26x_write_nal(&mux_->video, p, int(n), nominal_);
 }
 
 int CameraTrack::duration(uint64_t from_us, uint64_t to_us) const {

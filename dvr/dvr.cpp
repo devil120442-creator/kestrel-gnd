@@ -226,23 +226,23 @@ int DVR::init(int frm_width, int frm_height) {
 			return -1;
 		}
 		make_writer();
-		mux = MP4E_open(0 /*sequential_mode*/, format == DvrFormat::FMP4, writer.get(), write_callback);
-		if (format == DvrFormat::FMP4)
-			MP4E_set_finalize(mux);     // as in the camera recording
-		// Above 60 fps Apple's players took it for slow motion (as the camera's).
-		if (mux && fps > 60) MP4E_set_full_frame_rate(mux);
-		if (mux && !comment_.empty())
-			MP4E_set_text_comment(mux, comment_with("screen", frm_width, frm_height, fps).c_str());
-		if (!mux || MP4E_STATUS_OK != mp4_h26x_write_init(&mp4wr, mux, frm_width, frm_height, screen_enc->hevc())) {
+		// The camera recording's muxer (camera_track.hpp), for the screen's
+		// picture: fragmented and made plain the same, and with the same JSON
+		// track - the header, the readings, the FC's MSP - when the recorder
+		// gave its inbox. No overlay track: the HUD is in the picture.
+		cam_ = std::make_unique<dvr::CameraTrack>(screen_enc->hevc(), fps);
+		if (inbox_) cam_->attach(inbox_, true);
+		else cam_->set_screen(true);
+		const std::string comment = comment_.empty() ? std::string() : comment_with("screen", frm_width, frm_height, fps);
+		if (!cam_->open(writer.get(), frm_width, frm_height, format == DvrFormat::FMP4, comment)) {
 			printf("DVR: mp4_h26x_write_init failed (screen)\n");
 			close_mux();   // the file is closed by discard() or the destructor
 			return -1;
 		}
 	}
 	// SPS/PPS first, exactly as the FPV path primes its parameter sets.
-	if (mux && !screen_enc->header().empty())
-		mp4_h26x_write_nal(&mp4wr, screen_enc->header().data(),
-		                   (int)screen_enc->header().size(), 90000 / fps);
+	if (cam_open() && !screen_enc->header().empty())
+		cam_->write_header(screen_enc->header().data(), screen_enc->header().size());
 	if (!to_file)
 		printf("DVR: screen encoder for the web view, %dx%d at %d fps, %d kbit/s\n",
 		       frm_width, frm_height, screen_fps, bitrate / 1000);
@@ -407,8 +407,8 @@ void DVR::run_screen_rga() {
 	uint64_t frames = 0, skips = 0;
 	auto write = [&](const uint8_t* d, size_t len, int dur) {
 		to_sink(d, len, dur);
-		if (!mux || write_failed_) return;   // the card has stopped taking it (said once)
-		auto r = mp4_h26x_write_nal(&mp4wr, d, (int)len, dur);
+		if (!cam_open() || write_failed_) return;   // the card has stopped taking it (said once)
+		auto r = cam_->write_picture(d, len, dur, dvr::rec_now_us());
 		if (!(MP4E_STATUS_OK == r || MP4E_STATUS_BAD_ARGUMENTS == r))
 			printf("DVR: rga mp4_h26x_write_nal err %d\n", r);
 	};
@@ -625,11 +625,7 @@ void DVR::run_dvr() {
 	printf("DVR::run_dvr start.\n");
 	if (record_screen) {
 		run_screen_rga();
-		if (mux) {
-			MP4E_close(mux);
-			mp4_h26x_write_close(&mp4wr);
-			mux = NULL;
-		}
+		if (cam_) cam_->close();
 		rga->deinit();
 		screen_enc->deinit();
 		writer.reset();             // everything written and synced
@@ -1050,10 +1046,12 @@ bool DvrRecorder::start_recording() {
     dvr->set_comment(info);   // its own line is added in init()
     // The camera recording's data tracks (the unified recording): its JSON
     // header comes from the provider the receiver set on inbox() (as on the
-    // AR9311s: app::set_recording_header). The screen recording has none.
-    if (!screen && fmt != DvrFormat::RAW) {
+    // AR9311s: app::set_recording_header). The screen recording takes the
+    // JSON track alone: its picture has the HUD in it, and is the encoder's
+    // (no IMU in it for a GPMF track).
+    if (fmt != DvrFormat::RAW) {
         dvr->set_inbox(inbox_);
-        inbox_->set_recording(true);
+        inbox_->set_recording(true, !screen);
     }
     // The stream's parameter sets changing under it (a new camera mode): the
     // file done goes to the gallery, and the next is the current file.

@@ -57,7 +57,7 @@ public:
     OverlayRecording& operator=(const OverlayRecording&) = delete;
 
     void tick() {
-        const bool on = inbox_.recording();
+        const bool on = inbox_.takes_samples();   // (not a screen recording: the HUD is in its picture)
         const uint32_t files = inbox_.files();
         // REC turns on before the recorder opens its file: the encoder starts
         // once the new file is open, not for the one before (a sync sample

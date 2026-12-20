@@ -60,21 +60,12 @@ class DVR {
         void make_writer();
         DvrFormat format;
 
-        // The screen recording's muxer.
-        MP4E_mux_t *mux;
         // A muxer still open (init failed after opening it, or the thread
-        // never ran): closed, and its writer with it. run_dvr nulls mux after
-        // its own close, so this never closes one twice.
+        // never ran): closed, and its writer with it.
         void close_mux() {
-            if (mux) {
-                MP4E_close(mux);
-                mp4_h26x_write_close(&mp4wr);
-                mux = nullptr;
-            }
             if (cam_) cam_->close();
             writer.reset();
         }
-        mp4_h26x_writer_t mp4wr;
         // The camera recording's file (camera_track.hpp, as the AR9311s'
         // StreamRecorder writes it): its muxer, the stream's parameter sets
         // against the file's - a change under its pictures closes it and goes
@@ -225,7 +216,6 @@ class DVR {
         DVR(Settings& settings, std::string filename_, VideoCodec codec_, int framerate_, DvrFormat fmt_ ,std::atomic<bool>* stop_signal, bool record_screen_ = false, bool to_file_ = true, bool stamp = true)
             : settings_(settings), filename(to_file_ ? (stamp ? format_timestamped_filename(filename_) : filename_) : std::string()), codec(codec_), video_framerate(framerate_), format(fmt_), should_stop(stop_signal), record_screen(record_screen_), to_file(to_file_) {
             dvr_file = nullptr;
-            mux = nullptr;
             frame_pts = 0;
             should_exit = false;
             // Both modes write through minimp4 now, so both need the FILE*.

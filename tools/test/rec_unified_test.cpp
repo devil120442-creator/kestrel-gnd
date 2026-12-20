@@ -232,12 +232,13 @@ struct Recording {
     int fd = -1;
     std::unique_ptr<DvrWriter> writer;
     Recording(bool hevc, int fps) : track(hevc, fps) {}
-    bool open(const std::string& path, int w, int h, const std::vector<std::vector<uint8_t>>& ps, bool fragmented = true) {
+    bool open(const std::string& path, int w, int h, const std::vector<std::vector<uint8_t>>& ps, bool fragmented = true,
+              bool screen = false) {
         fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
         if (fd < 0) return false;
         writer = std::make_unique<DvrWriter>(fd);
-        track.attach(inbox);
-        inbox->set_recording(true);
+        track.attach(inbox, screen);
+        inbox->set_recording(true, !screen);   // as DvrRecorder does it
         track.params().replace(ps);
         if (!track.open(writer.get(), w, h, fragmented)) return false;
         return track.write_sets();
@@ -400,7 +401,7 @@ void recording_checks(const std::string& dir) {
         const auto j = nlohmann::json::parse(std::string(h.begin(), h.end()));
         check(j["format"] == "fpvos.recording" && j["version"] == 1 && j["tracks"]["video"] == 1 &&
               j["tracks"]["gpmf"] == 2 && j["tracks"]["meta"] == 3 && j["build"] == "rec_unified_test" &&
-              j.contains("clock_valid") && j["air"]["camera_angle"] == 180, "the header sample at 0");
+              j.contains("clock_valid") && j["air"]["camera_angle"] == 180 && j["source"] == "camera", "the header sample at 0");
         unsigned prev = 0;
         bool spaced = true, msp = false, mode = false;
         for (unsigned i = 1; i < m.m.track[2].sample_count; i++) {
@@ -611,6 +612,58 @@ int remux(const std::string& in, const std::string& tel, const std::string& out,
 
 const uint8_t* kestrel_uuid_bytes() { return (const uint8_t*)dvr::rec::kImuUuid; }
 
+// A recording of the screen (the VRX Pro's): the same file with the JSON
+// track alone - the readings and the MSP, the header saying which it is - and
+// neither the GPMF track nor the HUD's overlay (its picture has the HUD).
+void screen_checks(const std::string& dir) {
+    const std::string path = dir + "/screen.mp4";
+    const int pictures = 2 * 60;
+    {
+        Recording r(true, 60);
+        const int overlay = r.inbox->add_track("mett", "application/vnd.fpvos.overlay", "fpvOS overlay");
+        r.inbox->set_header([] { return header_json(0); });
+        check(r.open(path, 64, 64, recording_ps, true, true), "a screen recording opens");
+        check(r.track.gyro_track() < 0 && r.track.meta_track() == 1, "screen: video and JSON only");
+        check(r.inbox->recording() && !r.inbox->takes_samples(), "screen: readings taken, the overlay's samples not");
+        int refused = 0;
+        for (int k = 0; k < pictures; k++) {
+            const uint64_t mono = 2000000000ull + k * 16667ull;
+            auto s = std::make_shared<media::TelemetrySample>();
+            s->values["flight.cell_v"] = 4.0 + (k / 30) * 0.01;
+            r.inbox->put_readings(s, mono);
+            if (k % 10 == 0) {
+                const uint8_t raw[18] = {1, 2, 3};
+                r.inbox->put_msp(102, raw, sizeof raw, mono);
+            }
+            r.inbox->put_sample(overlay, std::vector<uint8_t>(64, 7), mono, 16667, k == 0);
+            const Bytes au = picture(k, false);
+            refused += r.track.write_picture(au.data(), au.size(), 1500, mono) != MP4E_STATUS_OK;
+        }
+        r.close();
+        check(!refused, "screen: every picture taken");
+    }
+    Mp4 m(path);
+    check(m.ok, "screen: the file reads back");
+    if (!m.ok) return;
+    const auto kinds = track_kinds(m.f);
+    check(kinds.size() == 2 && kinds[0] == "vide/hvc1" && kinds[1] == "meta/mett:application/vnd.fpvos.meta+json",
+          "screen: two tracks, hvc1 and the JSON");
+    check(m.m.track[0].sample_count == (unsigned)pictures, "screen: every picture a sample");
+    const Bytes h = m.sample(1, 0);
+    const auto j = nlohmann::json::parse(std::string(h.begin(), h.end()));
+    check(j["format"] == "fpvos.recording" && j["source"] == "screen" && j["tracks"]["video"] == 1 &&
+          j["tracks"]["gpmf"].is_null() && j["tracks"]["overlay"].is_null() && j["tracks"]["meta"] == 2 &&
+          j["build"] == "rec_unified_test", "screen: the header says so, and which tracks");
+    bool msp = false, volts = false;
+    for (unsigned i = 1; i < m.m.track[1].sample_count; i++) {
+        const Bytes s = m.sample(1, i);
+        const auto r = nlohmann::json::parse(std::string(s.begin(), s.end()));
+        msp = msp || (r.contains("msp") && r["msp"][0][1] == 102);
+        volts = volts || r.dump().find("flight.cell_v") != std::string::npos;
+    }
+    check(m.m.track[1].sample_count >= 4 && msp && volts, "screen: the readings and the MSP in");
+}
+
 int main(int argc, char** argv) {
     std::vector<char*> args;
     for (int i = 0; i < argc; i++) {
@@ -638,6 +691,7 @@ int main(int argc, char** argv) {
     }
     unit_checks();
     recording_checks(dir);
+    screen_checks(dir);
     recovery_checks(dir);
     if (argc < 3) std::filesystem::remove_all(dir);
     printf("%s\n", failures ? "FAILED" : "all passed");
