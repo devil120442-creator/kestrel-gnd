@@ -38,6 +38,16 @@ public:
     // web server's, which neither hands it out nor deletes it).
     std::string active_file() const {std::lock_guard<std::mutex> lock(active_->mutex);return active_->name;}
     uint64_t session() const override {return session_.load();}
+    bool wants_keyframe() const override {return roll_wanted_.load();}
+    // A FAT card takes no file of 4 GiB (a 32 GB card as sold): the write was
+    // refused there, about 27 minutes in at 20 Mbit/s, and the recording ended
+    // with CARD ERROR in a file that could not be finished. On such a card the
+    // recording goes on in a new file from kRollBytes, at the next keyframe so
+    // that no picture is lost, and at kRollHardBytes whatever comes. Other
+    // filesystems keep one file. set_roll_bytes: the limits whatever the card
+    // (0, 0: none), for the tests.
+    static constexpr uint64_t kRollBytes=3584ull<<20, kRollHardBytes=3840ull<<20;
+    void set_roll_bytes(uint64_t at,uint64_t hard) {roll_at_=at;roll_hard_=hard;roll_forced_=true;}
     void set_parameter_sets(const std::vector<std::vector<uint8_t>>&) override;
     void feed(std::shared_ptr<std::vector<uint8_t>>,uint64_t us) override;
     void feed(const bus::PictureRef&,uint64_t us) override;
@@ -59,6 +69,8 @@ private:
     const int width_,height_,fps_;
     std::atomic<bool> requested_{false};
     std::atomic<uint64_t> session_{0};
+    std::atomic<bool> roll_wanted_{false},roll_forced_{false};
+    std::atomic<uint64_t> roll_at_{kRollBytes},roll_hard_{kRollHardBytes};
     mutable std::mutex mutex_;
     std::condition_variable wake_;
     std::deque<Item> queue_;

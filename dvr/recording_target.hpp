@@ -18,4 +18,7 @@ public:
     virtual void feed(std::shared_ptr<std::vector<uint8_t>>,uint64_t us) = 0;
     virtual void feed(const bus::PictureRef&,uint64_t us) = 0;
     virtual uint64_t session() const { return 0; }
+    // The recording waits for a keyframe to go on in a new file at: the sink
+    // asks the air unit for one (a stream on intra refresh sends none unasked).
+    virtual bool wants_keyframe() const { return false; }
 };

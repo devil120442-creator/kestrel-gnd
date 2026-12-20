@@ -16,6 +16,7 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/vfs.h>
 #include <unistd.h>
 
 namespace dvr {
@@ -91,6 +92,11 @@ void StreamRecorder::run() {
     // file_frames: the open file's.
     uint64_t frames=0,file_frames=0;
     std::string file;
+    // The open file's bytes so far (the pictures': the data tracks and the
+    // index are small beside them, and the limits leave them room), and
+    // whether its card has a file size limit (roll_limited).
+    uint64_t file_bytes=0;
+    bool roll_limited=false,roll_awaits_key=false;
     // A picture is written once the next is in: its duration is the time to
     // the next, not since the one before (DVR::run_dvr's rule). After a gap
     // the picture past it came early and then stood - a jump, then a freeze,
@@ -174,7 +180,7 @@ void StreamRecorder::run() {
     // keyframe, as at REC start. keep: a file just finished, which the
     // card's clean-up leaves.
     auto open_file=[&](const std::string& keep) {
-        file_frames=0;file.clear();
+        file_frames=0;file.clear();file_bytes=0;roll_wanted_=false;
         struct statvfs space{};
         if(directory_.empty()) throw std::runtime_error("No recording folder configured");
         // Room on the card first, from the oldest finished recordings.
@@ -195,6 +201,8 @@ void StreamRecorder::run() {
             if(fd>=0 || errno!=EEXIST) break;
         }
         if(fd<0) {file.clear();throw std::runtime_error(std::string("Create recording: ")+strerror(errno));}
+        struct statfs fs{};
+        roll_limited=roll_forced_ || (!fstatfs(fd,&fs) && fs.f_type==0x4d44);   // MSDOS_SUPER_MAGIC: FAT16/32
         set_active(file);
         // The writer keeps room on the card while it writes (never
         // this file) and says when the card stops taking it: the
@@ -224,6 +232,20 @@ void StreamRecorder::run() {
         open_file(done.substr(done.find_last_of('/')+1));
         int w=0,h=0;stream_size(w,h);
         printf("DVR: recording -> %s (%dx%d)\n",file.c_str(),w,h);
+    };
+    // The card's file size limit near: the open file is finished with the
+    // picture before `next_us` as its last, and the recording goes on in a new
+    // one, which takes the picture in hand as its first (a keyframe, or the
+    // hard limit was reached and the file waits for one).
+    auto roll_file=[&](uint64_t next_us) {
+        const std::string done=file;
+        const uint64_t bytes=file_bytes;
+        try{put_held(next_us);}catch(const std::exception&){}
+        if(!finish_file()) throw std::runtime_error("Recording storage write failed");
+        printf("DVR: %s done at %llu MiB, the card's file size limit near - the recording goes on in a new file\n",
+               done.c_str(),(unsigned long long)(bytes>>20));
+        open_file(done.substr(done.find_last_of('/')+1));
+        printf("DVR: recording -> %s\n",file.c_str());
     };
     for(;;) {
         Item item;
@@ -258,7 +280,7 @@ void StreamRecorder::run() {
                 continue;
             }
             if(item.kind==Item::Start) {
-                close(); frames=0;
+                close(); frames=0; roll_awaits_key=false;
                 {std::lock_guard<std::mutex> lock(mutex_);state_.error.clear();state_.frames=state_.dropped=0;}
                 inbox_->set_recording(true);
                 open_file(std::string());
@@ -266,6 +288,19 @@ void StreamRecorder::run() {
                 continue;
             }
             if(!track.is_open()) continue;
+            if(roll_limited) {
+                const uint64_t at=roll_at_,hard=roll_hard_;
+                const bool key=keyframe_in(codec_,item.bytes(),item.size());
+                if(file_frames && at && file_bytes>=at) {
+                    if(key || (hard && file_bytes>=hard)) {roll_file(item.us);roll_awaits_key=!key;}
+                    else roll_wanted_=true;   // the sink asks the air unit for one
+                }
+                // A file begun at the hard limit takes no picture before a
+                // keyframe: one is asked for until it has come.
+                if(key) {roll_awaits_key=false;roll_wanted_=false;}
+                else if(roll_awaits_key) roll_wanted_=true;
+            }
+            if(!roll_awaits_key) file_bytes+=item.size();   // (pictures the new file does not take are not in it)
             put_held(item.us);
             held=std::move(item);
             have_held=true;

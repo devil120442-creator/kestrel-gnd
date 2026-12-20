@@ -169,6 +169,14 @@ void DvrSink::take(Item& it) {
         }
     }
     if (!keyed_) return;
+    // A recording that is to go on in a new file (the card's file size limit,
+    // StreamRecorder) does so at a keyframe: asked for as above, the pictures
+    // recorded meanwhile.
+    if (rec.wants_keyframe() && !has_keyframe(data, len) && now_ms() - idr_asked_ms_ >= 1000) {
+        idr_asked_ms_ = now_ms();
+        printf("ar8030: the recording needs a keyframe for its next file - asking for one\n");
+        keyframe_wanted_.store(true);
+    }
     // A picture or slice the radio lost: a copy in its place, so the pictures
     // after it find what they refer to - Apple's decoder stopped at the first
     // loss and waited for a keyframe that never came (see dvr/hevc_repair).
@@ -223,12 +231,4 @@ void DvrSink::put_held() {
     target_.feed(au, it.pts);
 }
 
-bool DvrSink::has_keyframe(const uint8_t* au, size_t n) const {
-    for (size_t i = 0; i + 3 < n; i++) {
-        if (au[i] != 0 || au[i + 1] != 0 || au[i + 2] != 1) continue;
-        const uint8_t h = au[i + 3];
-        if (keyframe_nal(codec_, codec_ == VideoCodec::H265 ? (h >> 1) & 0x3F : h & 0x1F)) return true;
-        i += 3;
-    }
-    return false;
-}
+bool DvrSink::has_keyframe(const uint8_t* au, size_t n) const { return keyframe_in(codec_, au, n); }

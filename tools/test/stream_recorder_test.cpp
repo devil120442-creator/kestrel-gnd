@@ -145,6 +145,52 @@ int main(int argc,char** argv) {
             check(!std::filesystem::exists(f+".telemetry.jsonl"),"No sidecar: the readings are each file's JSON track");
         files.push_back(first);files.push_back(during.file);
     }
+    // A card with a file size limit (FAT: 4 GiB): past the first limit the
+    // recording goes on in a new file at the next keyframe, no picture lost;
+    // past the hard one at once, the new file waiting for its keyframe.
+    {
+        dvr::StreamRecorder rec(dir,VideoCodec::H265,64,64,60);
+        rec.set_parameter_sets(recording_ps);
+        rec.set_roll_bytes(60,1000000);   // a few pictures in
+        rec.toggle();wait([&]{return rec.state().recording;});
+        const size_t n=recording_frames.size();
+        for(size_t i=0;i<n;++i)
+            rec.feed(std::make_shared<std::vector<uint8_t>>(recording_frames[i]),3000000+i*16667);
+        wait([&]{return rec.state().frames==n;});
+        const std::string first=rec.state().file;
+        check(rec.wants_keyframe(),"Past the limit without a keyframe: one is asked for, the file kept");
+        for(size_t i=0;i<n;++i)
+            rec.feed(std::make_shared<std::vector<uint8_t>>(recording_frames[i]),3000000+(n+i)*16667);
+        wait([&]{return rec.state().frames==2*n;});
+        const auto during=rec.state();
+        check(during.recording && during.file!=first && !during.dropped,"At the keyframe the recording goes on in a new file, every picture kept");
+        check(std::filesystem::path(during.file).filename().string().rfind("fpvOS_",0)==0,"The new file takes the recordings' name");
+        rec.stop();wait([&]{const auto s=rec.state();return !s.recording && !s.finishing;});
+        check(rec.state().error.empty(),"A new file for the card's limit is not an error");
+        const Clip a=demux(first),b=demux(during.file);
+        check(a.samples==n && a.sets==recording_ps && a.first==recording_frames[0],"The first file: its pictures up to the keyframe, playable");
+        check(b.samples==n && b.sets==recording_ps && b.first==recording_frames[0],"The second file starts on that keyframe, with the sets");
+        files.push_back(first);files.push_back(during.file);
+
+        dvr::StreamRecorder hard(dir,VideoCodec::H265,64,64,60);
+        hard.set_parameter_sets(recording_ps);
+        hard.set_roll_bytes(40,60);
+        hard.toggle();wait([&]{return hard.state().recording;});
+        for(size_t i=0;i<n;++i)
+            hard.feed(std::make_shared<std::vector<uint8_t>>(recording_frames[i]),4000000+i*16667);
+        wait([&]{const auto s=hard.state();return s.frames+s.dropped==n;});
+        const std::string cut=hard.state().file;
+        check(hard.wants_keyframe(),"A file begun at the hard limit asks for its keyframe");
+        for(size_t i=0;i<2;++i)   // (a third would pass this test's first limit again)
+            hard.feed(std::make_shared<std::vector<uint8_t>>(recording_frames[i]),4000000+(n+i)*16667);
+        wait([&]{const auto s=hard.state();return s.frames+s.dropped==n+2;});
+        const std::string last=hard.state().file;
+        check(last==cut && !hard.wants_keyframe(),"Its keyframe come, that file takes the pictures");
+        hard.stop();wait([&]{const auto s=hard.state();return !s.recording && !s.finishing;});
+        check(hard.state().error.empty() && hard.state().dropped>0,"The hard limit: pictures before the next file's keyframe are dropped, said so");
+        const Clip c=demux(last);
+        check(c.samples==2 && c.first==recording_frames[0],"The file the recording ended in starts on a keyframe");
+    }
     // New sets before the recording's first picture (it started on the mode
     // before's): they replace the file's, no second file.
     {
