@@ -402,7 +402,10 @@ std::vector<MenuRow> video_rows(const VideoCaps& caps) {
     for (const char* name : {"Rotate", "Scene", "EV", "White Balance", "Saturation", "Contrast", "Sharpness",
                              "3D DNR", "Focus Mode"})
         if (caps.scene || std::string(name) != "Scene")
-            rows.push_back(external(name, name, "Changes the air unit's camera."));
+            rows.push_back(external(name, name, std::string(name) == "Focus Mode"
+                ? "ON: the middle of the picture gets more of the bitrate, its sides coded coarser. AUTO: only "
+                  "while the link is at its lowest MCS. OFF: never."
+                : "Changes the air unit's camera."));
     return rows;
 }
 

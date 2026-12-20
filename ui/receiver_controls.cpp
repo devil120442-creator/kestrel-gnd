@@ -102,7 +102,7 @@ void ReceiverControls::update(BackendState& state, uint64_t now) {
     choice("Contrast",c.contrast,c.camera_n,has(air::kCamContrast),levels(air::kCamContrastMax),cam_reason);
     choice("Sharpness",c.sharp,c.camera_n,has(air::kCamSharpness),levels(air::kCamSharpMax),cam_reason);
     choice("3D DNR",air::dnr_shown(c.dnr3d),c.dnr_n || c.camera_n,has(air::kCamDnr3d),table(air::kDnrVals,air::kDnrLabels,air::kDnrCount),cam_reason);
-    choice("Focus Mode",c.focus,c.camera_n,has(air::kCamFocus),{{0,"OFF"},{1,"ON"}},cam_reason);
+    choice("Focus Mode",c.focus,c.camera_n,has(air::kCamFocus),table(air::kFocusVals,air::kFocusLabels,air::kFocusCount),cam_reason);
     // The air unit's own video modes it can switch to: those its info lists
     // (modes=, the P1 Air: 720p90 and 1080p60), else the universal ones
     // (720p60/100, 1080p60/100) plus any its features add (864p120/144 on a

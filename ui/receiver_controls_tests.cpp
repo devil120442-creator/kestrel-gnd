@@ -189,6 +189,11 @@ int main() {
             check(rates.size()==13 && rates.front().label=="AUTO" && rates.back().value==40000,"Bitrate list is the VRX Pro's");
             check(state.controls.at("Scene").enabled && state.controls.at("Focus Mode").enabled,
                   "An air unit that lists no camera settings takes every one");
+            // Focus Mode as the air unit takes it: 0 is its Auto, 2 its off.
+            const auto& focus=state.controls.at("Focus Mode").choices;
+            check(focus.size()==3 && focus[0].value==2 && focus[0].label=="OFF" && focus[1].value==0 &&
+                  focus[1].label=="AUTO" && focus[2].value==1 && focus[2].label=="ON","Focus Mode is OFF (2), AUTO (0), ON (1)");
+            check(state.controls.at("Focus Mode").value==0,"An air unit that was never told shows AUTO, which is what it does");
             // 3D DNR: the air unit's default 1 is its tuning's own, Auto here.
             const int dnr_was=camera.value.dnr3d;
             for(int v: {1,5,9}) {
