@@ -78,6 +78,7 @@ private:
         int cur = 0;
         bool have_before = false;
         bool drawn = false;   // this frame
+        bool kept = false;    // as the last redraw left it (a frame between redraws shows that)
         std::vector<uint8_t> tiles;
         Clock clock_key;      // what the clock's holds (drawn again only on a change)
         Edge edge_key;        // the rails' likewise
@@ -93,6 +94,28 @@ private:
     std::vector<uint32_t> argb_;
     std::vector<uint8_t> alpha_;
     uint64_t us_ = 0;
+    // Pacing. A redraw compared and read at once waits for the GPU (GLES 2's
+    // reads are synchronous): done every HUD frame, 67 ms of each on the VRX
+    // Pro, its HUD went from the screen's rate to 14 fps while recording. So
+    // the layers are redrawn at most every kRedrawMinUs, and no sooner than
+    // kRedrawGapTimes what the last one cost; a held group's comparison is
+    // asked for and taken a frame or more later, when the GPU has it; and
+    // between redraws a frame says only what costs no GPU: where each layer
+    // is (the Dynamic HUD), the warning's fade and pulse, every kMotionUs.
+    // Off for a test that compares every frame with its screen.
+    static constexpr uint64_t kRedrawMinUs = 66000, kRedrawMaxUs = 500000, kMotionUs = 33000;
+    static constexpr int kRedrawGapTimes = 4;   // a redraw's cost, this many times over, before the next
+    bool paced_ = true;
+    bool turn_ = false;   // whose turn of the canopy and Betaflight (the capture)
+    // The group whose comparison is asked for and not taken (-1: none), since
+    // when; taken once the GPU has it, or kTakeLateUs on whatever it says.
+    static constexpr uint64_t kTakeLateUs = 100000;
+    int asked_ = -1;
+    uint64_t asked_us_ = 0;
+    uint64_t redraw_due_ = 0, motion_due_ = 0;
+    // The capture's cost over a recording, said when it ends: captures, and
+    // the time in the redraws, the tile comparisons and the reads back.
+    struct Cost { uint64_t frames = 0, captures = 0, moves = 0, us = 0, draw_us = 0, tiles_us = 0, read_us = 0, max_us = 0; } cost_;
 
     void release(render::Canvas& canvas);
     Rect region(const Layer& l) const;

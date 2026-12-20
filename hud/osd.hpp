@@ -1226,6 +1226,9 @@ class OSD : public display::VideoListener {
         // The recording's HUD overlay track filled while given one (nullptr:
         // none; returns once the HUD's thread has let go of the last).
         void set_overlay(overlay::Encoder* encoder);   // hud/osd_overlay.cpp
+        // Tests: off, every frame redraws the layers (as a frame-by-frame
+        // comparison with the screen needs); on, as a recording has it.
+        void set_overlay_paced(bool on);
     private:
         friend class HudOverlay;
         void capture_overlay(Frame& f);

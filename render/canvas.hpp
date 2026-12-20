@@ -118,6 +118,16 @@ public:
         (void)now; (void)before; (void)w; (void)h; (void)tiles;
         return false;
     }
+    // The same in two steps, so that nothing waits for the GPU: the
+    // comparison asked for (one at a time), then, a frame or more later, taken
+    // - once layer_tiles_ready() says the GPU is done with it, or whenever
+    // (the wait is then layer_tiles').
+    virtual bool layer_tiles_ask(ImageId now, ImageId before, int w, int h) {
+        (void)now; (void)before; (void)w; (void)h;
+        return false;
+    }
+    virtual bool layer_tiles_ready() { return true; }
+    virtual bool layer_tiles_take(std::vector<uint8_t>& tiles) { (void)tiles; return false; }
 
     // ---- pixel space (the pages over the picture, the gallery) -----------------
     // Coloured triangles, per vertex x, y, then the premultiplied r, g, b, a

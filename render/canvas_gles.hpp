@@ -46,6 +46,9 @@ public:
     void copy_quad(ImageId image, const float* v, const float* mvp, float alpha) override;
     bool read_layer(ImageId image, int x, int y, int w, int h, uint8_t* rgba) override;   // canvas_readback.cpp
     bool layer_tiles(ImageId now, ImageId before, int w, int h, std::vector<uint8_t>& tiles) override;
+    bool layer_tiles_ask(ImageId now, ImageId before, int w, int h) override;
+    bool layer_tiles_ready() override;
+    bool layer_tiles_take(std::vector<uint8_t>& tiles) override;
     void triangles(const float* v, int n, const float* mvp, bool strip) override;
     void solid_quad(const float* v, float r, float g, float b, float alpha) override;
     float text_quad(const char* text, float x, float gy, float scale, int align,
@@ -96,6 +99,8 @@ private:
     GLuint tiles_program_ = 0, tiles_fbo_ = 0, tiles_tex_ = 0;
     int tiles_w_ = 0, tiles_h_ = 0;
     bool tiles_failed_ = false;
+    bool tiles_asked_ = false;    // a comparison drawn, not taken yet
+    void* tiles_fence_ = nullptr; // its EGLSync, where the EGL has them
 };
 
 }  // namespace render

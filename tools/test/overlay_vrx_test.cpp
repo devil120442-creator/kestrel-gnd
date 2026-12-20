@@ -288,6 +288,9 @@ int main(int argc, char** argv) {
     const uint64_t origin = get_time_us();
     if (!off) {
         enc.start(origin);
+        // Each frame compared with its screen: each frame's layers redrawn.
+        // Not compared: paced as a recording is (hud/osd_overlay.hpp).
+        osd.set_overlay_paced(compare_every == 0);
         osd.set_overlay(&enc);
     }
 

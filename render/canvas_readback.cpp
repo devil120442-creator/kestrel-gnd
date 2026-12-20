@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include <EGL/egl.h>
+
 #include "render/canvas_gles.hpp"
 
 namespace render {
@@ -41,10 +43,17 @@ namespace {
 const char* kTilesVert =
     "attribute vec2 pos;\n"
     "void main() { gl_Position = vec4(pos, 0.0, 1.0); }\n";
-// One fragment per tile: its 16 x 16 pixels of both images, exactly (the
-// images are sampled at their texels' centres, nearest). The tiles start at
-// the image's top left, as the screen's rows are counted - GL's rows start at
-// its bottom, and a height that is not a multiple of 16 would shift them.
+// One fragment per tile: its 16 x 16 pixels of both images. Each of them
+// read on its own (256 reads of each image a tile) took the VRX Pro's GPU
+// 64 ms a HUD frame at 1080p, so they are read four at a time: 8 x 8 reads
+// with the images' linear filter, each between four texels and off their
+// middle, so that the four weigh differently (0.12, 0.18, 0.28, 0.42) and a
+// change to any of them changes what is read. What can still pass for
+// unchanged is a change the filter's precision rounds away - a level or two of
+// one faint texel - which the next change to the tile or the next sync sample
+// puts right. The tiles start at the image's top left, as the screen's rows
+// are counted - GL's rows start at its bottom, and a height that is not a
+// multiple of 16 would shift them.
 const char* kTilesFrag =
     "precision highp float;\n"
     "uniform sampler2D now_tex;\n"
@@ -55,10 +64,10 @@ const char* kTilesFrag =
     "void main() {\n"
     "    float tx = floor(gl_FragCoord.x), ty = rows - 1.0 - floor(gl_FragCoord.y);\n"
     "    float changed = 1.0 - have_before, used = 0.0;\n"
-    "    for (int j = 0; j < 16; j++) {\n"
-    "        for (int i = 0; i < 16; i++) {\n"
-    "            vec2 uv = vec2((tx * 16.0 + float(i) + 0.5) / size.x,\n"
-    "                           (size.y - (ty * 16.0 + float(j)) - 0.5) / size.y);\n"
+    "    for (int j = 0; j < 8; j++) {\n"
+    "        for (int i = 0; i < 8; i++) {\n"
+    "            vec2 uv = vec2((tx * 16.0 + float(i) * 2.0 + 1.2) / size.x,\n"
+    "                           (size.y - (ty * 16.0 + float(j) * 2.0 + 1.1)) / size.y);\n"
     "            vec4 a = texture2D(now_tex, uv);\n"
     "            vec4 b = texture2D(before_tex, uv);\n"
     "            if (max(max(a.r, a.g), max(a.b, a.a)) > 0.0) used = 1.0;\n"
@@ -84,14 +93,9 @@ GLuint compile(GLenum type, const char* src) {
     return s;
 }
 
-void nearest(GLuint tex, bool on) {
-    glBindTexture(GL_TEXTURE_2D, tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, on ? GL_NEAREST : GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, on ? GL_NEAREST : GL_LINEAR);
-}
 }  // namespace
 
-bool CanvasGles::layer_tiles(ImageId now, ImageId before, int w, int h, std::vector<uint8_t>& tiles) {
+bool CanvasGles::layer_tiles_ask(ImageId now, ImageId before, int w, int h) {
     if (tiles_failed_ || !now || w <= 0 || h <= 0) return false;
     if (!tiles_program_) {
         GLuint vs = compile(GL_VERTEX_SHADER, kTilesVert), fs = compile(GL_FRAGMENT_SHADER, kTilesFrag);
@@ -131,9 +135,9 @@ bool CanvasGles::layer_tiles(ImageId now, ImageId before, int w, int h, std::vec
         glViewport(0, 0, tw, th);
         glUseProgram(tiles_program_);
         glActiveTexture(GL_TEXTURE0);
-        nearest(now, true);
+        glBindTexture(GL_TEXTURE_2D, now);          // linear, clamped: begin_layer's
         glActiveTexture(GL_TEXTURE1);
-        nearest(before ? before : now, true);
+        glBindTexture(GL_TEXTURE_2D, before ? before : now);
         glUniform1i(glGetUniformLocation(tiles_program_, "now_tex"), 0);
         glUniform1i(glGetUniformLocation(tiles_program_, "before_tex"), 1);
         glUniform2f(glGetUniformLocation(tiles_program_, "size"), (float)w, (float)h);
@@ -144,6 +148,42 @@ bool CanvasGles::layer_tiles(ImageId now, ImageId before, int w, int h, std::vec
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, quad);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glActiveTexture(GL_TEXTURE0);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)was_fb);
+    glViewport(vp[0], vp[1], vp[2], vp[3]);
+    if (scissor) glEnable(GL_SCISSOR_TEST);
+    if (blend) glEnable(GL_BLEND);
+    glUseProgram(gl_.program);
+    if (tiles_fence_) { eglDestroySync(eglGetCurrentDisplay(), (EGLSync)tiles_fence_); tiles_fence_ = nullptr; }
+    tiles_asked_ = ok;
+    if (ok) {
+        // Sent to the GPU now, with a fence to ask it by when it is done.
+        tiles_fence_ = (void*)eglCreateSync(eglGetCurrentDisplay(), EGL_SYNC_FENCE, nullptr);
+        if ((EGLSync)tiles_fence_ == EGL_NO_SYNC) tiles_fence_ = nullptr;
+        glFlush();
+    }
+    return ok;
+}
+
+
+bool CanvasGles::layer_tiles_ready() {
+    if (!tiles_asked_ || !tiles_fence_) return true;
+    const EGLint r = eglClientWaitSync(eglGetCurrentDisplay(), (EGLSync)tiles_fence_, 0, 0);
+    return r != EGL_TIMEOUT_EXPIRED;
+}
+
+bool CanvasGles::layer_tiles_take(std::vector<uint8_t>& tiles) {
+    if (!tiles_asked_) return false;
+    tiles_asked_ = false;
+    if (tiles_fence_) { eglDestroySync(eglGetCurrentDisplay(), (EGLSync)tiles_fence_); tiles_fence_ = nullptr; }
+    const int tw = tiles_w_, th = tiles_h_;
+    GLint was_fb = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &was_fb);
+    glBindFramebuffer(GL_FRAMEBUFFER, tiles_fbo_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tiles_tex_, 0);
+    bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (ok) {
         std::vector<uint8_t> px((size_t)tw * th * 4);
         glPixelStorei(GL_PACK_ALIGNMENT, 4);
         glReadPixels(0, 0, tw, th, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
@@ -154,16 +194,13 @@ bool CanvasGles::layer_tiles(ImageId now, ImageId before, int w, int h, std::vec
                 const uint8_t* p = &px[((size_t)(th - 1 - r) * tw + c) * 4];
                 tiles[(size_t)r * tw + c] = (uint8_t)((p[0] > 127 ? 1 : 0) | (p[1] > 127 ? 2 : 0));
             }
-        nearest(before ? before : now, false);
-        glActiveTexture(GL_TEXTURE0);
-        nearest(now, false);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)was_fb);
-    glViewport(vp[0], vp[1], vp[2], vp[3]);
-    if (scissor) glEnable(GL_SCISSOR_TEST);
-    if (blend) glEnable(GL_BLEND);
-    glUseProgram(gl_.program);
     return ok;
+}
+
+bool CanvasGles::layer_tiles(ImageId now, ImageId before, int w, int h, std::vector<uint8_t>& tiles) {
+    return layer_tiles_ask(now, before, w, h) && layer_tiles_take(tiles);
 }
 
 }  // namespace render
