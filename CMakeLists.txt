@@ -187,8 +187,12 @@ kestrel_module(display FOLDERS display DEPS hal
 set(_aa_srcs third_party/analogascention/aa_engine.c third_party/analogascention/ardsp.c
              third_party/analogascention/dma_tl.c third_party/analogascention/dma_tl4.c
              third_party/analogascention/aa_latdbg.c third_party/analogascention/aa_rxlog.c
-             third_party/analogascention/aa_fast.c)
-set(_aa_flags "-O3 -ffast-math -w -DAA_FAST")   # (AA_FAST: the fast decoder in, as AnalogAscention builds it)
+             third_party/analogascention/aa_fast.c third_party/analogascention/aa_fusion.c)
+# (AA_FAST: the fast decoder in, as AnalogAscention builds it. AA_FUSION, which
+# AnalogAscention's own receiver also defines, is left out: without it the
+# engine has the do-nothing versions of the two-antenna pair stream and never
+# starts it - its menu's Antennas FUSION, not offered here.)
+set(_aa_flags "-O3 -ffast-math -w -DAA_FAST")
 # The lean decoder (aaf.c) as AnalogAscention builds it: its reference
 # arithmetic models the CPU's half-precision floats exactly, so no -ffast-math.
 set(_aaf_flags "-O3 -w")

@@ -1,31 +1,32 @@
 # AnalogAscention's engine
 
 The analog 5.8 GHz receiver's engine from [AnalogAscention](https://github.com/abdukir/AnalogAscention)
-(GPL-3.0-or-later, `LICENSE`), at commit bcb07a7 (2026-12-18, release v0.1.0-beta9, its `main`): `engine/aa_engine.{c,h}`,
+(GPL-3.0-or-later, `LICENSE`), at commit 98f4807 (2026-12-20, release v0.1.0-beta10, its `main`): `engine/aa_engine.{c,h}`,
 `engine/ardsp.{c,h}` as committed (its `frame_v3.inc` is not taken: `ardsp.c` has it spliced in, and at this commit
 `ardsp.c` is the newer of the two - the colour gate's strong-signal thresholds are only in `ardsp.c`), the DMA stream's
 stage 1 (`engine/frame_dma.inc`, `dma_wide.inc`, `dma_audio.inc`, `dma_l45.inc`, which `ardsp.c` includes, and
-`engine/dma_tl.{c,h}`, `dma_tl4.{c,h}`, `dma_l5.h`), the fast decoder (`engine/aa_fast.{c,h}`, `engine/aaf.{c,h}`),
+`engine/dma_tl.{c,h}`, `dma_tl4.{c,h}`, `dma_l5.h`), the fast decoder (`engine/aa_fast.{c,h}`, `engine/aaf.{c,h}` and
+the table `aaf.c` includes, `engine/aaf_pairs.inc`), the two-antenna pair stream (`engine/aa_fusion.{c,h}`),
 `engine/aa_latdbg.{c,h}`, `engine/aa_rxlog.{c,h}` and `engine/arlink_uapi.h` (ar_libre's driver interface, unchanged).
 They are built as its Makefile builds them: `-O3 -ffast-math`, `aaf.c` without `-ffast-math` (its reference arithmetic
-models the CPU's half-precision floats exactly).
+models the CPU's half-precision floats exactly), but without `AA_FUSION` (see below).
 
-Since v0.1.0-beta8 (the copy before, at 3f592df), as its `CHANGELOG.md` has it - in the fast decoder (`aaf.c`,
-`aa_fast.c`), the reception log and a few lines of `aa_engine.c` and `ardsp.{c,h}`; `aa_engine.h` is unchanged:
-- no stutter on a weak signal: a field is no longer up to 105 ms late when the vertical sync is found again, and a long
-  fade (more than 12 rows) or the moment after a lost lock shows the live, noisy picture instead of the last one
-  standing still for up to the fade hold time (`AAF_FLUID` in the environment, default 7; 0 the old behaviour);
-- no torn bands after a sync drop-out: a lock is kept when a stretch of 25 or more lines of a field has no sync pulse
-  found (before, the lock was lost in every field after one loss, for up to 2 s at a time);
-- no bursts of white sparkles twice a second: the read phase's drift is followed between checks while the picture has
-  its vertical lock (by CapnBry);
-- the field parity from the first field after a lock (the fields were swapped for the first 60 ms after most locks),
-  and the right levels sooner after a channel change;
-- the fade hold: a fade is an 8 dB C/N drop, and short runs of held rows are filled from the lines next to them (by
-  CapnBry);
-- the reception log's three fast-decoder columns (`held_rows`, `sync_miss_run`, `sync_miss_line`; kestrel-gnd does not
-  start the log).
-The API is the same as at 3f592df, and at the copies before it only grew: nothing kestrel-gnd calls changed.
+Since v0.1.0-beta9 (the copy before, at bcb07a7), as its `CHANGELOG.md` has it - in the fast decoder (`aaf.{c,h}`,
+`aa_fast.{c,h}`), `aa_engine.{c,h}`, `ardsp.h`, and three new files (`aa_fusion.{c,h}`, `aaf_pairs.inc`):
+- the level colour fix in the fast decoder, PAL and NTSC (`aa_picture_t.levelfix`, already in the API; the engine's
+  own default stays 0, OFF): bright colours come out as the camera sends them instead of pale or turned. It fades out
+  by itself on a weak signal (at pit-mode level the same picture as OFF) and costs the decoder 15 - 20 us a frame at a
+  strong signal, nothing at a weak one; no display delay. AnalogAscention's own receiver turns it ON by default from
+  this release on. The classic decoder does not take it;
+- no picture jump after a deep dip: the weak-signal stage below about 10 dB no longer moves the whole picture two rows
+  down while it is on (`AAF_WKC` in the environment, default 1; 0 the old stage), and the weak-signal level rule
+  follows a transmitter whose carrier moves with the picture's brightness;
+- the two-antenna pair stream (AnalogAscention's SIGNAL > RECEPTION > Antennas FUSION, experimental), which needs its
+  own radio image (`analogascention-dmafuse.img`). kestrel-gnd builds `aa_fusion.c` (the engine calls a few of its
+  functions) but not with `AA_FUSION`: the engine then has the do-nothing versions of the pair stream's radio side
+  and never starts it, whatever the environment says;
+- carrier placement that follows the picture's brightness, opt-in (`AA_PLACE=1`; off by default).
+`aa_engine.h` only gained `aa_fusion_active()` (0 here, always): nothing kestrel-gnd calls changed.
 
 Not taken: its copy of ar_libre's client library (`engine/arlink.c`). The engine runs on the client kestrel-gnd
 already links (ar_libre's `libar8030_client`), which has the three calls AnalogAscention added to its copy
