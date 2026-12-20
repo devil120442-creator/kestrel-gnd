@@ -11,6 +11,14 @@ namespace bsp::ascent_panel {
 // a board whose map names it has that behaviour (the SteadyDigital's back key).
 enum class Key { None, Up, Down, Left, Right, Ok, Back, Rec, Link, Upgrade, OkBack };
 
+// A polled evdev board's key map: one entry per key, an evdev key code to a
+// panel key. The first held in table order wins - a polled GPIO device gives
+// no per-key event stream, only the held-key bitmap.
+struct Button {
+    unsigned code; // evdev key code
+    Key key;
+};
+
 // Caddx Ascent Gnd485 (the VRX): seven keys on one ADC ladder, each its own
 // key - OK and Back are separate and act on the press, no tap/hold - LINK on a
 // GPIO line, and a PWM beeper.
@@ -95,10 +103,6 @@ inline Key decode(uint16_t word) {
 namespace steadydigital {
 constexpr const char *compatible = "skyzone,steadydigital";
 constexpr const char *keys_device = "steadydigital-keys";
-struct Button {
-    unsigned code; // evdev key code
-    Key key;
-};
 // One key at a time: the first held in this order wins. PAIR comes first: a
 // press that also pulls another line is still LINK; then the d-pad centre
 // (REC), which a press tilts onto a direction.
@@ -106,6 +110,33 @@ constexpr Button buttons[] = {{KEY_WPS_BUTTON, Key::Link}, {KEY_ENTER, Key::Rec}
                               {KEY_DOWN, Key::Down},       {KEY_LEFT, Key::Left}, {KEY_RIGHT, Key::Right},
                               {KEY_ESC, Key::OkBack}};
 } // namespace steadydigital
+
+// HGLRC Draco VRX: eight GPIO keys on GPIO48-55 as one polled evdev device
+// (fpvOS DT label). The same Artosyn reference design and LT9611 bridge as the
+// SteadyDigital's, so the same panel code path - but its own key layout: a
+// dedicated RECORD key and distinct ENTER and BACK keys, so no d-pad-centre REC
+// workaround and no tap/hold key. PAIR (CONNECT) is this board's LINK. No
+// beeper.
+namespace draco {
+constexpr const char *compatible = "hglrc,draco-vrx";
+constexpr const char *keys_device = "draco-keys";
+// One key at a time: the first held in this order wins. PAIR comes first: a
+// press that also pulls another line is still LINK.
+constexpr Button buttons[] = {{KEY_CONNECT, Key::Link}, {KEY_RECORD, Key::Rec}, {KEY_UP, Key::Up},
+                              {KEY_DOWN, Key::Down},    {KEY_LEFT, Key::Left},   {KEY_RIGHT, Key::Right},
+                              {KEY_ENTER, Key::Ok},     {KEY_BACK, Key::Back}};
+constexpr bool reports(Key key) {
+    for (const auto &button : buttons)
+        if (button.key == key)
+            return true;
+    return false;
+}
+// The dedicated RECORD key is Rec, ENTER is Ok and BACK is Back: the board has
+// separate keys for all three, so none of them needs the tap/hold behaviour.
+static_assert(reports(Key::Rec) && reports(Key::Link) && reports(Key::Ok) && reports(Key::Back) &&
+                  !reports(Key::OkBack),
+              "the Draco has its own RECORD, ENTER and BACK keys, no tap/hold key");
+} // namespace draco
 
 inline bool direction(Key key) {
     return key == Key::Up || key == Key::Down || key == Key::Left || key == Key::Right;

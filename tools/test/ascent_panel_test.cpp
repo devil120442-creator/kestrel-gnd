@@ -130,6 +130,33 @@ int main() {
             check(button.key == K::Link, "SteadyDigital PAIR is LINK");
     }
     check(tap_hold == 1, "SteadyDigital has exactly one tap/hold key");
+    // Draco: its own RECORD, ENTER and BACK keys - REC on RECORD, OK on
+    // ENTER, Back on BACK, PAIR (CONNECT) is LINK; nothing is the tap/hold
+    // key, and the eight-button map covers exactly the d-pad and those four.
+    namespace draco = bsp::ascent_panel::draco;
+    unsigned draco_tap_hold = 0;
+    for (const auto &button : draco::buttons) {
+        if (button.key == K::OkBack)
+            ++draco_tap_hold;
+        if (button.code == KEY_RECORD)
+            check(button.key == K::Rec, "Draco RECORD is REC");
+        if (button.code == KEY_ENTER)
+            check(button.key == K::Ok, "Draco ENTER is OK");
+        if (button.code == KEY_BACK)
+            check(button.key == K::Back, "Draco BACK is Back");
+        if (button.code == KEY_CONNECT)
+            check(button.key == K::Link, "Draco PAIR is LINK");
+        if (button.code == KEY_UP)
+            check(button.key == K::Up, "Draco UP is Up");
+        if (button.code == KEY_DOWN)
+            check(button.key == K::Down, "Draco DOWN is Down");
+        if (button.code == KEY_LEFT)
+            check(button.key == K::Left, "Draco LEFT is Left");
+        if (button.code == KEY_RIGHT)
+            check(button.key == K::Right, "Draco RIGHT is Right");
+    }
+    check(draco_tap_hold == 0, "Draco has no tap/hold key");
+    check(sizeof(draco::buttons) / sizeof(draco::buttons[0]) == 8, "Draco has exactly eight keys");
     // PanelReplay: an evdev keypad read once per main loop iteration.
     using C = PanelReplay::Change;
     const unsigned back = PanelReplay::bit(K::Back), left = PanelReplay::bit(K::Left);
