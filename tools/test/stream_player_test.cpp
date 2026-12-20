@@ -107,8 +107,12 @@ int main() {
     }
     active=nullptr;
     {
+        // A recording of another size than the player's (64x64 here, the
+        // player's default 1080p): played at its own - the decoder session
+        // takes its dimensions from the file's parameter sets (701dfc2e).
+        pictures=0;
         dvr::StreamPlayer player(path,output);player.play(name);wait([&]{return !player.state().busy;});
-        check(player.state().error.find("dimensions")!=std::string::npos && !selected,"Unsupported geometry rejected before source switch");
+        check(player.state().error.empty() && pictures==8,"A recording of another size than the player's plays at its own");
     }
     {
         // Repeated independently decodable GOPs with changing recorded values.
