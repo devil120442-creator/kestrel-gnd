@@ -41,6 +41,24 @@ int main() {
             UiPreferences mine; mine.dynamic = 2; mine.clock = 2;
             check(load_preferences(s, mine) == mine, "A receiver's own defaults hold until the user picks");
         }
+        {   // Debug's two settings out of step, as a file from before they were one row holds them.
+            const std::string half = std::string(dir.data()) + "/half.conf";
+            Settings s; s.load(half);
+            s.set(hud::setting::fps_counter, true); s.set(hud::setting::hud_debug, false);
+            UiPreferences got = load_preferences(s);
+            check(got.debug && got.fps_counter, "The figures on and the logs off start as Debug on: both on");
+            s.set(hud::setting::fps_counter, false); s.set(hud::setting::hud_debug, true);
+            got = load_preferences(s);
+            check(got.debug && got.fps_counter, "The logs on and the figures off start as Debug on too");
+            s.set(hud::setting::hud_debug, false);
+            got = load_preferences(s);
+            check(!got.debug && !got.fps_counter, "Both off stay off");
+            const std::string file = std::string(dir.data()) + "/half-ui.conf";
+            write(file, "KESTREL_UI_SETTINGS=1\nfps_counter=1\ndebug=0\n");
+            got = read_preferences_file(file);
+            check(got.debug && got.fps_counter, "The older preferences file reads the same way");
+            unlink(file.c_str());
+        }
         UiPreferences p;
         p.theme = 2; p.fps = 30; p.repeat = false; p.per_cell = false; p.clock = 3;
         p.bf_osd = true; p.debug = true; p.dynamic = 3; p.ui_scale = 13; p.link_edge_warning = false;

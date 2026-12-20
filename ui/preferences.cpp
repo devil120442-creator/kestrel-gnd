@@ -13,6 +13,14 @@
 #include <unistd.h>
 
 namespace kestrel_ui {
+namespace {
+// SYSTEM > Debug is one row for two saved settings: the logs (debug, with the
+// HUD's icon) and the figures (fps_counter, once the FPS Counter row's own). A
+// file from before they were one row can hold one on and the other off, and
+// the row then read ON with the logs never started. Either on is both on.
+void debug_in_step(UiPreferences& p) { p.debug = p.fps_counter = p.debug || p.fps_counter; }
+}  // namespace
+
 UiPreferences read_preferences_file(const std::string& path) {
     UiPreferences result;
     if (path.empty()) return result;
@@ -48,6 +56,7 @@ UiPreferences read_preferences_file(const std::string& path) {
         else if (key == "voltage_offset_mv") result.voltage_offset_mv = value;
         else throw std::runtime_error("Unknown UI preference; file left untouched");
     }
+    debug_in_step(result);
     Model validate; validate.set_preferences(result);
     return result;
 }
@@ -128,6 +137,7 @@ UiPreferences load_preferences(Settings& s, const UiPreferences& defaults) {
             const auto field = canopy::field_from_id(s.get(key), canopy::slot_kind(slot), &ok);
             if (ok) p.canopy_layout.at(side, slot) = field;   // else the receiver's own
         }
+    debug_in_step(p);
     Model validate; validate.set_preferences(p);
     return p;
 }
