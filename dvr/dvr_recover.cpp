@@ -277,8 +277,12 @@ Bytes plain_moov(const uint8_t* m, size_t n, const std::vector<Sample>& all) {
                 out.insert(out.end(), bx.begin(), bx.end());
                 return;
             }
+            // The track this box belongs to. A box of the moov itself after
+            // its last trak (udta) has none: k is one past the tracks there,
+            // and reading lead/media/scales at it ran off their ends.
             const size_t k = trak;
-            const uint64_t tmovie = (lead[k] + media[k]) * movie_scale / scales[k];
+            const bool tracked = k < ids.size();
+            const uint64_t tmovie = tracked ? (lead[k] + media[k]) * movie_scale / scales[k] : 0;
             if (t == "mdia" || t == "minf") {
                 body = rebuild(cb, cn);
             } else if (t == "stbl") {
@@ -287,7 +291,7 @@ Bytes plain_moov(const uint8_t* m, size_t n, const std::vector<Sample>& all) {
                 each_box(cb, cn, [&](const std::string& t, const uint8_t* sb, size_t sn) {
                     if (t == "stsd") { stsd.assign(sb, sb + sn); have_stsd = true; }
                 });
-                if (!have_stsd) { ok = false; return; }
+                if (!have_stsd || !tracked) { ok = false; return; }
                 // The HEVC decoder configuration, completed from its SPS.
                 for (size_t i = 8; i + 4 <= stsd.size(); i++) {
                     if (memcmp(&stsd[i], "hvcC", 4) != 0) continue;
@@ -298,15 +302,15 @@ Bytes plain_moov(const uint8_t* m, size_t n, const std::vector<Sample>& all) {
                 body = plain_stbl(stsd, per[k]);
             } else if (t == "mvhd") {
                 set_duration(body, 16, 24, movie);
-            } else if (t == "tkhd") {
+            } else if (t == "tkhd" && tracked) {
                 set_duration(body, 20, 28, k ? tmovie : movie);
-            } else if (t == "mdhd") {
+            } else if (t == "mdhd" && tracked) {
                 set_duration(body, 16, 24, media[k]);
             }
             Bytes bx = box(t.c_str(), body);
             out.insert(out.end(), bx.begin(), bx.end());
             // A metadata track's first sample later than 0: an empty edit first.
-            if (t == "tkhd" && k && lead[k]) {
+            if (t == "tkhd" && tracked && k && lead[k]) {
                 Bytes elst{0, 0, 0, 0};
                 add32(elst, 2);
                 add32(elst, (uint32_t)(lead[k] * movie_scale / scales[k])); add32(elst, 0xffffffffu); add32(elst, 0x10000);
