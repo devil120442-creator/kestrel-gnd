@@ -12,6 +12,7 @@
 
 #include "hud/osd_detail.hpp"
 #include "hud/osd.hpp"
+#include "hud/frame_clip.hpp"
 #include "hud/settings.hpp"
 #include "base/settings.hpp"
 #include "hud/vec_icons.hpp"
@@ -28,6 +29,9 @@
 #include <cstring>
 #include <cstdlib>
 #include <vector>
+
+using hud::FrameClip;
+using hud::picture_clip;
 
 namespace {
 
@@ -113,6 +117,7 @@ void slant_mvp(const float* model, const float* vp, float pivot_x, float pivot_y
 }  // namespace
 
 void OSD::draw_canopy_hud(const CanopyIn& in) {
+    const FrameClip<CanopyIn> frame_clip(*canvas_, in);
     const HudTheme& TH = hud_theme_current();
     // About 1.2 px (half the frustum height is 540 px at 1080p).
     static const bool feather = settings_.get(hud::setting::hud_feather);
@@ -543,8 +548,8 @@ void OSD::draw_canopy_hud(const CanopyIn& in) {
     };
 
     math::Mat4 mvp_ls, mvp_rs;
-    slant_mvp(in.model_l, in.vp, LXo(56.0f), MY(502.0f),  kSlantRad, mvp_ls);
-    slant_mvp(in.model_r, in.vp, RXo(56.0f), MY(502.0f), -kSlantRad, mvp_rs);
+    slant_mvp(in.model_l, in.vp_of(true), LXo(56.0f), MY(502.0f),  kSlantRad, mvp_ls);
+    slant_mvp(in.model_r, in.vp_of(false), RXo(56.0f), MY(502.0f), -kSlantRad, mvp_rs);
 
     // ---------------- LEFT PANEL — the aircraft ----------------
     canvas_->set_transform(mvp_ls);
@@ -1061,7 +1066,7 @@ void OSD::draw_canopy_pick(const CanopyIn& in, float pick) {
     for (int side = 0; side < 2; side++) {
         const bool left = (side == 0);
         math::Mat4 mvp;
-        slant_mvp(left ? in.model_l : in.model_r, in.vp, left ? F.LXo(56.0f) : F.RXo(56.0f), F.MY(502.0f),
+        slant_mvp(left ? in.model_l : in.model_r, in.vp_of(left), left ? F.LXo(56.0f) : F.RXo(56.0f), F.MY(502.0f),
                   left ? kSlantRad : -kSlantRad, mvp);
         canvas_->set_transform(mvp);
         const bool on = (ui_side_ == side);
@@ -1106,9 +1111,12 @@ void OSD::draw_canopy(Frame& f) {
         canopy.frustum_h = frustum_h;
         canopy.overscan  = 0.02f;
         canopy.s         = s;
+        canopy.place     = f.edges;
+        picture_clip(dev.get(), f.screen_w, f.screen_h, canopy);
         canopy.model_l   = model_l;
         canopy.model_r   = model_r;
-        canopy.vp        = tmp;
+        canopy.vp        = f.vp_l;
+        canopy.vp_r      = f.vp_r;
         canopy.vrx_temp_c = vrx_temp_cached_;
         canopy.vrx_volts  = vrx_volts_cached_;
         draw_analog_canopy(canopy);
@@ -1119,9 +1127,12 @@ void OSD::draw_canopy(Frame& f) {
         canopy.frustum_h = frustum_h;
         canopy.overscan  = 0.02f;
         canopy.s         = s;
+        canopy.place     = f.edges;
+        picture_clip(dev.get(), f.screen_w, f.screen_h, canopy);
         canopy.model_l   = model_l;
         canopy.model_r   = model_r;
-        canopy.vp        = tmp;
+        canopy.vp        = f.vp_l;
+        canopy.vp_r      = f.vp_r;
         canopy.video_active   = video_active;
         canopy.vtx_temp_valid = vtx_temp_valid;
         canopy.vtx_temp_c     = vtx_cpu_c;
@@ -1174,6 +1185,7 @@ void OSD::draw_analog_canopy(const CanopyIn& in) {
     const HudTheme& TH = hud_theme_current();
     const float kWhiteR = TH.text[0], kWhiteG = TH.text[1], kWhiteB = TH.text[2];
     const float kShadeR = TH.ground[0], kShadeG = TH.ground[1], kShadeB = TH.ground[2];
+    const FrameClip<CanopyIn> frame_clip(*canvas_, in);
     const CanopyFrame F = canopy_frame(in.frustum_w, in.frustum_h, in.overscan, in.s, wrap_depth);
     const float sd = F.sd, UX = F.UX, U = F.U;
     auto MY = [&](float y) { return F.MY(y); };
@@ -1242,8 +1254,8 @@ void OSD::draw_analog_canopy(const CanopyIn& in) {
     };
 
     math::Mat4 mvp_ls, mvp_rs;
-    slant_mvp(in.model_l, in.vp, LXo(56.0f), MY(502.0f), kSlantRad, mvp_ls);
-    slant_mvp(in.model_r, in.vp, RXo(56.0f), MY(502.0f), -kSlantRad, mvp_rs);
+    slant_mvp(in.model_l, in.vp_of(true), LXo(56.0f), MY(502.0f), kSlantRad, mvp_ls);
+    slant_mvp(in.model_r, in.vp_of(false), RXo(56.0f), MY(502.0f), -kSlantRad, mvp_rs);
 
     // ---- left: the signal ----
     canvas_->set_transform(mvp_ls);

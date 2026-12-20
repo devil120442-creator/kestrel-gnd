@@ -222,7 +222,7 @@ lv_area_t View::picker_band() const {
         const float reach = 14 + std::max(text_.design_advance(picker_labels[side][0], canopy::kTextState),
                                           text_.design_advance(picker_labels[side][1], canopy::kTextUnit));
         for (float x : {-canopy::kBleed, 14.0f, reach}) for (float y : {top, bottom}) {
-            const auto p = canopy::project(width_, height_, side == 0, x, y, ui_scale_);
+            const auto p = canopy::project(width_, height_, side == 0, x, y, ui_scale_, place_);
             y1 = std::min(y1, p.y); y2 = std::max(y2, p.y);
         }
     }
@@ -235,9 +235,12 @@ lv_area_t View::picker_band() const {
     return {0, std::clamp(int(y1) - margin - up, 0, height_ - 1), width_ - 1, std::clamp(int(y2) + margin + down, 0, height_ - 1)};
 }
 void View::apply_scale() {
-    if (applied_scale_ == model_.ui_scale) return;
+    if (applied_scale_ == model_.ui_scale && applied_place_ == model_.hud_placement()) return;
     applied_scale_ = model_.ui_scale;
     ui_scale_ = std::clamp(model_.ui_scale, 5, 20) / 10.0f;
+    applied_place_ = model_.hud_placement();
+    place_ = hud_place::edges(applied_place_);
+    text_.set_place(place_);
     const int w = width_, h = height_;
     const float u = unit();
     auto place = [](lv_obj_t* o, int x, int y, int ow, int oh) { lv_obj_set_pos(o, x, y); lv_obj_set_size(o, std::max(1, ow), std::max(1, oh)); };

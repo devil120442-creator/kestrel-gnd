@@ -141,7 +141,7 @@ void PerspectiveText::panel(lv_layer_t* layer, const std::string& text, bool lef
     size*=scale_;
     // The glyph strip has the same padding/aligned width as the GLES texture.
     const float bitmap_width = float((int(std::ceil(font_.advance(text) + 6)) + 15) & ~15);
-    const auto quad = canopy::text_quad(width_, height_, left, x, y, size, bitmap_width, font_.advance(text), right_align, scale_, slant_);
+    const auto quad = canopy::text_quad(width_, height_, left, x, y, size, bitmap_width, font_.advance(text), right_align, scale_, slant_, place_);
     // Dimmed by darkening, drawn opaque: the VRX Pro's text takes a colour
     // and no alpha (render::Canvas::text, hud/hud_canopy.cpp's rgb * ldim),
     // so a dimmed figure is grey over the picture, not seen through.

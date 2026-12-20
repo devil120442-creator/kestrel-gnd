@@ -16,7 +16,7 @@ struct WedgeMask {
     int x = 0, y = 0, width = 0, height = 0;
     std::vector<uint8_t> alpha;
 };
-inline WedgeMask bake_wedge(int width, int height, bool left, float s = 1) {
+inline WedgeMask bake_wedge(int width, int height, bool left, float s = 1, const hud_place::Edges& place = {}) {
     struct Vertex { canopy::Point p; float alpha; };
     auto sample = [](const Vertex& a, const Vertex& b, const Vertex& c, float x, float y) {
         const float det = (b.p.y - c.p.y) * (a.p.x - c.p.x) + (c.p.x - b.p.x) * (a.p.y - c.p.y);
@@ -30,8 +30,8 @@ inline WedgeMask bake_wedge(int width, int height, bool left, float s = 1) {
     std::array<Vertex, 4> top, bottom;
     float min_x = float(width), min_y = float(height), max_x = 0, max_y = 0;
     for (int i = 0; i < 4; ++i) {
-        top[i] = {canopy::project(width, height, left, canopy::kWedgeX[i], canopy::kWedgeTop[i], s), canopy::kWedgeA[i]};
-        bottom[i] = {canopy::project(width, height, left, canopy::kWedgeX[i], canopy::kWedgeBot[i], s), canopy::kWedgeA[i]};
+        top[i] = {canopy::project(width, height, left, canopy::kWedgeX[i], canopy::kWedgeTop[i], s, place), canopy::kWedgeA[i]};
+        bottom[i] = {canopy::project(width, height, left, canopy::kWedgeX[i], canopy::kWedgeBot[i], s, place), canopy::kWedgeA[i]};
         for (auto v : {top[i], bottom[i]}) {
             min_x = std::min(min_x, v.p.x); max_x = std::max(max_x, v.p.x);
             min_y = std::min(min_y, v.p.y); max_y = std::max(max_y, v.p.y);
@@ -62,21 +62,26 @@ inline WedgeMask bake_wedge(int width, int height, bool left, float s = 1) {
 // to its half of the screen. The HUD renderer's regions (HudView). reach:
 // how far inward its type can run, in mockup columns (HudView measures the
 // left wing's longest ARM line with its font).
-inline hud_ipc::Region canopy_wing_region(int w, int h, bool left, float s, float reach = 320.0f) {
+// place: where the HUD sits; the region starts at the HUD's edge, so what is
+// drawn past it (the ground's bleed) is clipped there, as the VRX Pro's
+// scissor clips it (hud/hud_canopy.cpp).
+inline hud_ipc::Region canopy_wing_region(int w, int h, bool left, float s, float reach = 320.0f,
+                                          const hud_place::Edges& place = {}) {
     // The panel's extent in mockup units: from past the edge (kBleed) to
     // beyond its tracks and rules (271, 252) and the wedge's tip (300); from
     // over the REC label above the top rule (442, less its type) to the
     // bottom. Projected at s, its corners bound everything panel() draws.
     float x1 = float(w), y1 = float(h), x2 = 0;
     for (float mx : {-canopy::kBleed, 0.0f, 150.0f, std::max(320.0f, reach)}) for (float my : {400.0f, 620.0f}) {
-        const auto p = canopy::project(w, h, left, mx, my, s);
+        const auto p = canopy::project(w, h, left, mx, my, s, place);
         x1 = std::min(x1, p.x); x2 = std::max(x2, p.x); y1 = std::min(y1, p.y);
     }
     const int margin = std::max(4, h / 135);
     const int top = std::clamp(int(std::floor(y1)) - margin, 0, h - 1);
     int a, b;
-    if (left) { a = 0; b = std::clamp(int(std::ceil(x2)) + margin, 1, w / 2); }
-    else { a = std::clamp(int(std::floor(x1)) - margin, w / 2, w - 1); b = w; }
+    const int edge_l = int(std::floor(w * place.left)), edge_r = w - int(std::floor(w * place.right));
+    if (left) { a = edge_l; b = std::clamp(int(std::ceil(x2)) + margin, a + 1, w / 2); }
+    else { a = std::clamp(int(std::floor(x1)) - margin, w / 2, edge_r - 1); b = edge_r; }
     return {uint32_t(a), uint32_t(top), uint32_t(b - a), uint32_t(h - top),
             left ? hud_ipc::Role::LeftWing : hud_ipc::Role::RightWing};
 }

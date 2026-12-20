@@ -43,12 +43,15 @@ void OSD::draw_analog_hud(Frame& f) {
     // Rows by their height in the wing, in the mockup's 360 (UI Scale
     // scaling them): each wing builds up from its icon to its gauge, the two
     // the same height, the wing's middle (64) at the screen's.
-    auto YB = [&](float d) { return 2.0f * fh * (d - 64.0f) * u / 360.0f; };
+    // HUD Height moves the wings by the whole of it (a middle has no edge to
+    // stop at); HUD Inset brings them in from the sides (ui/hud_place.hpp).
+    const float lift = 2.0f * fh * f.placement.height / 100.0f;
+    auto YB = [&](float d) { return lift + 2.0f * fh * (d - 64.0f) * u / 360.0f; };
     canvas_->set_transform(f.mvp_hud_c);
     // Everything against the screen's edge, a margin in: the left wing's
     // flush left, the right's flush right.
     const float m = 0.045f * fh * u;
-    const float el = -fw + m, er = fw - m;
+    const float el = f.place.left + m, er = f.place.right - m;
     auto text_l = [&](const char* t, float y, float size, const float* c) {
         canvas_->text(t, el, y, size, false, c[0], c[1], c[2]);
     };
@@ -71,16 +74,16 @@ void OSD::draw_analog_hud(Frame& f) {
     }
     if (!bars) {   // a shade under each wing, over the picture, the two the same height
         static const float kShade[3] = {0.0f, 0.0f, 0.0f};
-        rect(-fw, YB(0), -fw + colw, YB(top), kShade, 0.35f);
-        rect(fw - colw, YB(0), fw, YB(top), kShade, 0.35f);
+        rect(f.place.left, YB(0), f.place.left + colw, YB(top), kShade, 0.35f);
+        rect(f.place.right - colw, YB(0), f.place.right, YB(top), kShade, 0.35f);
     }
     // A thin rule in the accent along each wing's bottom edge, its whole
     // width - the screen's edge to the wing's inner one: its foot, as the
     // canopy's bottom rail is the panels'.
     {
         const float th = 0.006f * fh * u;
-        rect(-fw, YB(0), -fw + colw, YB(0) + th, TT.accent, 0.9f);
-        rect(fw - colw, YB(0), fw, YB(0) + th, TT.accent, 0.9f);
+        rect(f.place.left, YB(0), f.place.left + colw, YB(0) + th, TT.accent, 0.9f);
+        rect(f.place.right - colw, YB(0), f.place.right, YB(0) + th, TT.accent, 0.9f);
     }
     // HD's icons, each at the foot of its wing.
     const float ih = 0.075f * fh * u;

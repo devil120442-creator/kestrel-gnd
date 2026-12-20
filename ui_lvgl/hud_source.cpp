@@ -63,6 +63,7 @@ struct InlineHud::Impl {
     std::string assets;
     int scale = 10;
     bool arena = false;
+    hud_place::Placement place;
     std::unique_ptr<HudRenderer> view;
     std::unique_ptr<HudBuffer> buffer;
     std::vector<lv_image_dsc_t> images;
@@ -79,13 +80,16 @@ InlineHud::InlineHud(int w, int h, const std::string& assets, HudStyle style) : 
 InlineHud::~InlineHud() = default;
 void InlineHud::update(const HudData& data, uint64_t) {
     impl_->changed = 0; impl_->damage = {};
-    auto wire = hud_ipc::encode(data); if (wire == impl_->previous) return;
-    if (data.text_scale != impl_->scale || (data.arena_style != 0) != impl_->arena) {
-        // A new scale (or ARENA) is a new renderer and layout, as HudClient starts one.
+    auto wire = hud_ipc::encode(data);
+    const bool moved = data.placement != impl_->place;
+    if (wire == impl_->previous && !moved) return;
+    if (data.text_scale != impl_->scale || (data.arena_style != 0) != impl_->arena || moved) {
+        // A new scale (or ARENA, or place) is a new renderer and layout, as HudClient starts one.
         drop_images(impl_->images); impl_->images.clear();
         impl_->view.reset();
-        impl_->scale = data.text_scale; impl_->arena = data.arena_style != 0;
-        impl_->view = make_hud_renderer(impl_->style, impl_->width, impl_->height, impl_->assets, impl_->scale, impl_->arena);
+        impl_->scale = data.text_scale; impl_->arena = data.arena_style != 0; impl_->place = data.placement;
+        impl_->view = make_hud_renderer(impl_->style, impl_->width, impl_->height, impl_->assets, impl_->scale, impl_->arena,
+                                        impl_->place);
         impl_->buffer = std::make_unique<HudBuffer>(impl_->view->layout());
         impl_->previous.clear();
     }
@@ -112,6 +116,7 @@ uint64_t InlineHud::rasters() const { return impl_->view->rasters(); }
 struct HudClient::Impl {
     int width, height, scale, socket = -1;
     bool arena = false;
+    hud_place::Placement place;
     // A text_scale (and ARENA) other than the renderer's, and since when it
     // has held: setup() of them, 0 none.
     int wanted_setup = 0;
@@ -142,8 +147,8 @@ struct HudClient::Impl {
     // exit until it leaves it, and a wait here would hold the UI as long.
     struct Dying { pid_t pid; uint64_t since; bool killed; };
     std::vector<Dying> dying;
-    Impl(int w, int h, std::string a, std::string e, int s, bool ar) : width(w), height(h), scale(std::clamp(s, 5, 20)),
-        arena(ar), assets(std::move(a)), executable(std::move(e)),
+    Impl(int w, int h, std::string a, std::string e, int s, bool ar, hud_place::Placement p)
+        : width(w), height(h), scale(std::clamp(s, 5, 20)), arena(ar), place(p), assets(std::move(a)), executable(std::move(e)),
         metrics(executable.size() >= 7 && executable.compare(executable.size() - 7, 7, "-vector") == 0) { start(); }
     // HudData::metrics is the vector HUD's alone: the canopy (and ARENA)
     // draw from the panels' content. Sent to the canopy renderer they only
@@ -152,7 +157,10 @@ struct HudClient::Impl {
     // second, ~50% of a core.
     bool metrics = false;
     HudData without_metrics;
-    static int setup_of(int tenths, bool arena) { return tenths * 2 + (arena ? 1 : 0); }
+    // One number for a renderer's setup: its scale, ARENA and place.
+    static int setup_of(int tenths, bool arena, hud_place::Placement p) {
+        return ((tenths * 2 + (arena ? 1 : 0)) * 64 + (p.inset + 32)) * 64 + (p.height + 32);
+    }
     ~Impl() {
         stop();
         // At exit, a short wait; whatever is left is init's to reap.
@@ -196,8 +204,10 @@ struct HudClient::Impl {
             pair[1] = moved;
         }
         const std::string w = std::to_string(width), h = std::to_string(height), sc = std::to_string(scale);
+        const std::string in = std::to_string(place.inset), lift = std::to_string(place.height);
         const char* argv[] = {executable.c_str(), "--ipc-fd", "3", "--width", w.c_str(), "--height", h.c_str(),
-                              "--assets", assets.c_str(), "--scale", sc.c_str(), "--arena", arena ? "1" : "0", nullptr};
+                              "--assets", assets.c_str(), "--scale", sc.c_str(), "--arena", arena ? "1" : "0",
+                              "--inset", in.c_str(), "--lift", lift.c_str(), nullptr};
         posix_spawn_file_actions_t fa;
         posix_spawnattr_t at;
         posix_spawn_file_actions_init(&fa);
@@ -270,22 +280,24 @@ void HudClient::Impl::trace(const HudData& data, uint64_t now) {
     trace_at = now; trace_gnd = gnd; trace_hud = hud; trace_child = child; trace_busy = busy; trace_all = all;
     trace_sent = trace_drawn = trace_changed = trace_render = trace_render_max = 0; trace_why.clear();
 }
-HudClient::HudClient(int w, int h, const std::string& assets, const std::string& executable, int scale, bool arena)
-    : impl_(std::make_unique<Impl>(w, h, assets, executable, scale, arena)) {}
+HudClient::HudClient(int w, int h, const std::string& assets, const std::string& executable, int scale, bool arena,
+                     hud_place::Placement place)
+    : impl_(std::make_unique<Impl>(w, h, assets, executable, scale, arena, place)) {}
 HudClient::~HudClient() = default;
 void HudClient::update(const HudData& data, uint64_t now) {
     auto& s = *impl_;
     s.changed = 0; s.damage = {};
     s.reap(now);
     // UI Scaling: the renderer's layout and ground are made for one scale,
-    // and for the canopy or ARENA. A new one waits until the setting rests
+    // for the canopy or ARENA, and for one place on the screen. A new one waits until the setting rests
     // for 300 ms, then replaces it.
     const bool arena = data.arena_style != 0;
-    if (const int wanted = Impl::setup_of(data.text_scale, arena); wanted != Impl::setup_of(s.scale, s.arena)) {
+    if (const int wanted = Impl::setup_of(data.text_scale, arena, data.placement);
+        wanted != Impl::setup_of(s.scale, s.arena, s.place)) {
         if (wanted != s.wanted_setup) { s.wanted_setup = wanted; s.wanted_since = now; }
         if (s.socket < 0 || now - s.wanted_since >= 300000) {
             if (s.socket >= 0) s.stop();
-            s.scale = data.text_scale; s.arena = arena; s.retry_at = 0;
+            s.scale = data.text_scale; s.arena = arena; s.place = data.placement; s.retry_at = 0;
         }
     } else s.wanted_setup = 0;
     if (s.socket < 0) {

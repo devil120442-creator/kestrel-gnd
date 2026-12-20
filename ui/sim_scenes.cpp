@@ -29,6 +29,8 @@ UiPreferences Scene::prefs() const {
     p.bf_osd = bf_osd;
     p.debug = debug;
     p.fps_counter = resources;
+    p.hud_height = hud_height;
+    p.hud_inset = hud_inset;
     return p;
 }
 
@@ -249,6 +251,52 @@ std::vector<Scene> make() {
     {
         Scene s = linked("hud_off", "HUD style OFF, recording");
         s.hud = 0; s.recording = true;
+        v.push_back(s);
+    }
+    // DISPLAY > HUD Height and HUD Inset (ui/hud_place.hpp): the canopy's
+    // blades moved with them, and nothing else, on both engines.
+    {
+        Scene s = linked("place_up", "HUD Height UP 10%: the blades raised, armed and recording");
+        s.arm = 1; s.timer_s = 75; s.cell_v = 3.92f; s.amps = 12.4f; s.recording = true; s.wifi = true;
+        s.hud_height = 10;
+        v.push_back(s);
+    }
+    {
+        Scene s = linked("place_inset", "HUD Inset 10%: the blades in from the edges, Resources where they were");
+        s.arm = 1; s.timer_s = 75; s.cell_v = 3.92f; s.amps = 12.4f; s.recording = true;
+        s.resources = true;
+        s.res.cpu_pct = 62; s.res.core_pct = {71, 53}; s.res.mem_used_mb = 98; s.res.mem_total_mb = 137;
+        s.res.decoded_ps = 60; s.res.dropped_ps = 0; s.res.encoded_ps = 60;
+        s.hud_inset = 10;
+        v.push_back(s);
+    }
+    {
+        Scene s = linked("place_down_weak", "HUD Height DOWN 8%, inset 4%: weak link, the edge's warning on the screen's edges");
+        s.mcs = 3; s.bw_mhz = 5; s.snr_db = 6.0f; s.dist_m = 1240;
+        s.video_mbps = 2.1f; s.link_mbps = 3.0f;
+        s.resources = true; s.ui_rate = "30 FPS  MAX 6.1 MS";
+        s.res.cpu_pct = 12; s.res.core_pct = {20, 9, 12, 7}; s.res.mem_used_mb = 412; s.res.mem_total_mb = 1983;
+        s.hud_height = -8; s.hud_inset = 4;
+        v.push_back(s);
+    }
+    {
+        Scene s = linked("place_arena", "HUD Style ARENA, HUD Inset 8% and Height UP 6%");
+        s.hud = 2; s.arm = 1; s.timer_s = 75; s.cell_v = 3.92f; s.amps = 12.4f;
+        s.hud_inset = 8; s.hud_height = 6;
+        v.push_back(s);
+    }
+    {
+        Scene s = linked("place_pick", "The picker over blades at the most: Inset 20%, Height UP 20%");
+        s.menu_pick = 0;
+        s.hud_inset = 20; s.hud_height = 20;
+        v.push_back(s);
+    }
+    {
+        Scene s = linked("place_betaflight", "HUD Inset 10%, Height UP 10%: the Betaflight OSD where it was");
+        s.hud_inset = 10; s.hud_height = 10;
+        s.bf_osd = true;
+        s.bf_text = {{{1, 24}, "ACRO"}, {{1, 46}, "16.4V"}, {{9, 21}, "LOW BATTERY"},
+                     {{17, 1}, "WWW MMM 0123456789"}, {{18, 22}, "DISARMED"}, {{18, 46}, "02:37"}};
         v.push_back(s);
     }
     {

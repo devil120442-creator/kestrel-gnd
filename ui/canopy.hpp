@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "ui/hud_place.hpp"
+
 // The canopy's design, in one place for both of its renderers: the VRX Pro's
 // GLES OSD (hud/hud_canopy.cpp) and the native Ascent's software HUD both read
 // these, so the two cannot drift apart. Coordinates are the original 1200x620
@@ -165,7 +167,16 @@ struct Point { float x, y; };
 // scaled frame puts it, as on the GLES OSD (slant_mvp).
 // slant: the canopy's own 3.4 degrees about its pivot (hud_canopy.cpp
 // slant_mvp); ARENA's panels have only the wing's yaw (hud_arena.cpp).
-inline Point project_world(int width, int height, bool left, float x, float y, float s = 1, bool slant = true) {
+// place: where the HUD sits (ui/hud_place.hpp). A wing is moved whole, on
+// the screen, after its perspective: in from its side by that side's inset
+// and up by the bottom's, so it is the same picture, moved (place_shift). The
+// VRX Pro's wings take the same move in their matrices (hud/osd_frame.cpp
+// frame_wings: a translation after the projection).
+inline Point place_shift(int width, int height, bool left, const hud_place::Edges& place) {
+    return {left ? width * place.left : -width * place.right, -height * place.bottom};
+}
+inline Point project_world(int width, int height, bool left, float x, float y, float s = 1, bool slant = true,
+                           const hud_place::Edges& place = {}) {
     constexpr float depth = 3.2f;
     const float fh = std::tan(0.785f / 2) * depth;
     const float fw = fh * width / height;
@@ -177,8 +188,9 @@ inline Point project_world(int width, int height, bool left, float x, float y, f
     const float sy = py + dx * std::sin(angle) + dy * std::cos(angle);
     const float yaw = left ? 0.26f : -0.26f;
     const float mag = depth / (depth + sx * std::sin(yaw));
-    return {width * (0.5f + sx * std::cos(yaw) * mag / (2 * fw)),
-            height * (0.5f - sy * mag / (2 * fh))};
+    const Point shift = place_shift(width, height, left, place);
+    return {width * (0.5f + sx * std::cos(yaw) * mag / (2 * fw)) + shift.x,
+            height * (0.5f - sy * mag / (2 * fh)) + shift.y};
 }
 
 // How much nearer than the screen plane a panel point is, as the
@@ -201,9 +213,10 @@ inline CanopyFrame screen_frame(int width, int height, float s = 1) {
     const float fh = std::tan(0.785f / 2) * 3.2f;
     return canopy_frame(fh * width / height, fh, 0.02f, s, 3.2f);
 }
-inline Point project(int width, int height, bool left, float x, float y, float s = 1) {
+inline Point project(int width, int height, bool left, float x, float y, float s = 1,
+                     const hud_place::Edges& place = {}) {
     const auto f = screen_frame(width, height, s);
-    return project_world(width, height, left, left ? f.LXo(x) : f.RXo(x), f.MY(y), s);
+    return project_world(width, height, left, left ? f.LXo(x) : f.RXo(x), f.MY(y), s, true, place);
 }
 
 // Source texture corners TL, TR, BR, BL. Model-space x always grows to the
@@ -211,15 +224,16 @@ inline Point project(int width, int height, bool left, float x, float y, float s
 // the glyphs. Matches OSD::draw_text/draw_icon, including its baseline padding.
 inline std::array<Point, 4> text_quad(int width, int height, bool left, float x,
                                     float y, float scale, float bitmap_width,
-                                    float advance, bool right_align, float s = 1, bool slant = true) {
+                                    float advance, bool right_align, float s = 1, bool slant = true,
+                                    const hud_place::Edges& place = {}) {
     const auto f = screen_frame(width, height, s);
     float wx = left ? f.LXo(x) : f.RXo(x);
     if (right_align) wx -= advance * scale / kTextCellHeight;
     const float wy = f.MY(y), w = bitmap_width * scale / kTextCellHeight;
-    return {project_world(width, height, left, wx, wy + scale, s, slant),
-            project_world(width, height, left, wx + w, wy + scale, s, slant),
-            project_world(width, height, left, wx + w, wy, s, slant),
-            project_world(width, height, left, wx, wy, s, slant)};
+    return {project_world(width, height, left, wx, wy + scale, s, slant, place),
+            project_world(width, height, left, wx + w, wy + scale, s, slant, place),
+            project_world(width, height, left, wx + w, wy, s, slant, place),
+            project_world(width, height, left, wx, wy, s, slant, place)};
 }
 
 // The arm wipe: arming draws the accent along both blades' rules from the

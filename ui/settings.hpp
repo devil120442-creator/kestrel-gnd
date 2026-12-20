@@ -31,6 +31,10 @@ inline constexpr Setting<int> clock_mode{"clock_mode", -1};
 inline constexpr Setting<bool> show_clock{"show_clock", true};
 // DISPLAY > UI Scale, 0.5 .. 2.0.
 inline constexpr Setting<float> ui_scale{"ui_scale", 1.0f};
+// DISPLAY > HUD Height and HUD Inset (ui/hud_place.hpp): percent, 0 where
+// the HUD always was. Also the fpvOS configurator's (ui/remote_config.hpp).
+inline constexpr Setting<int> hud_height{"hud_height", 0};
+inline constexpr Setting<int> hud_inset{"hud_inset", 0};
 
 // ALERTS > AIR UNIT > Battery's SCREEN: the canopy's low-battery warning (it was
 // HUD Style's CANOPY+WARNINGS, hud_overlay CANOPY with this on).

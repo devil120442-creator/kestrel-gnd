@@ -44,9 +44,10 @@ public:
     // for HUD Style ARENA. A HudData of another text_scale, or of ARENA where
     // there was none (or none where there was), starts a new renderer for it,
     // once the setting has stayed put for a moment (stepping through the
-    // range restarts it once).
+    // range restarts it once). place: where the HUD sits (HudData::placement),
+    // the same.
     HudClient(int width, int height, const std::string& assets, const std::string& executable, int scale = 10,
-              bool arena = false);
+              bool arena = false, hud_place::Placement place = {});
     ~HudClient() override;
     void update(const HudData& data, uint64_t now) override;
     const hud_ipc::Layout& layout() const override;

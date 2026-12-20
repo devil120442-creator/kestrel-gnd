@@ -49,7 +49,8 @@ inline std::string recording_header(Settings& settings, radio::Model& radio, con
         for (int s = 0; s < canopy::kSlots; s++)
             layout[canopy::setting_key(side, canopy::Slot(s))] = canopy::field_id(p.canopy_layout.at(side, canopy::Slot(s)));
     h["hud"] = {{"style", p.hud >= 0 && p.hud <= 3 ? kStyles[p.hud] : "?"}, {"layout", layout},
-                {"bf_osd", p.bf_osd}, {"dynamic", p.dynamic}, {"scale", p.ui_scale / 10.0}, {"theme", p.theme}};
+                {"bf_osd", p.bf_osd}, {"dynamic", p.dynamic}, {"scale", p.ui_scale / 10.0}, {"theme", p.theme},
+                {"height", p.hud_height}, {"inset", p.hud_inset}};
     // The air unit: its info's key=value lines (model, sensor, modes, radiofw,
     // run...), its sensor timing, its camera angle.
     const auto unit = radio.air_unit().state();

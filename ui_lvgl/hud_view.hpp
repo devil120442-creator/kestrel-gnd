@@ -17,7 +17,9 @@ public:
     // scale: the UI scale in tenths (5..20), for the renderer's life; arena:
     // laid out for HUD Style ARENA (its regions, its panels baked), not the
     // canopy - a renderer draws the one it was made for.
-    HudView(int width, int height, const std::string& assets, int scale = 10, bool arena = false);
+    // place: where the HUD sits (ui/hud_place.hpp), likewise.
+    HudView(int width, int height, const std::string& assets, int scale = 10, bool arena = false,
+            hud_place::Placement place = {});
     ~HudView() override;
     const hud_ipc::Layout& layout() const override { return layout_; }
     void render(const HudData& data, HudBuffer& buffer, uint32_t slot) override;
@@ -30,7 +32,7 @@ private:
         int x = 0, y = 0;
         void load(const std::string& path, int width, int height);
         static bool fits(const std::string& path, int width, int height);
-        void bake(int width, int height, bool left, float s);
+        void bake(int width, int height, bool left, float s, const hud_place::Edges& place);
         void describe(int width, int height);
     } assets_[2];
     // ARENA's hex panels: baked once, put in the theme's ground when it changes.
@@ -42,6 +44,8 @@ private:
     } arena_[2];
     int width_, height_;
     float scale_;  // the UI scale, 1 = 1.0x
+    hud_place::Placement placement_;   // where the HUD sits
+    hud_place::Edges place_;           // ...as its edges
     bool arena_layout_ = false;
     hud_ipc::Layout layout_;
     PerspectiveText text_;

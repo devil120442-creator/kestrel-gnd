@@ -1,6 +1,7 @@
 #pragma once
 #include "ui/arena.hpp"
 #include "ui/canopy_slots.hpp"
+#include "ui/hud_place.hpp"
 #include <array>
 #include <cstdint>
 #include <string>
@@ -48,6 +49,11 @@ struct HudData {
     bool enabled = true, show_status = true;
     int theme = 0;
     int text_scale = 10; // UI Scaling, tenths, 5..20: the HUD's type and geometry alike
+    // Where the HUD sits (ui/hud_place.hpp). Not on the wire (hud_protocol,
+    // which recordings and the configurator's HUD export read too): like
+    // text_scale it is the renderer's for its life, given when one starts
+    // (HudClient's --inset/--lift, InlineHud), and a new one is a new renderer.
+    hud_place::Placement placement;
     std::string status;
     std::array<HudPanelData, 2> panels;
     bool simulated = false;

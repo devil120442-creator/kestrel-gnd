@@ -256,8 +256,14 @@ private:
     void draw_prompt(lv_layer_t* layer);
     float ui_scale_ = 1;
     int applied_scale_ = 0;
+    // Where the canopy sits (DISPLAY > HUD Height, HUD Inset; ui/hud_place.hpp),
+    // as applied: the picker's names over its blades follow it. Nothing else
+    // here moves with it (the clock, the resources, the edge rails, the trick
+    // score, the Betaflight OSD stay where they are).
+    hud_place::Placement applied_place_;
+    hud_place::Edges place_;
     // Moves and sizes the objects whose extent follows the scale, and
-    // repaints the screen once, when UI Scaling changes.
+    // repaints the screen once, when it or the canopy's place changes.
     void apply_scale();
     // px, or smaller where text would be wider than width.
     float fit(const std::string& text, float px, float width) const;

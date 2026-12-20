@@ -33,8 +33,8 @@ bool HudView::Asset::fits(const std::string& path, int width, int height) {
     if (!in.read(reinterpret_cast<char*>(header), sizeof(header)) || std::memcmp(header, "KUIA", 4)) return true;   // load() says why
     return le32(header + 4) == uint32_t(width) && le32(header + 8) == uint32_t(height);
 }
-void HudView::Asset::bake(int width, int height, bool left, float s) {
-    auto m = bake_wedge(width, height, left, s);
+void HudView::Asset::bake(int width, int height, bool left, float s, const hud_place::Edges& place) {
+    auto m = bake_wedge(width, height, left, s, place);
     if (m.alpha.empty()) throw std::runtime_error("HUD ground off screen");
     x = m.x; y = m.y; pixels = std::move(m.alpha);
     describe(m.width, m.height);
@@ -69,14 +69,15 @@ void HudView::Asset::describe(int w, int h) {
     image.header.w = w; image.header.h = h; image.header.stride = w;
     image.data_size = pixels.size(); image.data = pixels.data();
 }
-HudView::HudView(int w, int h, const std::string& assets, int scale, bool arena)
-    : width_(w), height_(h), scale_(std::clamp(scale, 5, 20) / 10.0f), arena_layout_(arena),
+HudView::HudView(int w, int h, const std::string& assets, int scale, bool arena, hud_place::Placement place)
+    : width_(w), height_(h), scale_(std::clamp(scale, 5, 20) / 10.0f), placement_(place), place_(hud_place::edges(place)), arena_layout_(arena),
       text_(assets + "/canopy-font.kuf", w, h, 512 * 1024) {
+    text_.set_place(place_);
     text_.set_scale(scale_);
     const hud_ipc::Region status{uint32_t(w / 4), uint32_t(h / 3), uint32_t(w / 2), uint32_t(h / 5), hud_ipc::Role::Status};
     if (arena) {
         // ARENA: its panels baked once, as the canopy's ground is.
-        const ArenaGeometry g(w, h, scale_);
+        const ArenaGeometry g(w, h, scale_, place);
         for (int side = 0; side < 2; ++side) {
             arena_[side].mask = bake_arena_panel(g, side == 0);
             if (arena_[side].mask.ground.empty()) throw std::runtime_error("HUD arena panel off screen");
@@ -84,12 +85,14 @@ HudView::HudView(int w, int h, const std::string& assets, int scale, bool arena)
         layout_ = {uint32_t(w), uint32_t(h), {g.region(true), g.region(false), status}};
     } else {
         // The build bakes the 1.0x ground; any other scale bakes its own, once.
-        // So does a view smaller than the screen the build baked for (Picture Size).
-        if (scale_ == 1 && Asset::fits(assets + "/canopy-left.kui", w, h)) {
+        // So does a view smaller than the screen the build baked for (Picture
+        // Size), and a HUD moved (HUD Height, HUD Inset).
+        if (scale_ == 1 && place.none() && Asset::fits(assets + "/canopy-left.kui", w, h)) {
             assets_[0].load(assets + "/canopy-left.kui", w, h); assets_[1].load(assets + "/canopy-right.kui", w, h);
-        } else { assets_[0].bake(w, h, true, scale_); assets_[1].bake(w, h, false, scale_); }
+        } else { assets_[0].bake(w, h, true, scale_, place_); assets_[1].bake(w, h, false, scale_, place_); }
         layout_ = {uint32_t(w), uint32_t(h), {
-            canopy_wing_region(w, h, true, scale_, arm_line_reach()), canopy_wing_region(w, h, false, scale_), status}};
+            canopy_wing_region(w, h, true, scale_, arm_line_reach(), place_),
+            canopy_wing_region(w, h, false, scale_, 320.0f, place_), status}};
     }
     layout_.validate();
     // An inactive LVGL screen keeps inline test rendering isolated from the
@@ -217,10 +220,10 @@ void HudView::track(lv_layer_t* layer, bool left, float start, float end, float 
     const int revealed = std::clamp(int(block * segments + 0.5f), 0, segments);
     for (int i = 0; i < std::min(segments, revealed); ++i) {
         const float factor = 1 - 0.32f * i / std::max(1, segments - 1), step = pitch * factor, width = step * 10 / 13;
-        const auto p0 = canopy::project(width_, height_, left, cursor, y - height * factor, scale_);
-        const auto p1 = canopy::project(width_, height_, left, cursor + width, y - height * factor, scale_);
-        const auto p2 = canopy::project(width_, height_, left, cursor + width, y, scale_);
-        const auto p3 = canopy::project(width_, height_, left, cursor, y, scale_);
+        const auto p0 = canopy::project(width_, height_, left, cursor, y - height * factor, scale_, place_);
+        const auto p1 = canopy::project(width_, height_, left, cursor + width, y - height * factor, scale_, place_);
+        const auto p2 = canopy::project(width_, height_, left, cursor + width, y, scale_, place_);
+        const auto p3 = canopy::project(width_, height_, left, cursor, y, scale_, place_);
         // One solid quad, not two triangles: their smoothed shared edge left a
         // dark seam through every segment.
         const QuadMask& mask = quad_mask({p0, p1, p2, p3});
@@ -388,7 +391,7 @@ void HudView::panel(lv_layer_t* layer, bool left) {
                 if (span[1] > cut) pieces.push_back({{cut, span[1]}, false});
             }
             for (const auto& [span, accent] : pieces) {
-                const auto a = canopy::project(width_, height_, left, span[0], y, scale_), b = canopy::project(width_, height_, left, span[1], y, scale_);
+                const auto a = canopy::project(width_, height_, left, span[0], y, scale_, place_), b = canopy::project(width_, height_, left, span[1], y, scale_, place_);
                 lv_draw_line_dsc_t line; lv_draw_line_dsc_init(&line);
                 line.p1 = {int32_t(std::lround(a.x)), int32_t(std::lround(a.y))}; line.p2 = {int32_t(std::lround(b.x)), int32_t(std::lround(b.y))};
                 // Picked or not, the same rule: the picker marks its side by
@@ -401,7 +404,7 @@ void HudView::panel(lv_layer_t* layer, bool left) {
                 // fading to nothing (render/canvas_gles.cpp), reads as one
                 // feather's width more.
                 const float xm = (span[0] + span[1]) / 2;
-                const auto t0 = canopy::project(width_, height_, left, xm, y - 1.1f, scale_), t1 = canopy::project(width_, height_, left, xm, y + 1.1f, scale_);
+                const auto t0 = canopy::project(width_, height_, left, xm, y - 1.1f, scale_, place_), t1 = canopy::project(width_, height_, left, xm, y + 1.1f, scale_, place_);
                 line.width = std::max(1, int(std::lround(std::hypot(t1.x - t0.x, t1.y - t0.y) + height_ / 1080.0f * 1.2f)));
                 line.color = color(accent ? th.accent : rest);
                 const float taper = std::clamp((span[0] - 126) / 126, 0.0f, 1.0f);
@@ -447,8 +450,8 @@ void HudView::panel(lv_layer_t* layer, bool left) {
             }
             const lv_area_t saved = layer->_clip_area;
             lv_area_t clip = saved;
-            const float xa = canopy::project(width_, height_, left, state_x + w * from, 456, scale_).x;
-            const float xb = canopy::project(width_, height_, left, state_x + w * to, 456, scale_).x;
+            const float xa = canopy::project(width_, height_, left, state_x + w * from, 456, scale_, place_).x;
+            const float xb = canopy::project(width_, height_, left, state_x + w * to, 456, scale_, place_).x;
             if (from > 0) clip.x1 = std::max(clip.x1, int32_t(std::lround(std::min(xa, xb))));
             if (to < 1) clip.x2 = std::min(clip.x2, int32_t(std::lround(std::max(xa, xb))) - 1);
             if (clip.x1 <= clip.x2) {
@@ -474,7 +477,7 @@ void HudView::panel(lv_layer_t* layer, bool left) {
             const auto s = canopy::status_icon(m.shape);
             const float k = canopy::kStatusIconH / s.ink_h;   // rows per icon unit
             auto at = [&](canopy::IconPoint q) {
-                return canopy::project(width_, height_, true, x + (q.x - s.ink_x) * k * row_col, 456 - canopy::kStatusIconH / 2 + (q.y - s.ink_y) * k, scale_);
+                return canopy::project(width_, height_, true, x + (q.x - s.ink_x) * k * row_col, 456 - canopy::kStatusIconH / 2 + (q.y - s.ink_y) * k, scale_, place_);
             };
             // Pixels per design unit here, down the blade.
             const auto t0 = at({s.ink_x, s.ink_y}), t1 = at({s.ink_x, s.ink_y + s.ink_h});
@@ -504,8 +507,8 @@ void HudView::panel(lv_layer_t* layer, bool left) {
         }
     }
     if (rec_on) {
-        const auto a = canopy::project(width_, height_, true, rec_x, 456 - rec_dot / 2, scale_);
-        const auto b = canopy::project(width_, height_, true, rec_x + rec_dot, 456 + rec_dot / 2, scale_);
+        const auto a = canopy::project(width_, height_, true, rec_x, 456 - rec_dot / 2, scale_, place_);
+        const auto b = canopy::project(width_, height_, true, rec_x + rec_dot, 456 + rec_dot / 2, scale_, place_);
         if (!p.recording || p.rec_dot) {
             lv_draw_rect_dsc_t dot; lv_draw_rect_dsc_init(&dot); dot.bg_color = color(red); dot.bg_opa = opacity(p.dim * p.block);
             dot.radius = LV_RADIUS_CIRCLE;
@@ -521,7 +524,7 @@ void HudView::panel(lv_layer_t* layer, bool left) {
             const float ww = text_.design_advance(rec_word, canopy::kTextRow);
             const float f = canopy::rec_accent(p.arm_front, wx, ww);
             const lv_area_t saved = layer->_clip_area;
-            const int32_t cut = int32_t(std::lround(canopy::project(width_, height_, true, wx + ww * f, 456, scale_).x));
+            const int32_t cut = int32_t(std::lround(canopy::project(width_, height_, true, wx + ww * f, 456, scale_, place_).x));
             auto part = [&](const float* rgb, bool before) {
                 lv_area_t clip = saved;
                 if (before) clip.x2 = std::min(clip.x2, cut - 1); else clip.x1 = std::max(clip.x1, cut);

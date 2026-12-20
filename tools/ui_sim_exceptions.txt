@@ -15,11 +15,11 @@
 # DISPLAY: the rows below Refresh Sync. The AR9311s' decoder takes whole
 # pictures only, so Frame Mode is a fixed reading there (FULL DECODE) where
 # the VRX Pro offers three; and their lock trims the screen's pixel clock,
-# which has no Sync Margin to set, so the VRX Pro has a row more.
-*_display*      *  0,0.565,0.34,0.68   AR9311: Frame Mode a fixed FULL DECODE (whole pictures only), and no Sync Margin (the lock trims the pixel clock)
-row_display_0[89] *  0,0.88,0.34,1      AR9311: Frame Mode a fixed FULL DECODE (whole pictures only), and no Sync Margin (the lock trims the pixel clock)
+# which has no Sync Margin to set, so the VRX Pro has a row more. (Below
+# UI Scaling, HUD Height and HUD Inset.)
+*_display*      *  0,0.655,0.34,0.77   AR9311: Frame Mode a fixed FULL DECODE (whole pictures only), and no Sync Margin (the lock trims the pixel clock)
 # DISPLAY > Screen Mode: on the AR9311s a mode, never Auto (app/ascent_main.cpp: sync facts has_auto false).
-*_display*      *  0.25,0.48,0.34,0.525  AR9311: Screen Mode is a mode, never Auto
+*_display*      *  0.25,0.575,0.34,0.62  AR9311: Screen Mode is a mode, never Auto
 # DISPLAY > Background Video: the AR9311s have no video to put behind the idle screen.
 *_display*      *  0,0.205,0.34,0.245  AR9311: no video behind the idle screen, Background Video a fixed OFF
 row_display_01  *  0,0.88,0.34,1       AR9311: no video behind the idle screen, Background Video a fixed OFF
@@ -32,9 +32,6 @@ row_dvr_*       *  0,0.85,0.34,1       AR9311: Recording and Gallery rows, Forma
 # (row 4's help, rows 5 and 7's list where it scrolled to).
 row_dvr_04      *  0,0.85,0.34,1       AR9311: Recording and Gallery rows - the cursor's step lands on another row
 row_dvr_0[57]   *  0,0.1,0.34,0.43     AR9311: Recording and Gallery rows - the cursor's step lands on another row
-# DISPLAY's last step: the VRX Pro on Frame Mode, the AR9311s (no Sync Margin)
-# back round on Theme.
-row_display_09  *  0,0.13,0.34,0.25    AR9311: no Sync Margin row - the cursor's last step wraps round to Theme
 # SYSTEM > Decoder: each receiver names its own (the VRX Pro sim has none to name).
 *_system*       *  0.25,0.62,0.34,0.655 a different hardware decoder on each receiver
 # battery_dip's SAG track once the pack has recovered: the sag is the cell
@@ -57,6 +54,8 @@ row_system_09   *  0,0.9,0.34,0.98     AR9311: no WiFi access point (WiFi AP a f
 # no MAX, no stages, the bar one colour; and with no picture it says "--"
 # where the VRX Pro says "(gnd): 0.0ms | MAX: 0.0ms".
 arena*  *  0,0.82,0.27,1  ARENA latency: the VRX Pro keeps a MAX, its stages and a four-stage bar; the AR9311 measures to scan-out whole, with none of them
+# place_arena: the same, the panel in by 8% and up by 6% (HUD Inset, HUD Height).
+place_arena  *  0.08,0.74,0.36,0.95  ARENA latency: the VRX Pro keeps a MAX, its stages and a four-stage bar; the AR9311 measures to scan-out whole, with none of them
 # 200 ms into the zoom to the live picture (ui/video_reveal.hpp, the same on
 # both): the VRX Pro sim draws in real time on llvmpipe, and its slow frames
 # land the zoom's start anywhere in a frame or more, so these shots catch the
@@ -128,6 +127,9 @@ row_serial_*    *  0.93,0.2,1,0.29    Simulator: SERIAL's rates and Receiving fo
 theme_1          *  0.06,0.79,0.18,0.88  the SAG average carries the scenes before, which last differently in the two sims
 battery_warning  *  0.2,0.8,0.27,0.85    the SAG average carries the scenes before, which last differently in the two sims
 vtx_camera_off_* *  0.12,0.8,0.18,0.84   the SAG average carries the scenes before, which last differently in the two sims
+# The same track raised 10% (place_up, HUD Height) and brought in 10% (place_inset, HUD Inset).
+place_up         *  0.03,0.73,0.12,0.79  the SAG average carries the scenes before, which last differently in the two sims
+place_inset      *  0.13,0.74,0.2,0.79   the SAG average carries the scenes before, which last differently in the two sims
 # The red edge's pulse (ui/canopy.hpp edge_fade) at a random point, as above.
 arena_full_lost  *  0.3,0.97,0.8,1       Simulator: the VRX Pro sim's real-time shot lands at a random point of the screen edge's red pulse
 vtx_camera_off_* *  0.3,0.97,0.8,1       Simulator: the VRX Pro sim's real-time shot lands at a random point of the screen edge's red pulse

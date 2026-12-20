@@ -893,12 +893,19 @@ class OSD : public display::VideoListener {
             float frustum_w = 0.0f, frustum_h = 0.0f;
             float overscan  = 0.0f;
             float s         = 1.0f;      // ui_scale
+            hud_place::Edges place;      // where the HUD sits (ui/hud_place.hpp)
+            // The picture's rectangle, GL pixels from the bottom left (the
+            // clip in force as the canopy is drawn); 0 wide: none known. With
+            // an inset the canopy is cut at the HUD's edges inside it.
+            int clip_x = 0, clip_y = 0, clip_w = 0, clip_h = 0;
             // The panel matrices are handed over unfinished: the canopy needs
             // to insert its own in-plane slant between the model rotation and
             // the view, and the pivot for that slant is a canopy coordinate.
             const float* model_l = nullptr;
             const float* model_r = nullptr;
-            const float* vp      = nullptr;   // view * projection
+            const float* vp      = nullptr;   // view * projection (the left wing's: Frame::vp_l)
+            const float* vp_r    = nullptr;   // the right wing's (Frame::vp_r); nullptr: vp
+            const float* vp_of(bool left) const { return left || !vp_r ? vp : vp_r; }
             bool  video_active = false;
             bool  link_up      = false;
             // Right panel
@@ -959,10 +966,20 @@ class OSD : public display::VideoListener {
             math::Mat4 projection, view, tmp;    // tmp: view * projection
             math::Mat4 model_c, model_l, model_r, model_hud_c;
             math::Mat4 mvp_c, mvp_l, mvp_r, mvp_hud_c;
+            // view * projection, then each wing's move on the screen (HUD
+            // Height, HUD Inset: canopy::place_shift); tmp itself at none.
+            math::Mat4 vp_l, vp_r;
             math::Mat4 model_top, mvp_top;
             float hud_dx = 0.0f, hud_dy = 0.0f, hud_bank = 0.0f;   // the HUD's motion (Dynamic HUD)
             float frustum_h = 0.0f, frustum_w = 0.0f;
             float hud_margin_l = 0.02f, hud_margin_r = 0.02f, hud_margin_b = 0.02f;
+            // Where the canopy sits (DISPLAY > HUD Height, HUD Inset; ui/hud_place.hpp):
+            // its edges as fractions in from the screen's, and its frame in
+            // frustum units - the screen's own at none. Only the wings (canopy,
+            // ARENA, analog) are placed against these; the rest of the HUD stays.
+            hud_place::Placement placement;
+            hud_place::Edges edges;
+            hud_place::World place;
             // The snapshot (frame_take).
             LatencyFrame last_latency_frame{};
             bool  have_latency_frame = false;

@@ -23,7 +23,7 @@ void HudView::arena_theme(int theme) {
 // halves of quads this small, nor an upright box, whose sides showed against
 // the VRX Pro's slant.
 void HudView::arena_quad(lv_layer_t* layer, bool left, float x0, float y0, float x1, float y1, const float* rgb, float alpha) {
-    const ArenaGeometry g(width_, height_, scale_);
+    const ArenaGeometry g(width_, height_, scale_, placement_);
     const QuadMask& mask = quad_mask({g.project(left, x0, y0), g.project(left, x1, y0), g.project(left, x1, y1), g.project(left, x0, y1)});
     if (mask.pixels.empty()) return;
     lv_draw_image_dsc_t image; lv_draw_image_dsc_init(&image);
@@ -37,7 +37,7 @@ void HudView::arena_quad(lv_layer_t* layer, bool left, float x0, float y0, float
 void HudView::arena_panel(lv_layer_t* layer, bool left) {
     const auto& panel = data_.arena_panels[left ? 0 : 1];
     const auto& a = arena_[left ? 0 : 1];
-    const ArenaGeometry g(width_, height_, scale_);
+    const ArenaGeometry g(width_, height_, scale_, placement_);
     if (!a.pixels.empty()) {
         lv_draw_image_dsc_t image; lv_draw_image_dsc_init(&image);
         image.src = &a.image;

@@ -1,5 +1,6 @@
 #pragma once
 #include "font_atlas.hpp"
+#include "ui/hud_place.hpp"
 #include "lvgl.h"
 #include <map>
 #include <set>
@@ -19,6 +20,9 @@ public:
     // is laid out in the canopy frame at this scale (canopy::screen_frame),
     // so a panel's type, rows and rules grow together.
     void set_scale(float scale);
+    // Where the HUD sits (ui/hud_place.hpp): panel() text is laid out in the
+    // canopy frame it makes. Before set_scale.
+    void set_place(const hud_place::Edges& place) { place_ = place; }
     float scale() const { return scale_; }
     // panel() text with the canopy's slant (the default) or without it, as
     // ARENA's panels are drawn (canopy::project_world).
@@ -97,6 +101,7 @@ private:
     int width_, height_;
     bool slant_=true;
     float scale_=1, column_=1;  // column_: one mockup column at scale_, screen units
+    hud_place::Edges place_;
     size_t bytes_ = 0;
     size_t budget_, most_;
     bool warming_ = false, warm_keep_ = false, warm_skipped_ = false;

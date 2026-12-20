@@ -13,11 +13,14 @@ namespace kestrel_ui {
 // Where the ARENA panels sit, as the VRX Pro lays them out (hud/hud_arena.cpp):
 // world units at the canopy's depth, each side seen through its wing's yaw
 // only - not the canopy's slant, which is the canopy's own (hud_canopy.cpp
-// slant_mvp) - at UI scale s.
+// slant_mvp) - at UI scale s; moved whole where the HUD sits
+// (ui/hud_place.hpp; canopy::place_shift, as the canopy's wings).
 struct ArenaGeometry {
     int width = 0, height = 0;
     float s = 1, fw = 0, fh = 0;
-    ArenaGeometry(int w, int h, float scale) : width(w), height(h), s(scale) {
+    hud_place::Edges edges;
+    ArenaGeometry(int w, int h, float scale, hud_place::Placement place = {})
+        : width(w), height(h), s(scale), edges(hud_place::edges(place)) {
         fh = std::tan(0.785f / 2) * 3.2f;
         fw = fh * w / h;
     }
@@ -31,7 +34,7 @@ struct ArenaGeometry {
     float content_x(bool left) const { return left ? -fw + 0.34f : fw - 0.34f; }
     float content_y() const { return -fh + 0.04f + 0.15f + 0.04f * s; }
     float bar_x(bool left) const { return left ? content_x(true) : content_x(false) - arena::kBarWidth * s; }
-    canopy::Point project(bool left, float x, float y) const { return canopy::project_world(width, height, left, x, y, s, false); }
+    canopy::Point project(bool left, float x, float y) const { return canopy::project_world(width, height, left, x, y, s, false, edges); }
     // A world point in the canopy mockup's units, for PerspectiveText::panel.
     std::array<float, 2> mockup(bool left, float x, float y) const {
         const auto f = canopy::screen_frame(width, height, s);
@@ -50,8 +53,11 @@ struct ArenaGeometry {
         const int margin = std::max(4, height / 135);
         const int t = std::clamp(int(std::floor(top)) - margin, 0, height - 1);
         int l, r;
-        if (left) { l = 0; r = std::clamp(int(std::ceil(b)) + margin, 1, width / 2); }
-        else { l = std::clamp(int(std::floor(a)) - margin, width / 2, width - 1); r = width; }
+        // From the HUD's edge: the frame clips what is past it, as the VRX
+        // Pro's scissor does (hud/osd_frame.cpp).
+        const int edge_l = int(std::floor(width * edges.left)), edge_r = width - int(std::floor(width * edges.right));
+        if (left) { l = edge_l; r = std::clamp(int(std::ceil(b)) + margin, l + 1, width / 2); }
+        else { l = std::clamp(int(std::floor(a)) - margin, width / 2, edge_r - 1); r = edge_r; }
         return {uint32_t(l), uint32_t(t), uint32_t(r - l), uint32_t(height - t),
                 left ? hud_ipc::Role::LeftWing : hud_ipc::Role::RightWing};
     }

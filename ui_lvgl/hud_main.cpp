@@ -17,6 +17,7 @@ void stop(int) { stopped = 1; }
 int main(int argc, char** argv) {
     try {
         int ipc = -1, width = 0, height = 0, scale = 10, arena = 0; std::string assets;
+        hud_place::Placement place;
         for (int i = 1; i < argc; ++i) {
             const std::string key = argv[i]; if (++i == argc) throw std::runtime_error("Missing HUD option");
             if (key == "--ipc-fd") ipc = std::stoi(argv[i]);
@@ -25,9 +26,12 @@ int main(int argc, char** argv) {
             else if (key == "--assets") assets = argv[i];
             else if (key == "--scale") scale = std::stoi(argv[i]);
             else if (key == "--arena") arena = std::stoi(argv[i]);
+            else if (key == "--inset") place.inset = std::stoi(argv[i]);
+            else if (key == "--lift") place.height = std::stoi(argv[i]);
             else throw std::runtime_error("Unknown HUD option");
         }
-        if (ipc < 0 || width < 640 || width > 4096 || height < 360 || height > 2160 || assets.empty() || scale < 5 || scale > 20 || arena < 0 || arena > 1)
+        if (ipc < 0 || width < 640 || width > 4096 || height < 360 || height > 2160 || assets.empty() || scale < 5 || scale > 20 || arena < 0 || arena > 1 ||
+            !hud_place::valid_inset(place.inset) || !hud_place::valid_height(place.height))
             throw std::runtime_error("Invalid HUD setup arguments");
         std::setvbuf(stdout, nullptr, _IOLBF, 0);
         struct sigaction action{}; action.sa_handler = stop; sigemptyset(&action.sa_mask);
@@ -45,7 +49,7 @@ int main(int argc, char** argv) {
                 #else
                 constexpr auto style = kestrel_ui::HudStyle::Canopy;
                 #endif
-                auto renderer = kestrel_ui::make_hud_renderer(style, width, height, assets, scale, arena != 0);
+                auto renderer = kestrel_ui::make_hud_renderer(style, width, height, assets, scale, arena != 0, place);
                 auto& view = *renderer;
                 using namespace kestrel_ui::hud_ipc;
                 while (!stopped && !send(ipc, Type::Hello, 0, encode(view.layout()))) { pollfd p{ipc, POLLOUT, 0}; ::poll(&p, 1, 100); }

@@ -22,10 +22,36 @@ bool spot_of(const std::string& key, canopy::Slot& slot) {
             if (key == canopy::setting_key(side, canopy::Slot(i))) { slot = canopy::Slot(i); return true; }
     return false;
 }
+// The canopy's place on the screen (ui/hud_place.hpp) and its size (DISPLAY >
+// UI Scaling, in percent here: 100 is 1.0x): a number in its range, on its steps.
+struct Place { const char* key; int min, max, step; };
+constexpr Place kPlaces[] = {{"hud_height", hud_place::kHeightMin, hud_place::kHeightMax, hud_place::kStep},
+                             {"hud_inset", hud_place::kInsetMin, hud_place::kInsetMax, hud_place::kStep},
+                             {"ui_scale", 50, 200, 10}};
+const Place* place_of(const std::string& key) {
+    for (const Place& p : kPlaces) if (key == p.key) return &p;
+    return nullptr;
+}
+bool place_value(const Place& p, const std::string& value) {
+    if (value.empty() || value.size() > 4) return false;
+    size_t used = 0;
+    int v = 0;
+    try { v = std::stoi(value, &used); } catch (...) { return false; }
+    return used == value.size() && v >= p.min && v <= p.max && (v - p.min) % p.step == 0;
+}
+// What the settings file keeps for a value: UI Scaling as its scale ("1.5"),
+// the rest as given.
+std::string stored(const std::string& key, const std::string& value) {
+    if (key != "ui_scale") return value;
+    const int v = std::stoi(value);
+    return std::to_string(v / 100) + "." + std::to_string(v % 100 / 10);
+}
 MadeSetting<std::string> setting_of(const std::string& key) {
     for (int side = 0; side < 2; ++side)
         for (int i = 0; i < canopy::kSlots; ++i)
             if (key == canopy::setting_key(side, canopy::Slot(i))) return hud::setting::canopy_slot(side, canopy::Slot(i));
+    if (key == "ui_scale") return {key, "1.0"};
+    if (place_of(key)) return {key, "0"};
     return {key, ""};
 }
 // A whole file, written safely: a .tmp renamed over it.
@@ -57,10 +83,12 @@ bool parse(const std::string& text, std::vector<std::pair<std::string, std::stri
             continue;
         }
         canopy::Slot slot;
-        if (!spot_of(key, slot)) { error = "not a setting the configurator can change: " + key; return false; }
+        const Place* place = place_of(key);
+        if (!place && !spot_of(key, slot)) { error = "not a setting the configurator can change: " + key; return false; }
         if (!seen.insert(key).second) { error = "given twice: " + key; return false; }
         bool ok = value == "default";
-        if (!ok) canopy::field_from_id(value, canopy::slot_kind(slot), &ok);
+        if (!ok && place) ok = place_value(*place, value);
+        else if (!ok) canopy::field_from_id(value, canopy::slot_kind(slot), &ok);
         if (!ok) { error = key + " does not take " + value; return false; }
         out.emplace_back(key, value);
     }
@@ -75,6 +103,13 @@ std::string snapshot(const UiPreferences& p) {
             const auto slot = canopy::Slot(i);
             s += canopy::setting_key(side, slot) + ": " + canopy::field_id(p.canopy_layout.at(side, slot)) + "\n";
         }
+    // The canopy's place and size, and each one's range: "range.<key>: min,max,step".
+    s += std::string("hud_height: ") + std::to_string(p.hud_height) + "\n";
+    s += std::string("hud_inset: ") + std::to_string(p.hud_inset) + "\n";
+    s += std::string("ui_scale: ") + std::to_string(p.ui_scale * 10) + "\n";
+    for (const Place& pl : kPlaces)
+        s += std::string("range.") + pl.key + ": " + std::to_string(pl.min) + "," + std::to_string(pl.max) + "," +
+             std::to_string(pl.step) + "\n";
     for (const auto& [kind, name] : {std::pair{canopy::Kind::Figure, "figure"}, std::pair{canopy::Kind::Track, "track"},
                                      std::pair{canopy::Kind::Row, "row"}}) {
         s += std::string("fields.") + name + ": ";
@@ -119,7 +154,7 @@ bool Watcher::poll(uint64_t now_us) {
     for (const auto& [key, value] : changes) {
         const auto setting = setting_of(key);
         if (value == "default") settings_.remove(setting);
-        else settings_.set(setting, value);
+        else settings_.set(setting, stored(key, value));
     }
     settings_.flush();   // the unit may be switched off as soon as the page says done
     std::printf("configurator: %zu setting%s changed\n", changes.size(), changes.size() == 1 ? "" : "s");

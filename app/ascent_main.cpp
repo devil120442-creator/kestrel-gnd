@@ -873,7 +873,8 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         // until the UI has finished drawing them.
         const auto hud_executable=std::filesystem::read_symlink("/proc/self/exe").parent_path() /
             (o.vector ? "kestrel-hud-vector" : "kestrel-hud");
-        kestrel_ui::HudClient hud(ui_w,ui_h,o.assets,hud_executable.string(),model.ui_scale,model.arena_style()!=0);
+        kestrel_ui::HudClient hud(ui_w,ui_h,o.assets,hud_executable.string(),model.ui_scale,model.arena_style()!=0,
+                                  model.hud_placement());
         kestrel_ui::View view(controller, ui_w, ui_h, o.assets, &hud);
         // The HUD overlay track of each FPV recording (app/overlay_recording.hpp),
         // the same as the VRX Pro's: the View's layers into the recorder's file.
@@ -954,7 +955,13 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             const auto now = kestrel_ui::monotonic_us();
             if (configurator && configurator->poll(now)) {
                 auto p = model.preferences();
-                try { p.canopy_layout = kestrel_ui::load_preferences(settings).canopy_layout; model.set_preferences(p); }
+                try {
+                    // What the configurator sets: the canopy's spots, its place and its size.
+                    const auto set = kestrel_ui::load_preferences(settings);
+                    p.canopy_layout = set.canopy_layout; p.hud_height = set.hud_height; p.hud_inset = set.hud_inset;
+                    p.ui_scale = set.ui_scale;
+                    model.set_preferences(p);
+                }
                 catch (const std::exception& error) { fprintf(stderr, "configurator: %s\n", error.what()); }
                 configurator->publish(model.preferences());
             }

@@ -345,7 +345,8 @@ void Model::set_setting(const std::string& id, int value) {
 void Model::set_preferences(const UiPreferences& p) {
     if (p.theme < 0 || p.theme >= hud_theme_count() || p.hud < 0 || p.hud > 3 || p.fps < 1 || p.fps > 60 || p.clock<0 || p.clock>4 || p.dynamic<0 || p.dynamic>3 || p.ui_scale<5 || p.ui_scale>20 ||
         p.battery<0 || p.battery>1 || p.battery_cells<0 || p.battery_cells>6 ||
-        p.voltage_offset_mv<-1000 || p.voltage_offset_mv>1500 || (p.voltage_offset_mv%50)!=0)
+        p.voltage_offset_mv<-1000 || p.voltage_offset_mv>1500 || (p.voltage_offset_mv%50)!=0 ||
+        !hud_place::valid_height(p.hud_height) || !hud_place::valid_inset(p.hud_inset))
         throw std::invalid_argument("Invalid UI preferences");
     for (int side = 0; side < 2; ++side)
         for (int i = 0; i < canopy::kSlots; ++i) {
@@ -358,7 +359,7 @@ void Model::set_preferences(const UiPreferences& p) {
     theme = p.theme; fps = p.fps; key_repeat = p.repeat; show_hud = p.hud != 0; if (p.hud) hud_overlay = p.hud; hud_warnings = p.hud_warnings; per_cell = p.per_cell;
     clock=p.clock;
     bf_osd=p.bf_osd;debug=p.debug;dynamic=p.dynamic;
-    ui_scale=p.ui_scale; link_edge_warning=p.link_edge_warning; fps_counter=p.fps_counter;
+    ui_scale=p.ui_scale; hud_height=p.hud_height; hud_inset=p.hud_inset; link_edge_warning=p.link_edge_warning; fps_counter=p.fps_counter;
     battery=p.battery; battery_cells=p.battery_cells; voltage_offset_mv=p.voltage_offset_mv;
     beeps=p.beeps & kBeepAll; supply_warning=p.supply_warning; rec_indicator=p.rec_indicator; rec_on_arm=p.rec_on_arm; startup_beep=p.startup_beep;
 }

@@ -97,6 +97,8 @@ struct Scene {
     std::vector<std::pair<std::pair<int, int>, const char*>> bf_text;   // {row, col}, text
     // SYSTEM > Debug's figures on, its figures as given (ui/resources.hpp).
     bool resources = false;
+    // DISPLAY > HUD Height and HUD Inset, percent (ui/hud_place.hpp).
+    int hud_height = 0, hud_inset = 0;
     const char* ui_rate = "60 FPS  MAX 4.2 MS";
     Resources res;
     int settle_ms = 2250;  // when the picture is taken, from the scene's start

@@ -159,6 +159,10 @@ bool OSD::frame_begin(Frame& f) {
     hud_margin_l = 0.02f;
     hud_margin_r = 0.02f;
     hud_margin_b = 0.02f;
+    // HUD Height and HUD Inset move the frame those margins are from.
+    f.placement = {prefs_.hud_inset, prefs_.hud_height};
+    f.edges = hud_place::edges(f.placement);
+    f.place = hud_place::world(frustum_w, frustum_h, f.placement);
     return true;
 }
 
@@ -170,9 +174,14 @@ void OSD::frame_timers() {
     // A layout from the fpvOS configurator: the canopy's spots, taken at once.
     if (configurator_ && configurator_->poll(get_time_us())) {
         try {
-            const canopy::Layout layout = kestrel_ui::load_preferences(settings_, hud_defaults()).canopy_layout;
+            // What the configurator sets: the canopy's spots, its place and its
+            // size (UI Scaling, taken as the menu takes it: osd_ui.cpp ui_save).
+            const kestrel_ui::UiPreferences set = kestrel_ui::load_preferences(settings_, hud_defaults());
             pthread_mutex_lock(&osd_mutex);
-            prefs_.canopy_layout = layout;
+            prefs_.canopy_layout = set.canopy_layout;
+            prefs_.hud_height = set.hud_height;
+            prefs_.hud_inset = set.hud_inset;
+            if (prefs_.ui_scale != set.ui_scale) { prefs_.ui_scale = set.ui_scale; osd_vars.ui_scale = set.ui_scale / 10.0f; }
             pthread_mutex_unlock(&osd_mutex);
         } catch (const std::exception& e) {
             fprintf(stderr, "configurator: %s\n", e.what());
@@ -560,6 +569,21 @@ void OSD::frame_wings(Frame& f) {
     // first and the bank after it, so the bank stays a view-plane tilt - the
     // whole HUD leans as one with the horizon, rather than each panel rolling
     // about its own yawed axis.
+    // Where the HUD sits (HUD Height, HUD Inset): each wing moved whole on the
+    // screen, after its perspective - in from its side, up from the bottom -
+    // as the AR9311s move theirs (canopy::project_world's place_shift). A
+    // translation after the projection, in clip units (the screen 2 wide and
+    // high), of the picture Picture Size leaves.
+    {
+        const float pic = dev ? dev->picture_scale() / 100.0f : 1.0f;
+        for (int side = 0; side < 2; ++side) {
+            math::Mat4 shift;
+            math::rotateY(shift, 0.0f);
+            shift[12] = 2.0f * pic * (side == 0 ? f.edges.left : -f.edges.right);
+            shift[13] = 2.0f * pic * f.edges.bottom;
+            math::multiply(side == 0 ? f.vp_l : f.vp_r, tmp, shift);
+        }
+    }
     {
         math::Mat4 bank_m;
         math::rotateZ(bank_m, hud_bank);
@@ -577,14 +601,14 @@ void OSD::frame_wings(Frame& f) {
                              std::max(ui_open_[1], ui_band_) * 0.9f * frustum_h;
         model_l[12] = hud_dx;
         model_l[13] = hud_dy + lift_l;
-        math::multiply(mvp_l, model_l, tmp);
+        math::multiply(mvp_l, model_l, f.vp_l);
 
         math::Mat4 yaw_r;
         math::rotateY(yaw_r, -0.26f);
         math::multiply(model_r, yaw_r, bank_m);
         model_r[12] = hud_dx;
         model_r[13] = hud_dy + lift_r;
-        math::multiply(mvp_r, model_r, tmp);
+        math::multiply(mvp_r, model_r, f.vp_r);
     }
 }
 

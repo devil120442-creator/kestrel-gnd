@@ -422,9 +422,11 @@ void OSD::draw_menu(Frame& f) {
         geo.frustum_h = frustum_h;
         geo.overscan  = 0.02f;
         geo.s         = s;
+        geo.place     = f.edges;   // the blades' names where the blades are
         geo.model_l   = model_l;
         geo.model_r   = model_r;
-        geo.vp        = tmp;
+        geo.vp        = f.vp_l;
+        geo.vp_r      = f.vp_r;
         draw_canopy_ui(screen_w, screen_h, geo);
         canvas_->set_fade(1.0f);
     }

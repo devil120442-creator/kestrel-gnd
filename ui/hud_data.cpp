@@ -92,7 +92,7 @@ HudData Controller::hud_data(uint64_t now,bool recording_snapshot) const {
     if(!recording_snapshot && m.scene==SceneMode::GalleryPlayback) {
         auto data=m.backend.playback_hud?*m.backend.playback_hud:HudData{};
         data.enabled=m.hud_visible();data.show_status=false;
-        data.theme=m.theme;data.text_scale=m.ui_scale;
+        data.theme=m.theme;data.text_scale=m.ui_scale;data.placement=m.hud_placement();
         return data;
     }
     const auto& t = m.backend.vrx;
@@ -104,7 +104,7 @@ HudData Controller::hud_data(uint64_t now,bool recording_snapshot) const {
     // as the VRX Pro draws it; the alarms still need them fresh.
     const bool flight_heard = f.stamp_us != 0;
     HudData data;
-    data.text_scale=m.ui_scale;
+    data.text_scale=m.ui_scale; data.placement=m.hud_placement();
     data.enabled = recording_snapshot || (m.hud_visible() && (m.show_hud || m.menu_open)); data.theme = m.theme; data.simulated = m.simulated;
     if (!data.enabled) { data.show_status = false; return data; }
     data.show_status = m.show_status(now); data.status = m.status(now);

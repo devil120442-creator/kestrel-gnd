@@ -280,8 +280,9 @@ int main(int argc, char** argv) {
         controller.key(Key::Enter); controller.key(Key::Down); check(model.theme == 2, "Theme preview");
         model.tab = 2; controller.key(Key::Enter);
         check(model.theme == 1 && model.stage == MenuStage::Browse, "Changing rows during editing cancels; it cannot activate another action");
-        model.tab = 3; model.selected = 3; controller.key(Key::Down);
-        check(model.selected == 5, "Navigation skips the ADVANCED group heading");
+        // (No Signal, the row before the heading: after UI Scaling, HUD Height and HUD Inset.)
+        model.tab = 3; model.selected = 5; controller.key(Key::Down);
+        check(model.selected == 7, "Navigation skips the ADVANCED group heading");
         model.selected = 1; controller.key(Key::Enter);
         check(model.stage == MenuStage::Browse, "Unavailable controls cannot start editing");
         model.tab = 2; model.selected = 0; controller.key(Key::Enter); controller.key(Key::Up); controller.key(Key::Enter);

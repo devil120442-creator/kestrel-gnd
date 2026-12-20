@@ -105,6 +105,8 @@ UiPreferences load_preferences(Settings& s, const UiPreferences& defaults) {
         const float v = s.get(ui_scale);
         if (std::isfinite(v)) p.ui_scale = std::clamp(int(std::lround(v * 10)), 5, 20);
     }
+    if (has(s, hud_height)) { const int v = s.get(hud_height); if (hud_place::valid_height(v)) p.hud_height = v; }
+    if (has(s, hud_inset)) { const int v = s.get(hud_inset); if (hud_place::valid_inset(v)) p.hud_inset = v; }
     if (has(s, fps_counter)) p.fps_counter = s.get(fps_counter);
     static_assert(beeps.def == kBeepDefault, "ALERTS' sounds by default, in the settings as in the model");
     if (has(s, beeps)) { const int v = s.get(beeps); if (v >= 0 && v <= kBeepAll) p.beeps = v; }
@@ -159,6 +161,8 @@ void store_preferences(Settings& s, const UiPreferences& p, const UiPreferences&
     put(hud_debug, p.debug, p.debug != d.debug);
     put(link_edge_warning, p.link_edge_warning, p.link_edge_warning != d.link_edge_warning);
     put(ui_scale, p.ui_scale / 10.0f, p.ui_scale != d.ui_scale);
+    put(hud_height, p.hud_height, p.hud_height != d.hud_height);
+    put(hud_inset, p.hud_inset, p.hud_inset != d.hud_inset);
     put(fps_counter, p.fps_counter, p.fps_counter != d.fps_counter);
     put(beeps, p.beeps, p.beeps != d.beeps);
     put(startup_beep, p.startup_beep, p.startup_beep != d.startup_beep);

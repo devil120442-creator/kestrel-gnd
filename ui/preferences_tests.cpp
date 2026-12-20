@@ -49,6 +49,7 @@ int main() {
         p.canopy_layout.at(0, canopy::Slot::Small2) = canopy::Field::Altitude;
         p.canopy_layout.at(1, canopy::Slot::Big) = canopy::Field::None;
         p.canopy_layout.at(1, canopy::Slot::Row2) = canopy::Field::FlightRow;
+        p.hud_height = -6; p.hud_inset = 12;
         {
             Settings s; s.load(conf); store_preferences(s, p); s.flush();
             Settings back; back.load(conf);
@@ -65,6 +66,15 @@ int main() {
                   back.get(hud::setting::canopy_slot(1, canopy::Slot::Big)) == "none" &&
                   back.text(hud::setting::canopy_slot(0, canopy::Slot::Big)).empty(),
                   "The canopy's spots: canopy_<side>_<spot>, a field's id, defaults left out");
+        }
+        {   // The HUD's place: what the file holds, if it is a value the menu has; else none.
+            write(conf, "hud_height: 7\nhud_inset: 40\n");
+            Settings s; s.load(conf);
+            check(load_preferences(s).hud_height == 0 && load_preferences(s).hud_inset == 0,
+                  "HUD Height and Inset off the step or out of range read as none");
+            write(conf, "hud_height: -20\nhud_inset: 20\n");
+            Settings t; t.load(conf);
+            check(load_preferences(t).hud_height == -20 && load_preferences(t).hud_inset == 20, "...the ends of the ranges taken");
         }
         {   // A file saved before Startup Tone existed (beeps but no startup_beep): the tone on.
             write(conf, "beeps: 10\n");
@@ -176,6 +186,15 @@ int main() {
             check(!parse("canopy_left_big: speed\ncanopy_left_big: current\n", c, why), "A key given twice refused");
             check(!parse("format: 2\ncanopy_left_big: speed\n", c, why), "A newer format refused");
             check(!parse("", c, why), "An empty request refused");
+            check(parse("hud_height: 6\nhud_inset: 10\n", c, why) && c.size() == 2, "The HUD's place: height and inset");
+            check(parse("hud_height: -20\nhud_inset: default\n", c, why), "...the lowest height, the inset back to none");
+            check(!parse("hud_height: 22\n", c, why) && !parse("hud_inset: 3\n", c, why) && !parse("hud_inset: -2\n", c, why) &&
+                      !parse("hud_height: 4x\n", c, why) && !parse("hud_height: \n", c, why),
+                  "...out of range, off the step, or not a number refused");
+            check(parse("ui_scale: 150\n", c, why) && parse("ui_scale: 50\n", c, why) && parse("ui_scale: 200\n", c, why) &&
+                      parse("ui_scale: default\n", c, why), "UI Scaling, in percent: 0.5x .. 2.0x, and back to 1.0x");
+            check(!parse("ui_scale: 155\n", c, why) && !parse("ui_scale: 40\n", c, why) && !parse("ui_scale: 210\n", c, why) &&
+                      !parse("ui_scale: 1.5\n", c, why), "...off its steps of 10, out of range, or not whole refused");
             const std::string rc = std::string(dir.data()) + "/rc";
             write(conf, "");
             Settings s; s.load(conf);
@@ -184,6 +203,32 @@ int main() {
             std::ifstream cur(rc + "/current"); std::string all((std::istreambuf_iterator<char>(cur)), {});
             check(all.find("canopy_right_big: speed\n") != std::string::npos && all.find("fields.row: flight,") != std::string::npos,
                   "current: every spot and the fields each kind takes");
+            check(all.find("hud_height: 0\n") != std::string::npos && all.find("hud_inset: 0\n") != std::string::npos &&
+                      all.find("range.hud_height: -20,20,2\n") != std::string::npos &&
+                      all.find("range.hud_inset: 0,20,2\n") != std::string::npos,
+                  "current: the HUD's place, and its ranges");
+            check(all.find("ui_scale: 100\n") != std::string::npos && all.find("range.ui_scale: 50,200,10\n") != std::string::npos,
+                  "current: UI Scaling, in percent, and its range");
+            write(rc + "/set", "hud_height: 8\nhud_inset: 4\nui_scale: 150\n");
+            check(w.poll(200000), "The HUD's place taken");
+            {
+                Settings back; back.load(conf);
+                const UiPreferences q = load_preferences(back);
+                check(q.hud_height == 8 && q.hud_inset == 4 && q.ui_scale == 15, "...and in the file at once, UI Scaling as 1.5x");
+                w.publish(q);
+                std::ifstream cur2(rc + "/current"); std::string now((std::istreambuf_iterator<char>(cur2)), {});
+                check(now.find("hud_height: 8\n") != std::string::npos && now.find("hud_inset: 4\n") != std::string::npos &&
+                          now.find("ui_scale: 150\n") != std::string::npos,
+                      "...and current says so");
+            }
+            write(rc + "/set", "hud_height: default\nhud_inset: default\nui_scale: default\n");
+            check(w.poll(500000), "All back to the defaults");
+            {
+                Settings back; back.load(conf);
+                check(load_preferences(back) == UiPreferences{}, "...gives the defaults again");
+                w.publish(load_preferences(back));
+                unlink((rc + "/result").c_str());   // as the updater takes it
+            }
             write(rc + "/set", "canopy_right_big: altitude\n");
             check(w.poll(1000000) && !exists(rc + "/set") && !exists(rc + "/result"), "A request taken, answered once published");
             Settings back; back.load(conf);

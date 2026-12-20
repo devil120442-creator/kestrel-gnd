@@ -12,7 +12,12 @@
 //   result   this app's answer to it: "ok", or "error: <why>".
 //
 // Only the keys listed here can be set, each to a value it takes: anything
-// else refuses the whole request, and nothing of it is applied.
+// else refuses the whole request, and nothing of it is applied. They are the
+// canopy's spots (canopy_<side>_<spot>: a field's id), its place on the
+// screen (hud_height, hud_inset) and its size (ui_scale, DISPLAY > UI Scaling:
+// 100 is 1.0x): each a number of percent in the range `current` gives as
+// "range.<key>: min,max,step". A configurator that finds no hud_height (or
+// ui_scale) in `current` talks to a receiver from before them.
 #include "base/settings.hpp"
 #include "ui/model.hpp"
 #include <cstdint>
@@ -33,8 +38,9 @@ inline constexpr size_t kMaxRequest = 4096;
 // once, with a value it takes ("default": the receiver's own). False and why
 // on the first that is not.
 bool parse(const std::string& text, std::vector<std::pair<std::string, std::string>>& out, std::string& error);
-// The configurator's view of `p`: the format, each key and its value, then
-// the fields each kind of spot takes ("fields.figure: voltage,current,...").
+// The configurator's view of `p`: the format, each key and its value, the
+// HUD place's ranges, then the fields each kind of spot takes
+// ("fields.figure: voltage,current,...").
 std::string snapshot(const UiPreferences& p);
 
 class Watcher {

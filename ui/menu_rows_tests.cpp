@@ -113,16 +113,29 @@ int main() {
         // DISPLAY: the VRX Pro's rows as its menu had them, the AR9311s' as theirs.
         DisplayCaps vrx_screen{true, true, true};
         check(names(display_rows(p, vrx_screen)) == "Theme, Background Video, Picture Size, UI Scaling, "
-                                                    "No Signal, ADVANCED, Screen Mode, Refresh Sync, Sync Margin, Frame Mode",
+                                                    "HUD Height, HUD Inset, No Signal, ADVANCED, Screen Mode, Refresh Sync, Sync Margin, Frame Mode",
               "The VRX Pro's DISPLAY tab, in its order");
         vrx_screen.sync_margin = false;
         check(!find(display_rows(p, vrx_screen), "sync_margin"), "Sync Margin only with Refresh Sync on");
         const auto screen = display_rows(p, DisplayCaps{});
-        check(names(screen) == "Theme, Background Video, Picture Size, UI Scaling, ADVANCED, Screen Mode, Frame Mode",
+        check(names(screen) == "Theme, Background Video, Picture Size, UI Scaling, HUD Height, HUD Inset, ADVANCED, "
+                               "Screen Mode, Frame Mode",
               "The AR9311s' DISPLAY tab, in its order");
         check(find(screen, "ADVANCED")->heading && find(screen, "screen_mode")->external, "A heading, and the screen's own rows");
         check(find(screen, "ui_scale")->value == "1.0x" && find(screen, "ui_scale")->options.size() == 16, "UI Scaling 0.5x .. 2.0x");
-        for (const char* id : {"theme", "ui_scale"}) {
+        // HUD Height and HUD Inset (ui/hud_place.hpp): in steps of 2%, none by default.
+        check(find(screen, "hud_height")->value == "0%" && find(screen, "hud_height")->options.size() == 21 &&
+              find(screen, "hud_height")->options.front() == "DOWN 20%" && find(screen, "hud_height")->options.back() == "UP 20%",
+              "HUD Height DOWN 20% .. UP 20%, at 0%");
+        check(find(screen, "hud_inset")->value == "OFF" && find(screen, "hud_inset")->options.size() == 11 &&
+              find(screen, "hud_inset")->options.back() == "20%", "HUD Inset OFF .. 20%, OFF");
+        {
+            UiPreferences q = p;
+            check(set_display_choice(q, "hud_height", 13) && q.hud_height == 6, "HUD Height's 14th choice: up 6%");
+            check(set_display_choice(q, "hud_inset", 5) && q.hud_inset == 10, "HUD Inset's 6th choice: 10%");
+            check(!set_display_choice(q, "hud_height", -1) && q.hud_height == 6, "HUD Height has no choice before its first");
+        }
+        for (const char* id : {"theme", "ui_scale", "hud_height", "hud_inset"}) {
             const MenuRow* row = find(screen, id);
             for (int c = 0; c < int(row->options.size()); ++c) {
                 UiPreferences q = p;

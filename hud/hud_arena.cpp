@@ -3,6 +3,7 @@
 // is every receiver's (ui/arena.hpp): this fills it in from the VRX Pro's own
 // readings and draws it.
 #include "hud/osd_detail.hpp"
+#include "hud/frame_clip.hpp"
 #include "ui/arena.hpp"
 
 namespace {
@@ -100,6 +101,11 @@ void OSD::draw_arena_left(Frame& f) {
     const float y0 = -f.frustum_h + f.content_margin + f.slant_offset_y + f.bar_h_offset;
 
     // --- BOTTOM LEFT: Health-Bar Latency & Stats ---
+    // HUD Inset: the panel's ground, past the screen's edge on purpose, cut at
+    // the HUD's edge instead (hud/frame_clip.hpp), as on the AR9311s.
+    hud::EdgeClip edge{f.edges};
+    hud::picture_clip(dev.get(), f.screen_w, f.screen_h, edge);
+    const hud::FrameClip<hud::EdgeClip> frame_clip(*canvas_, edge);
     canvas_->set_transform(f.mvp_l);
     // 0.95, not 0.8: over a bright FPV feed the wing panels washed out. Their
     // gradient still fades towards the screen edge, so this raises the strong
@@ -117,6 +123,9 @@ void OSD::draw_arena_right(Frame& f) {
     const float outer_x = f.rx + f.panel_width - f.hud_margin_r;
 
     // --- BOTTOM RIGHT: AR803x RF Link Stats ---
+    hud::EdgeClip edge{f.edges};
+    hud::picture_clip(dev.get(), f.screen_w, f.screen_h, edge);
+    const hud::FrameClip<hud::EdgeClip> frame_clip(*canvas_, edge);
     canvas_->set_transform(f.mvp_r);
     canvas_->hex_panel(f.bg_rx, f.panel_bottom_y, f.panel_width, f.panel_height, 0.95f, f.bg_r, f.bg_g, f.bg_b, true);
     draw_bars(*canvas_, f.arena.right, outer_x - kestrel_ui::arena::kBarWidth * s, y0, s, true);

@@ -4,6 +4,7 @@
 #include "system/gnd/analog_options.hpp"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 
 namespace kestrel_ui {
 namespace {
@@ -143,12 +144,18 @@ std::vector<MenuRow> hud_rows(const UiPreferences& p, const HudCaps& caps) {
 int display_choice(const UiPreferences& p, const std::string& id) {
     if (id == "theme") return p.theme;
     if (id == "ui_scale") return p.ui_scale - 5;
+    if (id == "hud_height") return (p.hud_height - hud_place::kHeightMin) / hud_place::kStep;
+    if (id == "hud_inset") return (p.hud_inset - hud_place::kInsetMin) / hud_place::kStep;
     return -1;
 }
 
 bool set_display_choice(UiPreferences& p, const std::string& id, int v) {
     if (id == "theme" && v >= 0 && v < hud_theme_count()) p.theme = v;
     else if (id == "ui_scale" && v >= 0 && v <= 15) p.ui_scale = v + 5;
+    else if (id == "hud_height" && v >= 0 && hud_place::valid_height(hud_place::kHeightMin + v * hud_place::kStep))
+        p.hud_height = hud_place::kHeightMin + v * hud_place::kStep;
+    else if (id == "hud_inset" && v >= 0 && hud_place::valid_inset(hud_place::kInsetMin + v * hud_place::kStep))
+        p.hud_inset = hud_place::kInsetMin + v * hud_place::kStep;
     else return false;
     return true;
 }
@@ -294,6 +301,16 @@ std::vector<MenuRow> display_rows(const UiPreferences& p, const DisplayCaps& cap
     rows.push_back(external("picture_size", "Picture Size", "Shrink the whole picture if your optics clip the edges."));
     rows.push_back(choice("ui_scale", "UI Scaling", display_choice(p, "ui_scale"), std::move(scales),
         "Size of the HUD's type and the menu's contents. The panels stay put."));
+    std::vector<std::string> heights, insets;
+    for (int v = hud_place::kHeightMin; v <= hud_place::kHeightMax; v += hud_place::kStep)
+        heights.push_back(v == 0 ? "0%" : (v > 0 ? "UP " : "DOWN ") + std::to_string(std::abs(v)) + "%");
+    for (int v = hud_place::kInsetMin; v <= hud_place::kInsetMax; v += hud_place::kStep)
+        insets.push_back(v == 0 ? "OFF" : std::to_string(v) + "%");
+    rows.push_back(choice("hud_height", "HUD Height", display_choice(p, "hud_height"), std::move(heights),
+        "Move the HUD up or down the screen, in steps of 2% of its height. What is at the top stays on the screen."));
+    rows.push_back(choice("hud_inset", "HUD Inset", display_choice(p, "hud_inset"), std::move(insets),
+        "Bring the HUD in from the screen's edges, towards the centre, for optics that cut the edges off. "
+        "Nothing changes size: Picture Size shrinks the whole picture instead."));
     if (caps.no_signal) rows.push_back(external("no_signal", "No Signal", "What the screen shows when the video stops."));
     MenuRow advanced; advanced.id = advanced.name = "ADVANCED"; advanced.heading = true;
     rows.push_back(advanced);
