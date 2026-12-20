@@ -261,9 +261,25 @@ int main() {
                   "Split in the 3 s after the disarm: the new file stops");
             RecordOnArm failed;   // the recorder would not start
             failed.update(0, 1, true, false, "");
-            check(failed.update(2500, 1, true, false, "") == A::None && failed.update(2600, 1, true, true, "d.mp4") == A::None &&
-                  failed.update(2700, 0, true, true, "d.mp4") == A::None && failed.update(9000, 0, true, true, "d.mp4") == A::None,
-                  "A start that never opened a file claims no later one");
+            check(failed.update(1999, 1, true, false, "") == A::None && failed.update(2000, 1, true, false, "") == A::Start && failed.starts() == 2 &&
+                  failed.update(4000, 1, true, false, "") == A::Start && failed.update(6000, 1, true, false, "") == A::Start &&
+                  failed.starts() == RecordOnArm::kStarts && failed.update(7000, 1, true, false, "") == A::None,
+                  "A start that opened no file in 2 s is asked again while armed");
+            check(failed.update(8000, 1, true, false, "") == A::None && failed.update(10000, 1, true, false, "") == A::None &&
+                  failed.update(10100, 1, true, true, "d.mp4") == A::None && failed.update(10200, 0, true, true, "d.mp4") == A::None &&
+                  failed.update(15000, 0, true, true, "d.mp4") == A::None,
+                  "Given up after its last repeat: it claims no later recording");
+            RecordOnArm late;   // refused at the arming, taken at the repeat
+            late.update(0, 1, true, false, "");
+            check(late.update(2000, 1, true, false, "") == A::Start && late.update(2100, 1, true, true, "e.mp4") == A::None &&
+                  late.file() == "e.mp4" && late.update(3000, 0, true, true, "e.mp4") == A::None &&
+                  late.update(6000, 0, true, true, "e.mp4") == A::Stop,
+                  "A repeat that starts is the arming's recording: it stops 3 s after the disarm");
+            RecordOnArm landed;   // disarmed before the repeat was due
+            landed.update(0, 1, true, false, "");
+            check(landed.update(1000, 0, true, false, "") == A::None && landed.update(2000, 0, true, false, "") == A::None &&
+                  landed.update(2100, 0, true, true, "f.mp4") == A::None && landed.update(9000, 0, true, true, "f.mp4") == A::None,
+                  "Disarmed first: no repeat, and no later recording is its");
         }
         // HUD > Trick Library's page, as both receivers take its keys.
         {

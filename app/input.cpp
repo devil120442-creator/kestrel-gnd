@@ -60,13 +60,15 @@ void beep(platform::NativePanel& panel, OSD* osd, int kind, platform::PanelTone 
 
 // REC: one beep as a recording starts, two as it ends, the failure tone when
 // one was asked for and none started.
-void toggle_recording(platform::NativePanel& panel, const char* who, OSD* osd) {
+// quiet_failure: a start that fails plays nothing (Record on Arm's repeats).
+void toggle_recording(platform::NativePanel& panel, const char* who, OSD* osd, bool quiet_failure = false) {
 	const bool was = DvrRecorder::instance().is_recording();
 	const bool on = DvrRecorder::instance().toggle();
 	printf("%s: rec -> %s\n", who, on ? "RECORDING" : "stopped");
 	fflush(stdout);
-	beep(panel, osd, kestrel_ui::kBeepRecording, on ? platform::PanelTone::RecordStart
-	                                                 : was ? platform::PanelTone::RecordStop : platform::PanelTone::Failure);
+	if (on || was || !quiet_failure)
+		beep(panel, osd, kestrel_ui::kBeepRecording, on ? platform::PanelTone::RecordStart
+		                                                 : was ? platform::PanelTone::RecordStop : platform::PanelTone::Failure);
 	if (osd) osd->signal_render(prof::kWakeInput);
 }
 
@@ -136,7 +138,7 @@ void* vrx_button_thread_func(void* arg) {
 			std::string file;
 			const int ask = osd->take_rec_on_arm(file);
 			DvrRecorder& r = DvrRecorder::instance();
-			if (ask == 1 && !r.is_recording()) toggle_recording(*panel, "armed", osd);
+			if ((ask == 1 || ask == 3) && !r.is_recording()) toggle_recording(*panel, "armed", osd, ask == 3);
 			else if (ask == 2 && r.is_recording() && r.current_file() == file) toggle_recording(*panel, "disarmed", osd);
 		}
 		if (g_radio && g_radio->version() != radio_version) {

@@ -270,8 +270,11 @@ void OSD::frame_timers() {
         const std::string open = r.current_file();
         const auto act = rec_on_arm_.update(get_time_us() / 1000, arm, prefs_.rec_on_arm, r.is_recording(), open);
         if (act == kestrel_ui::RecordOnArm::Action::Start) {
-            printf("dvr: armed - recording\n");
-            rec_ask_ = 1; rec_ask_file_.clear();
+            // 3: a repeat of the arming's start, its failure without the tone.
+            const bool again = rec_on_arm_.starts() > 1;
+            if (again) printf("dvr: armed - recording, asked again (%d)\n", rec_on_arm_.starts());
+            else printf("dvr: armed - recording\n");
+            rec_ask_ = again ? 3 : 1; rec_ask_file_.clear();
         } else if (act == kestrel_ui::RecordOnArm::Action::Stop) {
             printf("dvr: disarmed 3 s - recording %s stopped\n", open.c_str());
             rec_ask_ = 2; rec_ask_file_ = open;

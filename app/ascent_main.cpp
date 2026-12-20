@@ -1282,16 +1282,21 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                 // started and stopped as the REC button does. The flight
                 // controller quiet for 2 s is not known (-1), and stops nothing.
                 const auto act=record_on_arm.update(now/1000,controller.arm_state(now),model.rec_on_arm,recording.recording,recording.file);
-                if(act!=kestrel_ui::RecordOnArm::Action::None) {
+                // A start the recorder is already carrying out (its file not
+                // open yet) is not asked again: "record" toggles, and would stop it.
+                if(act!=kestrel_ui::RecordOnArm::Action::None &&
+                   !(act==kestrel_ui::RecordOnArm::Action::Start && recorder.is_recording())) {
                     const bool start=act==kestrel_ui::RecordOnArm::Action::Start;
-                    if(start) printf("dvr: armed - recording\n");
+                    const bool again=start && record_on_arm.starts()>1;
+                    if(again) printf("dvr: armed - recording, asked again (%d)\n",record_on_arm.starts());
+                    else if(start) printf("dvr: armed - recording\n");
                     else printf("dvr: disarmed 3 s - recording %s stopped\n",recording.file.c_str());
                     // As the REC button: one beep as it starts, two as it
                     // ends, the failure tone when it would not start.
                     try {controller.apply_receiver("record",0);
                          beep(kestrel_ui::kBeepRecording,start?platform::PanelTone::RecordStart:platform::PanelTone::RecordStop);}
                     catch(const std::exception& e) {printf("dvr: record on arm: %s\n",e.what());
-                         beep(kestrel_ui::kBeepRecording,platform::PanelTone::Failure);}
+                         if(!again) beep(kestrel_ui::kBeepRecording,platform::PanelTone::Failure);}
                 }
             }
             {
