@@ -192,8 +192,9 @@ void grad(lv_layer_t* layer, float x, float y, float w, float h, const float* c0
 
 // Text that reads over anything: a dark edge on it (two copies, up-left and down-right, which
 // between them edge every side), and a glow in `glow` under that - one copy lower down, a coloured
-// shadow (the VRX Pro's px_text_lite). Three draws a word: the look on both receivers since
-// four-way outlines and halos (nine draws, seventeen on the VRX Pro) cost the AR9311s frames.
+// shadow. Three draws a word, since four-way outlines and halos (nine draws) cost the AR9311s
+// frames; the VRX Pro, whose GPU has room, keeps its full outline and halo (OSD::px_text_fx,
+// seventeen draws).
 // align: 0 left of x, 1 centred, 2 right of it.
 void View::trick_text(lv_layer_t* layer, const std::string& s, float x, float baseline, float px, int align,
                       const float* c, float a, const float* glow, float glow_a) {

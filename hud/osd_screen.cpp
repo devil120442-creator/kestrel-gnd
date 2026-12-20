@@ -180,17 +180,6 @@ float OSD::px_text_fx(const char* s, float x, float baseline, float font_px, int
     return px_text(s, x, baseline, font_px, align, c, a);
 }
 
-float OSD::px_text_lite(const char* s, float x, float baseline, float font_px, int align, const float* c, float a,
-                        const float* glow, float glow_a) {
-    static const float kDark[3] = { 0.0f, 0.03f, 0.055f };
-    static const float kDir[2][2] = { { 0.71f, 0.71f }, { -0.71f, -0.71f } };
-    if (!s || !s[0] || a * px_a_ <= 0.003f) return 0.0f;
-    if (glow && glow_a > 0.0f) px_text(s, x, baseline + font_px * 0.12f, font_px, align, glow, a * glow_a * 0.5f);
-    const float r = std::max(1.5f, font_px * 0.06f) * 1.41f;
-    for (const auto& d : kDir) px_text(s, x + d[0] * r, baseline + d[1] * r, font_px, align, kDark, a * 0.7f);
-    return px_text(s, x, baseline, font_px, align, c, a);
-}
-
 void OSD::px_glow(float x, float y, float r, const float* c, float a) {
     a *= px_a_;
     if (a <= 0.003f || r <= 0.5f) return;

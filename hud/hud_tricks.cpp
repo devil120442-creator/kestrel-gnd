@@ -18,10 +18,11 @@
 //                              NEW BEST and lists the rest; in the band at the top while
 //                              Betaflight's own STATS page is up, so neither covers the other
 //
-// Every word has a dark edge (px_text_lite: two copies, three draws a word with its glow, so the
-// AR9311s draw it in their frame too), so it reads over sky and sun as over grass. In pixel space
-// (osd_screen.cpp), inside the picture's rectangle, sized by its height and the UI scale. The
-// look and its timings are the browser mock-ups it was worked out on.
+// Every word has a dark outline all round and its glow a halo (px_text_fx), so it reads over sky
+// and sun as over grass. The AR9311s draw a lighter edge (ui_lvgl/view_tricks.cpp, trick_text: three
+// draws a word, as their CPU allows); the VRX Pro keeps the full one, which its GPU draws for
+// nothing. In pixel space (osd_screen.cpp), inside the picture's rectangle, sized by its height
+// and the UI scale. The look and its timings are the browser mock-ups it was worked out on.
 #include "hud/osd_detail.hpp"
 
 namespace {
@@ -284,7 +285,7 @@ void OSD::draw_tricks(Frame& f) {
         px_frame(cx - pw / 2, score_y - ph / 2 - 10.0f * u, pw, ph, std::max(1.0f, 2.0f * u), th.data, 0.35f);
         px_text("SCORE", cx - pw / 2 + 20.0f * u, score_y + 2.0f * u, 20.0f * u, 0, th.quiet, 0.95f);
         commas(shown, buf, sizeof(buf));
-        px_text_lite(buf, cx + pw / 2 - 20.0f * u, score_y + 16.0f * u, 58.0f * u, 2, kWhite, 1.0f, kLime, glow);
+        px_text_fx(buf, cx + pw / 2 - 20.0f * u, score_y + 16.0f * u, 58.0f * u, 2, kWhite, 1.0f, kLime, glow);
 
         // The combo: the multiplier in its ring of time left, its points beside it.
         if (shown_n >= 1 && v.combo_until_ms > now) {
@@ -300,18 +301,18 @@ void OSD::draw_tricks(Frame& f) {
             const float pop = arrived >= 0 && arrived < 260 ? 1.0f + 0.35f * (1.0f - q) : 1.0f;
             snprintf(buf, sizeof(buf), "x%d", motion::TrickScore::mult(std::max(1, shown_n)));
             xf(ring_x, ring_y, pop, pop, 0.0f);
-            px_text_lite(buf, ring_x, ring_y + 13.0f * u, 38.0f * u, 1, kWhite, 1.0f, rc, 0.9f);
+            px_text_fx(buf, ring_x, ring_y + 13.0f * u, 38.0f * u, 1, kWhite, 1.0f, rc, 0.9f);
             const float bump = arrived >= 0 && arrived < 250 ? 1.0f + 0.25f * (1.0f - arrived / 250.0f) : 1.0f;
             begin();
-            px_text_lite("COMBO", ring_x + 72.0f * u, ring_y - 26.0f * u, 18.0f * u, 0, th.quiet, 1.0f);
+            px_text_fx("COMBO", ring_x + 72.0f * u, ring_y - 26.0f * u, 18.0f * u, 0, th.quiet, 1.0f);
             commas(shown_p, buf, sizeof(buf));
             xf(ring_x + 72.0f * u, ring_y + 2.0f * u, bump, bump, 0.0f);
-            const float pw2 = px_text_lite(buf, ring_x + 72.0f * u, ring_y + 18.0f * u, 46.0f * u, 0, kWhite, 1.0f);
+            const float pw2 = px_text_fx(buf, ring_x + 72.0f * u, ring_y + 18.0f * u, 46.0f * u, 0, kWhite, 1.0f);
             // On fire: three in a row.
             if (shown_n >= 3) {
                 begin();
                 const float fl = 0.6f + 0.4f * std::sin(now / 1000.0f * 10.0f);
-                px_text_lite("ON FIRE", ring_x + 72.0f * u + pw2 + 30.0f * u, ring_y + 14.0f * u, 24.0f * u, 0, kGold, fl,
+                px_text_fx("ON FIRE", ring_x + 72.0f * u + pw2 + 30.0f * u, ring_y + 14.0f * u, 24.0f * u, 0, kGold, fl,
                            kGold, 0.8f);
                 if (now - fx_ember_ms_ > 45) {
                     fx_ember_ms_ = now;
@@ -329,12 +330,12 @@ void OSD::draw_tricks(Frame& f) {
         if (v.banked_n >= 2 && bq < 2200) {
             const float s = ease_back(bq / 350.0f), a = clamp01(bq / 80.0f) * clamp01((2200.0f - bq) / 400.0f);
             xf(cx, pop_y, s, s, -0.05f);
-            px_text_lite(kCallout[motion::TrickScore::mult(v.banked_n)], cx, pop_y + 20.0f * u, 120.0f * u, 1, kLime, a,
+            px_text_fx(kCallout[motion::TrickScore::mult(v.banked_n)], cx, pop_y + 20.0f * u, 120.0f * u, 1, kLime, a,
                        kLime, 1.0f);
             char pts[24];
             commas(v.banked_points, pts, sizeof(pts));
             snprintf(buf, sizeof(buf), "x%d  -  %s", motion::TrickScore::mult(v.banked_n), pts);
-            px_text_lite(buf, cx, pop_y + 86.0f * u, 40.0f * u, 1, kWhite, a);
+            px_text_fx(buf, cx, pop_y + 86.0f * u, 40.0f * u, 1, kWhite, a);
             animating = true;
         }
     }
@@ -366,7 +367,7 @@ void OSD::draw_tricks(Frame& f) {
         const float sc = 1.0f + 0.12f * ease_out(out);
         xf(x, y - 20.0f * u, p.sx * sc, p.sy * sc, p.rot + (tier >= 3 ? -0.04f : 0.0f));
         static const float kGlow[4] = { 0.0f, 0.6f, 0.85f, 1.0f };
-        px_text_lite(v.last.name, x, y, name_px, 1, col, a, col, kGlow[tier]);
+        px_text_fx(v.last.name, x, y, name_px, 1, col, a, col, kGlow[tier]);
         // Its points: popping in as it lands, then flying up to the combo's points.
         if (age >= kLandMs - 20) {
             const float pa = (float)(age - (kLandMs - 20));
@@ -378,7 +379,7 @@ void OSD::draw_tricks(Frame& f) {
             const float pal = clamp01(pa / 100.0f) * (out < 0.85f ? 1.0f : 1.0f - (out - 0.85f) / 0.15f);
             snprintf(buf, sizeof(buf), "+%d", v.last.points);
             xf(px1, py1 - 14.0f * u, ps, ps, 0.0f);
-            px_text_lite(buf, px1, py1, 40.0f * u, 1, kLime, pal, kLime, 0.7f);
+            px_text_fx(buf, px1, py1, 40.0f * u, 1, kLime, pal, kLime, 0.7f);
         }
         animating = true;
     }
@@ -400,7 +401,7 @@ void OSD::draw_tricks(Frame& f) {
         const int counted = (int)lroundf(v.ended.score * ease_out((ca - 300) / 1100.0f));
         commas(counted, buf, sizeof(buf));
         const float done = clamp01((ca - 1400) / 300.0f);
-        px_text_lite(buf, x0 + 40.0f * u, y0 + 128.0f * u, 74.0f * u, 0, kWhite, a, kLime, v.ended.new_best ? done : 0.0f);
+        px_text_fx(buf, x0 + 40.0f * u, y0 + 128.0f * u, 74.0f * u, 0, kWhite, a, kLime, v.ended.new_best ? done : 0.0f);
         if (v.ended.new_best && ca >= 1450) {
             if (fx_best_ms_ != v.summary_ms) {
                 fx_best_ms_ = v.summary_ms;
@@ -422,13 +423,13 @@ void OSD::draw_tricks(Frame& f) {
         const float fx = x0 + 560.0f * u;
         px_text("TRICKS", fx, y0 + 62.0f * u, 19.0f * u, 0, th.quiet, a * fa1);
         snprintf(buf, sizeof(buf), "%d", v.ended.tricks);
-        px_text_lite(buf, fx, y0 + 108.0f * u, 34.0f * u, 0, kWhite, a * fa1);
+        px_text_fx(buf, fx, y0 + 108.0f * u, 34.0f * u, 0, kWhite, a * fa1);
         px_text("BEST COMBO", fx + 150.0f * u, y0 + 62.0f * u, 19.0f * u, 0, th.quiet, a * fa2);
         if (v.ended.best_combo > 0) commas(v.ended.best_combo, buf, sizeof(buf)); else snprintf(buf, sizeof(buf), "-");
-        px_text_lite(buf, fx + 150.0f * u, y0 + 108.0f * u, 34.0f * u, 0, kWhite, a * fa2);
+        px_text_fx(buf, fx + 150.0f * u, y0 + 108.0f * u, 34.0f * u, 0, kWhite, a * fa2);
         if (v.ended.best_trick[0]) {
             px_text("BEST TRICK", fx + 380.0f * u, y0 + 62.0f * u, 19.0f * u, 0, th.quiet, a * fa3);
-            px_text_lite(v.ended.best_trick, fx + 380.0f * u, y0 + 108.0f * u, 30.0f * u, 0, kGold, a * fa3);
+            px_text_fx(v.ended.best_trick, fx + 380.0f * u, y0 + 108.0f * u, 30.0f * u, 0, kGold, a * fa3);
         }
         if (ca < 1900 || v.ended.new_best || motion::Tricks::kSummaryMs - ca < kCardOutMs) animating = true;
     }

@@ -821,11 +821,6 @@ class OSD : public display::VideoListener {
         // strength, 0 none) under that.
         float px_text_fx(const char* s, float x, float baseline, float font_px, int align, const float* c, float a,
                          const float* glow = nullptr, float glow_a = 0.0f);
-        // The same, lighter (HUD > Trick Score, drawn the same on the AR9311s, where every copy
-        // costs): a dark edge from two copies, up-left and down-right, and the glow one copy lower
-        // down, a coloured shadow. Three draws, not seventeen.
-        float px_text_lite(const char* s, float x, float baseline, float font_px, int align, const float* c, float a,
-                           const float* glow = nullptr, float glow_a = 0.0f);
         void  px_glow(float x, float y, float r, const float* c, float a);          // soft disc, a at the centre
         void  px_line(float x0, float y0, float x1, float y1, float w, const float* c, float a);
         void  px_arc(float x, float y, float r, float thick, float a0, float a1, const float* c, float a);
