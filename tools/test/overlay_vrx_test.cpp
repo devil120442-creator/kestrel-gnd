@@ -5,7 +5,7 @@
 // screen against the track's layers as the reference reader composes them.
 //
 //   overlay_vrx_test [--fixture DIR] [--compare-every N] [--threaded 0|1]
-//                    [--off] [--level N] [--sync-level N]
+//                    [--off] [--rec] [--level N] [--sync-level N]
 //   overlay_vrx_test --decode DIR      decodes a fixture (either engine's)
 //
 // --off draws the same sequence with no track (the HUD's cost without it).
@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -178,7 +179,7 @@ int main(int argc, char** argv) {
     setenv("KESTREL_SIM_REFRESH_SYNC", "1", 1);
     std::string fixture;
     int compare_every = 2;
-    bool off = false;
+    bool off = false, rec = false;
     overlay::Encoder::Options opt;
     opt.threaded = false;
     for (int i = 1; i < argc; i++) {
@@ -189,9 +190,30 @@ int main(int argc, char** argv) {
         else if (a == "--compare-every") compare_every = std::max(0, atoi(next()));
         else if (a == "--threaded") opt.threaded = atoi(next()) != 0;
         else if (a == "--off") off = true;
+        else if (a == "--rec") rec = true;
         else if (a == "--level") opt.level = atoi(next());
         else if (a == "--sync-level") opt.sync_level = atoi(next());
         else { fprintf(stderr, "unknown %s\n", a.c_str()); return 2; }
+    }
+    // REC on, as while recording: the recorder says so to the HUD (REC) and the
+    // inbox does (the HUD hands the recording its readings each frame). A frame
+    // that does not end in 10 s is a HUD thread that has locked itself up (it
+    // did, in frame_timers, on the first frame of every recording).
+    std::atomic<int> frames_done{0};
+    if (rec) {
+        DvrRecorder::instance().test_force_recording(true);
+        DvrRecorder::instance().inbox().set_recording(true);
+        std::thread([&frames_done] {
+            int seen = -1;
+            for (;;) {
+                std::this_thread::sleep_for(std::chrono::seconds(10));
+                if (frames_done == seen) {
+                    fprintf(stderr, "FAIL: no frame in 10 s with REC on (the HUD thread is stuck)\n");
+                    _exit(3);
+                }
+                seen = frames_done;
+            }
+        }).detach();
     }
     if (opt.threaded) compare_every = 0;   // samples then come later than the frame
     const int W = 1920, H = 1080;
@@ -424,6 +446,7 @@ int main(int argc, char** argv) {
             }
         }
         frame_no++;
+        frames_done = frame_no;
         const auto spent = std::chrono::steady_clock::now() - f0;
         if (spent < std::chrono::milliseconds(16)) std::this_thread::sleep_for(std::chrono::milliseconds(16) - spent);
     }

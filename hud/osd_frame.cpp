@@ -244,7 +244,10 @@ void OSD::frame_timers() {
             b.video.height = (int)osd_vars.video_height;
             b.video.fps = osd_vars.current_framerate;
             b.video.latency_ms = osd_vars.total_latency_avg > 0 ? osd_vars.total_latency_avg : -1;
-            if (video_decoding()) b.media.video_stamp_us = now;
+            // video_decoding()'s own test: it takes osd_mutex, which this
+            // frame_timers holds (a plain mutex: the HUD's thread locked itself
+            // up on the first frame of every recording).
+            if (last_fpv_frame_us_ != 0 && now - last_fpv_frame_us_ < 1500000ULL) b.media.video_stamp_us = now;
             auto s = std::make_shared<media::TelemetrySample>();
             kestrel_ui::record_readings(b, now, *s);
             DvrRecorder::instance().inbox().put_readings(std::move(s), dvr::rec_now_us());
