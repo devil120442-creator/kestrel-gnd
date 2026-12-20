@@ -121,10 +121,12 @@ namespace draco {
 constexpr const char *compatible = "hglrc,draco-vrx";
 constexpr const char *keys_device = "draco-keys";
 // One key at a time: the first held in this order wins. PAIR comes first: a
-// press that also pulls another line is still LINK.
-constexpr Button buttons[] = {{KEY_CONNECT, Key::Link}, {KEY_RECORD, Key::Rec}, {KEY_UP, Key::Up},
-                              {KEY_DOWN, Key::Down},    {KEY_LEFT, Key::Left},   {KEY_RIGHT, Key::Right},
-                              {KEY_ENTER, Key::Ok},     {KEY_BACK, Key::Back}};
+// press that also pulls another line is still LINK. ENTER, the d-pad's
+// centre, comes ahead of the directions: a centre press that tilts onto one
+// is still OK (as the SteadyDigital's centre key comes ahead of its own).
+constexpr Button buttons[] = {{KEY_CONNECT, Key::Link}, {KEY_RECORD, Key::Rec}, {KEY_ENTER, Key::Ok},
+                              {KEY_UP, Key::Up},        {KEY_DOWN, Key::Down},  {KEY_LEFT, Key::Left},
+                              {KEY_RIGHT, Key::Right},  {KEY_BACK, Key::Back}};
 constexpr bool reports(Key key) {
     for (const auto &button : buttons)
         if (button.key == key)

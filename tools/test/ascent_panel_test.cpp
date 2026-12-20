@@ -156,6 +156,16 @@ int main() {
             check(button.key == K::Right, "Draco RIGHT is Right");
     }
     check(draco_tap_hold == 0, "Draco has no tap/hold key");
+    // ENTER is the d-pad's centre: it is read ahead of every direction, so a
+    // centre press that tilts onto one is OK, not that direction.
+    bool draco_enter_seen = false, draco_enter_first = true;
+    for (const auto &button : draco::buttons) {
+        if (button.code == KEY_ENTER)
+            draco_enter_seen = true;
+        if (bsp::ascent_panel::direction(button.key) && !draco_enter_seen)
+            draco_enter_first = false;
+    }
+    check(draco_enter_seen && draco_enter_first, "Draco ENTER is read ahead of the directions");
     check(sizeof(draco::buttons) / sizeof(draco::buttons[0]) == 8, "Draco has exactly eight keys");
     // PanelReplay: an evdev keypad read once per main loop iteration.
     using C = PanelReplay::Change;
