@@ -7,6 +7,7 @@
 // preferences. The rest are this receiver's own (its screen, its DVR, its
 // build, its trick score): controls made by osd_menu_rows.cpp.
 #include "hud/osd_detail.hpp"
+#include "ui/bind_guard.hpp"
 #include "ui/receiver_controls.hpp"
 #include "ui/channel_controls.hpp"
 #include "platform/supply.hpp"
@@ -95,6 +96,7 @@ std::string OSD::ui_apply(const std::string& id, int value) {
         return said;
     }
     if (ui_own_apply(id, value)) return "";
+    if (id == "bind" && bind_refused()) throw std::runtime_error(kestrel_ui::kBindRefusal);
     if (!ui_rc_) throw std::runtime_error("Receiver controls are not connected");
     const std::string said = ui_rc_->apply(id, value, now);
     // Rotate: the camera takes the angle but the picture follows only once
@@ -236,6 +238,11 @@ bool OSD::beep_on(int kind) {
     const int beeps = prefs_.beeps;
     pthread_mutex_unlock(&osd_mutex);
     return kestrel_ui::beep_on(beeps, kind);
+}
+
+bool OSD::bind_refused() {
+    return kestrel_ui::bind_refused(msp_osd.get_telem(), kestrel_ui::monotonic_us(),
+                                    parts_.radio.state().bind_state == gnd::BIND_RUNNING);
 }
 
 bool OSD::startup_beep() {

@@ -13,6 +13,7 @@
 #include "ui/video_reveal.hpp"
 #include "ui/frame_rate.hpp"
 #include "ui/text_wrap.hpp"
+#include "ui/bind_guard.hpp"
 #include "ui/record_on_arm.hpp"
 #include <cmath>
 #include <cstdio>
@@ -224,6 +225,20 @@ int main() {
             dvr_storage_controls(b, "/mnt/dvr", int64_t(3) << 30);
             check(b.controls["space"].text == "3.0 GB" && storage_text(-1) == "--" && storage_text(512 << 20) == "512 MB",
                   "Space Left");
+        }
+        {
+            // The pairing window is not opened while the quad is armed
+            // (ui/bind_guard.hpp): the flight controller's last word, kept
+            // half a minute past it; an open window can always be closed.
+            BfTelem f;
+            check(!bind_refused(f, 5000000, false), "No flight controller heard: binding is allowed");
+            f.arm = 0; f.stamp_us = 4000000;
+            check(!bind_refused(f, 5000000, false), "Disarmed: binding is allowed");
+            f.arm = 1;
+            check(bind_refused(f, 5000000, false), "Armed: no pairing window is opened");
+            check(!bind_refused(f, 5000000, true), "Armed: an open pairing window can be closed");
+            check(bind_refused(f, 4000000 + kBindArmedHoldUs - 1, false), "A link lost in flight: still refused");
+            check(!bind_refused(f, 4000000 + kBindArmedHoldUs, false), "A quad gone quiet for good: binding is allowed again");
         }
         // DVR > Record on Arm, as both receivers drive it.
         {

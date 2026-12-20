@@ -1116,6 +1116,9 @@ class OSD : public display::VideoListener {
         // Calibrate Screen's beep to play now (platform::PanelTone's value), -1 none.
         int take_cal_tone();
         bool beep_on(int kind);
+        // The pairing window is not opened now: the quad is armed
+        // (ui/bind_guard.hpp). The bind button's threads ask (app/input.cpp).
+        bool bind_refused();
         // ALERTS > Startup Tone (UiPreferences::startup_beep).
         bool startup_beep();
         // DVR > Record on Arm's ask of the recorder, taken by the front

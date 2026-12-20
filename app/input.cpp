@@ -33,6 +33,21 @@ static gnd::Radio* g_radio = nullptr;
 
 void input_set_radio(gnd::Radio* r) { g_radio = r; }
 
+// The BIND button, whichever thread heard it: the pairing window, opened or
+// closed. Not opened while the quad is armed (ui/bind_guard.hpp) - the window
+// holds the link off, and the button works with the menu shut. False: refused.
+static bool request_bind(OSD* osd, const char* who) {
+	if (osd && osd->bind_refused()) {
+		printf("%s: bind refused - the quad is armed\n", who);
+		fflush(stdout);
+		return false;
+	}
+	printf("%s: bind -> requesting bind\n", who);
+	fflush(stdout);
+	if (g_radio) g_radio->bind();
+	return true;
+}
+
 // The channel a radio's keys come in on (app::setting::rc_buttons_channel),
 // set before the threads start; 0 is none.
 static int g_rc_buttons_channel = 0;
@@ -112,10 +127,8 @@ void* vrx_button_thread_func(void* arg) {
 		if (e.key == platform::PanelKey::Link || e.key == platform::PanelKey::Upgrade) {
 			// Binding is not a menu action: it has to work with the menu
 			// shut, which is the state anyone reaching for this button is in.
-			printf("%s: bind -> requesting bind\n", who);
-			fflush(stdout);
-			if (g_radio) g_radio->bind();
-			beep(*panel, osd, kestrel_ui::kBeepKeys);
+			if (request_bind(osd, who)) beep(*panel, osd, kestrel_ui::kBeepKeys);
+			else beep(*panel, osd, kestrel_ui::kBeepPairing, platform::PanelTone::Failure);
 			if (osd) osd->signal_render(prof::kWakeInput);
 			return;
 		}
@@ -260,9 +273,7 @@ void* kb_thread_func(void* arg) {
                         // the menu shut, which is the state anyone reaching for
                         // this button is already in.
                         if (ev.code == KEY_VOLUMEUP) {
-                            printf("[main-evdev] BIND button -> requesting bind\n");
-                            fflush(stdout);
-                            g_radio->bind();
+                            request_bind(osd, "[main-evdev] BIND button");
                             if (osd) osd->signal_render(prof::kWakeInput);
                             continue;
                         }

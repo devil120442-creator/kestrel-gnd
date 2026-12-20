@@ -46,6 +46,7 @@
 #include "app/ascent_controls.hpp"
 #include "dvr/dvr_sink.hpp"
 #include "dvr/stream_recorder.hpp"
+#include "ui/bind_guard.hpp"
 #include "ui/record_on_arm.hpp"
 #include "dvr/thumbnails.hpp"
 #include "dvr/dvr_library.hpp"
@@ -691,11 +692,20 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         // SNOW (nothing to draw here) keeps the last picture, as it does there.
         int no_signal = settings.get(base::setting::no_signal);
         receiver.screen->keep_last_picture(no_signal != base::kNoSignalIdle);
+        // The pairing window, from the menu or the bind button: not opened
+        // while the quad is armed (ui/bind_guard.hpp).
+        auto bind_refused=[&] {
+            return kestrel_ui::bind_refused(model.backend.flight,kestrel_ui::monotonic_us(),
+                                            radio_model.radio().state().bind_state==gnd::BIND_RUNNING);
+        };
         controller.apply_receiver=[&](const std::string& id,int value) {
             // Nothing opens a file on the card while it is being formatted
             // under a receiver that keeps running.
             if(format_card.formatting() && (id=="record" || id.compare(0,5,"play:")==0 || id.compare(0,7,"delete:")==0))
                 throw std::runtime_error("Wait for the format to finish");
+            // RADIO > Bind opens no pairing window while the quad is armed
+            // (ui/bind_guard.hpp).
+            if(id=="bind" && bind_refused()) throw std::runtime_error(kestrel_ui::kBindRefusal);
             // Nor while it is the computer's.
             if(usb_storage.active() && (id=="record" || id=="format_card" || id.compare(0,5,"play:")==0 || id.compare(0,7,"delete:")==0))
                 throw std::runtime_error(dvr::usb_storage::kRefusal);
@@ -1441,7 +1451,10 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                 } else if (event.key == platform::PanelKey::Link) {
                     // The over-video bind overlay (model.bind_state) shows the
                     // progress; the bind button must not open the menu.
-                    if (o.radio && o.link.replay_path.empty()) {
+                    if (o.radio && o.link.replay_path.empty() && bind_refused()) {
+                        printf("panel: bind button refused - the quad is armed\n");
+                        beep(kestrel_ui::kBeepPairing, platform::PanelTone::Failure);
+                    } else if (o.radio && o.link.replay_path.empty()) {
                         radio_model.radio().bind();
                         printf("panel: bind button -> binding\n");
                         beep(kestrel_ui::kBeepKeys);
