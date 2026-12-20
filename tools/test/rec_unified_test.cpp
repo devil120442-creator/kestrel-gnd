@@ -401,7 +401,7 @@ void recording_checks(const std::string& dir) {
         const auto j = nlohmann::json::parse(std::string(h.begin(), h.end()));
         check(j["format"] == "fpvos.recording" && j["version"] == 1 && j["tracks"]["video"] == 1 &&
               j["tracks"]["gpmf"] == 2 && j["tracks"]["meta"] == 3 && j["build"] == "rec_unified_test" &&
-              j.contains("clock_valid") && j["air"]["camera_angle"] == 180 && j["source"] == "camera", "the header sample at 0");
+              j.contains("clock_valid") && j["air"]["camera_angle"] == 180 && j["source"] == "camera" && j["hud_in_picture"] == false, "the header sample at 0");
         unsigned prev = 0;
         bool spaced = true, msp = false, mode = false;
         for (unsigned i = 1; i < m.m.track[2].sample_count; i++) {
@@ -651,7 +651,7 @@ void screen_checks(const std::string& dir) {
     check(m.m.track[0].sample_count == (unsigned)pictures, "screen: every picture a sample");
     const Bytes h = m.sample(1, 0);
     const auto j = nlohmann::json::parse(std::string(h.begin(), h.end()));
-    check(j["format"] == "fpvos.recording" && j["source"] == "screen" && j["tracks"]["video"] == 1 &&
+    check(j["format"] == "fpvos.recording" && j["source"] == "screen" && j["hud_in_picture"] == true && j["tracks"]["video"] == 1 &&
           j["tracks"]["gpmf"].is_null() && j["tracks"]["overlay"].is_null() && j["tracks"]["meta"] == 2 &&
           j["build"] == "rec_unified_test", "screen: the header says so, and which tracks");
     bool msp = false, volts = false;

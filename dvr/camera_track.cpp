@@ -177,6 +177,9 @@ void CameraTrack::open_data_tracks() {
         if (!h.is_object()) h = nlohmann::json::object();
     }
     nlohmann::json out = {{"format", "fpvos.recording"}, {"version", 1}, {"source", screen_ ? "screen" : "camera"}};
+    // A recording of the screen has the HUD in its picture: there is no
+    // overlay track, and a reader says so instead of "no HUD".
+    out["hud_in_picture"] = screen_;
     const std::time_t wall = std::time(nullptr);
     const bool clock_valid = !dvr_lib::clock_unset(int64_t(wall));
     if (clock_valid) {
