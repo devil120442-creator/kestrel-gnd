@@ -128,6 +128,7 @@ private:
     int rows_last_ = -1;
     uint64_t rows_last_us_ = 0;
     double line_us_ = 64.0;   // the last field's line, us
+    uint64_t row0_us_ = 0;    // this field's first row came (for the latency trace only)
     std::shared_ptr<std::atomic<uint64_t>> rows_eta_;
     uint64_t signal_published_us_ = 0;   // the signal figures last published (poll_engine)
 

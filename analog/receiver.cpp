@@ -5,6 +5,7 @@
 #include "hal/analog_view.hpp"
 #include "base/bus.hpp"
 #include "base/frame_mode.hpp"
+#include "base/ltrace.hpp"
 #include "base/time_util.h"
 #include "third_party/analogascention/aa_engine.h"
 #include "third_party/analogascention/arlink.h"
@@ -508,6 +509,13 @@ uint64_t Receiver::queue(int b, int vis, bool complete, uint64_t pts, bool early
     du->data[0] = bufs_[b].map;
     du->data[1] = bufs_[b].map + (size_t)pitch_ * kRows;
     du->linesize[0] = du->linesize[1] = (int)pitch_;
+    if (complete && ltrace::on()) {
+        // The latency trace (base/ltrace.hpp, tools/ltrace.py): the field's
+        // first row handed over by the engine (kCap; there is no air unit
+        // here) and its last (kDecOut). Its flip: kRender / kFlipDone.
+        ltrace::rec(ltrace::kCap, row0_us_, (uint32_t)du->pts, row0_us_);
+        ltrace::rec(ltrace::kDecOut, du->dec_end_ts, (uint32_t)du->pts, 0);
+    }
     if (complete) {
         // The display's lock times the screen to the fields: each one's
         // completion is its capture stamp (display/display_lock.cpp).
@@ -590,6 +598,7 @@ void Receiver::on_field(const uint8_t* l, int lines, int pal, double line_us) {
 void Receiver::on_line(int row, const uint8_t* px, int pal) {
     const int r = row - first_active(pal), vis = visible(pal);
     if (r < 0 || r >= vis) return;
+    if (r == 0 && ltrace::on()) row0_us_ = get_time_us();
     if (!lowest_delay_) { rows_line(r, row, px, pal); return; }
     if (r == 0) withheld_ = withhold();   // (decided at each field's top)
     if (withheld_) return;
