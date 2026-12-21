@@ -63,7 +63,7 @@ public:
     void run(const std::atomic<bool>& stop);
 
     // The engine's callbacks (C), forwarded here.
-    void on_field(const uint8_t* luma, int lines, int pal);
+    void on_field(const uint8_t* luma, int lines, int pal, double line_us = 0);
     void on_line(int row, const uint8_t* px, int pal);
 
 private:
@@ -80,7 +80,11 @@ private:
     bool make_buffers();
     void free_buffers();
     int free_buffer() const;
-    void queue(int b, int vis, bool complete);
+    // pts 0: the next one; early: a field put up as its rows come (LOW
+    // DELAY), its whole one following with the same pts; rows_in_us: when
+    // its last row was written (0: now).
+    uint64_t queue(int b, int vis, bool complete, uint64_t pts = 0, bool early = false, uint64_t rows_in_us = 0);
+    void rows_line(int r, int row, const uint8_t* px, int pal);
     void apply_settings();
     void publish(const std::function<void(gnd::AnalogState&)>& f);
     void poll_engine();
@@ -111,6 +115,20 @@ private:
     int line_buf_ = 0;
     int rows_since_ = 0;
     int last_queued_ = -1;
+    // VIDEO > Display LOW DELAY (not with lowest_delay): each field written
+    // row by row into a buffer of its own, put up as an early picture at its
+    // first row (DecodedUnit::row_us; the renderer shows it so only while
+    // Refresh Sync holds the screen) and whole at its end. The engine's
+    // thread's: this field's buffer (-1: whole fields, copied at the end), its
+    // picture number, the last row written and when, and when its last row
+    // will be in (the renderer reads it).
+    std::atomic<bool> low_delay_{true};
+    int rows_buf_ = -1;
+    uint64_t rows_pts_ = 0;
+    int rows_last_ = -1;
+    uint64_t rows_last_us_ = 0;
+    double line_us_ = 64.0;   // the last field's line, us
+    std::shared_ptr<std::atomic<uint64_t>> rows_eta_;
     uint64_t signal_published_us_ = 0;   // the signal figures last published (poll_engine)
 
     // The options (system/gnd/analog_options.hpp): told to the engine, or

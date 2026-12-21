@@ -87,8 +87,8 @@ std::vector<MenuRow> dvr_rows(const DvrCaps& caps, const UiPreferences& p = {});
 // unit's blade: VIDEO (tab 0) its picture - Video Standard, Brightness,
 // Contrast, Saturation, [Hue], Gamma, Black Level, White Level, Highlights,
 // Colour Temperature, Tint, Level Colour Fix, Sharpness, Noise Reduction,
-// Colour, Flip, Aspect Ratio, Preset, Save Preset, Load Preset, Reset
-// Picture; RADIO (1) its radio - Receiver, Channel, Frequency, Fine Tune,
+// Colour, Flip, Aspect Ratio, Display, Preset, Save Preset, Load Preset,
+// Reset Picture; RADIO (1) its radio - Receiver, Channel, Frequency, Fine Tune,
 // [Antenna], [Diversity], Gain, Narrow Filter, Weak Signal Assist, Fade
 // Hold; INFO (6) its signal -
 // Signal, Antenna Use, Drops, Colour Burst. All external: the receiver makes

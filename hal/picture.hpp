@@ -53,6 +53,12 @@ struct DecodedUnit{
     // missing part after that. The whole picture follows as usual, same pts.
     bool early = false;
     std::shared_ptr<std::atomic<uint64_t>> bottom_eta_us;
+    // An analog field (analog/receiver.cpp): its rows written into the buffer
+    // as they come, one every row_us, bottom_eta_us the time its last one is
+    // in. Shown early only while Refresh Sync holds the screen, where every
+    // row is in before the scan-out reaches it (display/rows_race.hpp).
+    // 0: a decoder's picture, as above.
+    double row_us = 0;
     // Each slice's own timing (base/slice_times.hpp), where the source has it.
     SliceTimesPtr slices;
 

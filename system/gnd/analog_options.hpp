@@ -11,7 +11,8 @@
 // Narrow Filter, Weak Signal Assist, Fade Hold), White Level, Colour
 // Temperature, Tint and the presets follow its later menu (0.1.0-beta9), with
 // the defaults it flies with, and Level Colour Fix its 0.1.0-beta10 (ON, as
-// its receiver has it from then on).
+// its receiver has it from then on). Display is its Display, LOW DELAY where
+// Refresh Sync runs (its default by the screen since 0.1.0-beta10).
 // RADIO has the radio's (Fine Tune, Gain, the reception's), the air unit's
 // VIDEO tab the picture's while ANALOG, and the channel page's SCAN Search
 // Bands.
@@ -43,6 +44,7 @@ enum AnalogOpt {
     kOptLevelFix,       // the fast decoder's level colour fix: 0 off, 1 on (the default)
     kOptFlip,           // upside down
     kOptAspect,         // 0 4:3 (the default), 1 16:9 (the whole screen), 2 ZOOM (4:3 filling the width)
+    kOptDisplay,        // 0 WHOLE FIELDS, 1 LOW DELAY (the default): each field up as its rows come, where Refresh Sync holds
     kOptPreset,         // 1 .. 3: the preset Save Preset and Load Preset use
     // THE CHANNEL PAGE (the HUD's alone: the receiver only keeps it)
     kOptChannelView,    // 0 GRID (every channel, band by band), 1 SPECTRUM (the lanes on one frequency axis, the default)
@@ -71,6 +73,7 @@ inline constexpr const char* kDiversity[] = {"FRAME", "LAST LINE", "PER LINE"};
 inline constexpr const char* kNarrow[] = {"OFF", "AUTO", "ALWAYS"};
 inline constexpr const char* kOffAuto[] = {"OFF", "AUTO"};
 inline constexpr const char* kPreset[] = {"1", "2", "3"};
+inline constexpr const char* kDisplay[] = {"WHOLE FIELDS", "LOW DELAY"};
 }  // namespace detail
 
 inline constexpr AnalogOptInfo kAnalogOpts[kAnalogOptCount] = {
@@ -135,6 +138,11 @@ inline constexpr AnalogOptInfo kAnalogOpts[kAnalogOptCount] = {
     {"analog_aspect", "Aspect Ratio", 0, 0, 2, 1, detail::kAspect, nullptr,
      "The picture's shape on the screen. 4:3: the camera's own, with bars at the sides. 16:9: "
      "stretched to fill the screen. ZOOM: 4:3 filling the screen's width, its top and bottom cut."},
+    {"analog_display", "Display", 1, 0, 1, 1, detail::kDisplay, nullptr,
+     "LOW DELAY: each field goes up while its rows are still coming in, so a row is on the screen about "
+     "2 ms after the radio has it instead of a whole field (20 ms) later. Only where DISPLAY > Refresh "
+     "Sync holds the screen in step with the camera, and not with Flip or while the screen is recorded: "
+     "whole fields there. WHOLE FIELDS: each field shown once it is complete."},
     {"analog_preset", "Preset", 1, 1, 3, 1, detail::kPreset, nullptr,
      "Which of three stored pictures Save Preset and Load Preset use: one for each camera, or for "
      "day and dusk."},

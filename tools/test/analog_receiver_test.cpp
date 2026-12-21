@@ -26,7 +26,8 @@
 //   (not Flip or Aspect Ratio) and gives it back after a restart, and one
 //   that holds none gives nothing. Level Colour Fix starts ON, also with a
 //   settings file from before it (no key of its own), and a preset and Reset
-//   Picture take it too.
+//   Picture take it too. Display starts LOW DELAY; WHOLE FIELDS is kept, and
+//   neither Reset Picture nor a preset touches it.
 //   cmake -DKESTREL_TESTS=ON ... && ctest
 #include <sys/stat.h>
 #include <unistd.h>
@@ -396,6 +397,8 @@ int main() {
             CHECK(a.opt[gnd::kOptWhiteLevel] == 100 && a.opt[gnd::kOptColourTemp] == 0 && a.opt[gnd::kOptTint] == 0);
             CHECK(a.opt[gnd::kOptPreset] == 1 && a.presets_saved == 0);
             CHECK(a.opt[gnd::kOptLevelFix] == 1);
+            CHECK(a.opt[gnd::kOptDisplay] == 1);    // LOW DELAY
+            r.set_option(gnd::kOptDisplay, 0);
             r.set_option(gnd::kOptNarrow, 2);
             r.set_option(gnd::kOptFadeHold, 0);
             r.set_option(gnd::kOptWhiteLevel, 110);
@@ -412,6 +415,7 @@ int main() {
             CHECK(r.state().opt[gnd::kOptWhiteLevel] == 100 && r.state().opt[gnd::kOptTint] == 0);
             CHECK(r.state().opt[gnd::kOptLevelFix] == 1);
             CHECK(r.state().opt[gnd::kOptBrightness] == 0 && r.state().colour && r.state().sharpness == 2);
+            CHECK(r.state().opt[gnd::kOptDisplay] == 0);   // not a picture's: Reset Picture leaves it
             r.set_option(gnd::kOptFlip, 1);
             s.flush();
         }
@@ -429,6 +433,9 @@ int main() {
             CHECK(a.opt[gnd::kOptLevelFix] == 0);
             CHECK(a.sharpness == 3 && !a.colour && a.noise_reduction);
             CHECK(a.opt[gnd::kOptFlip] == 1 && a.opt[gnd::kOptNarrow] == 2);   // not a preset's
+            CHECK(a.opt[gnd::kOptDisplay] == 0);            // WHOLE FIELDS, kept; not a preset's
+            CHECK(s.all_text().find("analog_display: 0\n") != std::string::npos);
+            CHECK(s.all_text().find("analog_preset2_display") == std::string::npos);
             CHECK(s.all_text().find("analog_preset2_brightness: 10\n") != std::string::npos);
             CHECK(s.all_text().find("analog_preset2_saved: true\n") != std::string::npos);
             CHECK(s.all_text().find("analog_preset2_level_fix: 0\n") != std::string::npos);

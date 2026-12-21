@@ -7,6 +7,7 @@ extern "C"{
 #include <iomanip>
 
 #include "display/renderer.hpp"
+#include "display/rows_race.hpp"
 #include "display/settings.hpp"
 #include "hal/plane_rules.hpp"
 #include "base/frame_mode.hpp"
@@ -445,12 +446,23 @@ void Renderer::queue_frame(std::shared_ptr<DecodedUnit> du) {
     // pts, so the early one goes under an id of its own.
     const uint64_t id = du->early ? (du->pts | (1ULL << 63)) : du->pts;
     if (DisplayLock *l = lock_live_.load(std::memory_order_acquire)) {
-        uint64_t last_in = 0;
+        uint64_t last_in = 0, t = get_time_us();
         if (du->slices) {
             const int n = std::min(du->slices->n.load(std::memory_order_acquire), (int)SliceTimes::kMax);
             for (int i = 0; i < n; i++) last_in = std::max(last_in, du->slices->s[i].in_us.load(std::memory_order_relaxed));
         }
-        l->note_unit(du->pts, du->early, get_time_us(), last_in, halves_live_.load(std::memory_order_relaxed),
+        // An analog field (row_us): its first row is in now, and it is ready
+        // when it may go up with its rows still coming (rows_race.hpp); its
+        // whole one then takes that time (all its rows "in" by then).
+        if (du->row_us > 0 && du->early && du->bottom_eta_us && du->height) {
+            const int h = (int)du->height;
+            const double bottom = dev->row_time_us(dev->screen_row_of(h - 1, h));
+            t = (uint64_t)display::rows_ready_us((double)t, (double)du->bottom_eta_us->load(), bottom,
+                                                 early_margin_us_.load(std::memory_order_relaxed), commit_margin_us_);
+        } else if (du->row_us > 0) {
+            last_in = 1;
+        }
+        l->note_unit(du->pts, du->early, t, last_in, halves_live_.load(std::memory_order_relaxed),
                      du->slices ? du->slices->frame_cap_us : 0, du->slices ? du->slices->air_cap_us : 0);
     }
     decoded_unit_queue->put(DataMsg<std::shared_ptr<DecodedUnit>>(id, du));
@@ -702,6 +714,22 @@ bool Renderer::early_safe(const DecodedUnit *du, double to_next_us, uint64_t now
     // it), and not with more than two slices (where the first ends is not
     // learned for those).
     if (dev->tap().recording()) return false;
+    // An analog field: only while Refresh Sync holds the screen to the
+    // fields (else whole fields, as before), where both its ends are in
+    // before the scan-out reaches them.
+    if (du->row_us > 0) {
+        const uint64_t last_in = du->bottom_eta_us ? du->bottom_eta_us->load() : 0;
+        DisplayLock *l = lock_.get();
+        if (!l || !l->in_step() || !last_in || !du->height) return false;
+        const int h = (int)du->height;
+        const double top = dev->row_time_us(dev->screen_row_of(0, h));
+        const double bottom = dev->row_time_us(dev->screen_row_of(h - 1, h));
+        const double vblank = (double)now_us + to_next_us;
+        if (!display::rows_race_ok(vblank, top, bottom, (double)last_in, du->row_us, h, early_margin_us_.load()))
+            return false;
+        early_boundary_us_ = (uint64_t)(vblank + bottom);
+        return true;
+    }
     if (du->slices && du->slices->expected > 2) return false;
     const uint64_t eta = du->bottom_eta_us ? du->bottom_eta_us->load() : 0;
     const int rows = dev->screen_rows();
@@ -714,7 +742,7 @@ bool Renderer::early_safe(const DecodedUnit *du, double to_next_us, uint64_t now
     const uint32_t from = end > 32 ? end - 32 : du->height / 2 - 16;
     const int row = dev->screen_row_of(from, du->height);   // a tile or Picture Size included
     const uint64_t reach = now_us + (uint64_t)to_next_us + (uint64_t)dev->row_time_us(row);
-    if ((int64_t)reach < (int64_t)eta + early_margin_us_) return false;
+    if ((int64_t)reach < (int64_t)eta + early_margin_us_.load()) return false;
     early_boundary_us_ = reach;
     return true;
 }
@@ -776,7 +804,7 @@ void Renderer::heartbeat(uint64_t now) {
             if (fscanf(f, "%u %u %d", &g, &t, &m) != 3) m = 1000;
             fclose(f);
         }
-        early_margin_us_ = m;
+        early_margin_us_.store(m, std::memory_order_relaxed);
     }
     if (!halves_mode_ && (early_flips_ || early_held_))
         printf("renderer: early pictures in 5 s: %u shown before their bottom half "

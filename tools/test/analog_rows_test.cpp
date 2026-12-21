@@ -97,6 +97,8 @@ int main() {
         CHECK(b.controls["analog_colour_temp"].text == "+0" && b.controls["analog_colour_temp"].choices.size() == 21);
         CHECK(labels(b.controls["analog_preset"]) == "1,2,3");
         CHECK(labels(b.controls["analog_level_fix"]) == "OFF,ON" && b.controls["analog_level_fix"].text == "ON");
+        CHECK(labels(b.controls["analog_display"]) == "WHOLE FIELDS,LOW DELAY");
+        CHECK(b.controls["analog_display"].text == "LOW DELAY");
         CHECK(b.controls["analog_sharp"].text == "SHARP");
         CHECK(b.controls["analog_signal"].text == "18 dB  GAIN 37");
         CHECK(b.controls["analog_ant_use"].text == "A 70 %  B 30 %");
@@ -143,7 +145,7 @@ int main() {
         CHECK(video.rfind("Reset Picture") == video.size() - std::strlen("Reset Picture"));
         CHECK(video.find("Black Level, White Level, Highlights, Colour Temperature, Tint, Level Colour Fix, Sharpness") !=
               std::string::npos);
-        CHECK(video.find("Aspect Ratio, Preset, Save Preset, Load Preset, Reset Picture") != std::string::npos);
+        CHECK(video.find("Aspect Ratio, Display, Preset, Save Preset, Load Preset, Reset Picture") != std::string::npos);
     }
     if (fails) { std::printf("%d failed\n", fails); return 1; }
     std::printf("analog_rows_test: OK\n");

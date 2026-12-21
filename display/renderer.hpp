@@ -123,7 +123,8 @@ class Renderer : public display::Presenter {
         uint64_t early_held_pts_ = UINT64_MAX;   // counted once per picture held
         // /tmp/kestrel-early.conf's third number: the spare time asked for
         // between the bottom half's estimated decode and the scan-out, us
-        int early_margin_us_ = 1000;
+        // (an analog field's too, read as it is queued: queue_frame's thread)
+        std::atomic<int> early_margin_us_{1000};
         unsigned early_flips_ = 0, early_late_ = 0, early_held_ = 0, early_adopted_ = 0;
         // The commit halves_commit is making: in halves at this row, with this
         // picture's lower part on the second plane (DrmDevice::page_flip).

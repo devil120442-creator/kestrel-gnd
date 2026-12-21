@@ -102,8 +102,8 @@ bool write_zip(const std::string& path, const std::vector<ZipEntry>& es) {
 }
 
 Receiver* g_rx = nullptr;   // the engine is a singleton, so is its sink
-void field_cb(void*, const uint8_t* luma, int lines, int pal, double, int, uint64_t) {
-    if (g_rx) g_rx->on_field(luma, lines, pal);
+void field_cb(void*, const uint8_t* luma, int lines, int pal, double line_us, int, uint64_t) {
+    if (g_rx) g_rx->on_field(luma, lines, pal, line_us);
 }
 void line_cb(void*, int row, const uint8_t* px, int pal) {
     if (g_rx) g_rx->on_line(row, px, pal);
@@ -156,6 +156,7 @@ Receiver::Receiver(Settings& settings, const hal::Scanout* scanout, bool lowest_
     for (int n = 1; n <= gnd::kPresetCount; n++)
         if (settings_.get(setting::analog_preset_saved(n))) st_.presets_saved |= (uint8_t)(1u << (n - 1));
     flip_ = st_.opt[gnd::kOptFlip] != 0;
+    low_delay_ = st_.opt[gnd::kOptDisplay] != 0;
     // The receiver the box was last set to: started in it (the radio thread
     // starts analog first when this is set). Without the analog radio image
     // the box is an HD receiver, whatever the setting says.
@@ -275,6 +276,7 @@ void Receiver::apply_option(int id) {
     const int v = opt(id);
     switch (id) {
     case gnd::kOptFlip: flip_ = v != 0; return;
+    case gnd::kOptDisplay: low_delay_ = v != 0; return;   // (from the next field)
     case gnd::kOptAspect: if (running_) hal::g_analog_aspect = v; return;
     default: break;
     }
@@ -476,13 +478,14 @@ int Receiver::free_buffer() const {
     return -1;
 }
 
-void Receiver::queue(int b, int vis, bool complete) {
+uint64_t Receiver::queue(int b, int vis, bool complete, uint64_t pts, bool early, uint64_t rows_in_us) {
     auto du = std::make_shared<DecodedUnit>();
     const uint64_t now = get_time_us();
-    du->pts = ++seq_;
+    du->pts = pts ? pts : ++seq_;
     du->width = kCols;
     du->height = (uint32_t)vis;
     du->recv_ts = du->dec_start_ts = du->dec_end_ts = now;
+    if (rows_in_us) du->dec_end_ts = rows_in_us;
     du->tx_encode_delay_us = 0;
     du->tx_processing_delay_us = kAirUnknown;
     du->is_keyframe = true;              // every field stands alone (and the HUD's reveal waits for one)
@@ -493,7 +496,13 @@ void Receiver::queue(int b, int vis, bool complete) {
     du->has_prime_fd = true;
     du->prime_fd = bufs_[b].fd;
     du->buf_epoch = 0xA0A0u;
-    du->early = false;   // (a part is shown as it is: the renderer copies it, FrontBuffer)
+    du->early = early;   // (lowest delay's parts are shown as they are: the renderer copies them, FrontBuffer)
+    if (early || rows_in_us) {
+        // LOW DELAY: rows as they come, the last one in at bottom_eta_us
+        // (kept current by rows_line).
+        du->row_us = line_us_;
+        du->bottom_eta_us = rows_eta_;
+    }
     memset(du->data, 0, sizeof du->data);
     memset(du->linesize, 0, sizeof du->linesize);
     du->data[0] = bufs_[b].map;
@@ -510,7 +519,9 @@ void Receiver::queue(int b, int vis, bool complete) {
         du->slices = st;
     }
     last_queued_ = b;
+    const uint64_t n = du->pts;
     sink_->queue_frame(du);
+    return n;
 }
 
 // No picture, and nothing goes to the screen. IDLE SCREEN: from a second
@@ -527,8 +538,21 @@ bool Receiver::withhold() const {
 }
 
 // Called on the engine's tracking thread: copy, hand over, return.
-void Receiver::on_field(const uint8_t* l, int lines, int pal) {
+void Receiver::on_field(const uint8_t* l, int lines, int pal, double line_us) {
     const int fa = first_active(pal), vis = visible(pal);
+    if (line_us > 50 && line_us < 80) line_us_ = line_us;
+    if (rows_buf_ >= 0) {
+        // LOW DELAY: its rows are in already (rows_line); rows that never came
+        // black, as the copy below makes them.
+        const int b = rows_buf_;
+        rows_buf_ = -1;
+        uint8_t* y = bufs_[b].map;
+        uint8_t* uv = y + (size_t)pitch_ * kRows;
+        for (int r = rows_last_ + 1; r < vis; r++) memset(y + (size_t)r * pitch_, 16, kCols);
+        for (int j = (rows_last_ + 2) / 2; j < vis / 2; j++) memset(uv + (size_t)j * pitch_, 128, kCols);
+        queue(b, shown(pal), true, rows_pts_, false, rows_last_us_ ? rows_last_us_ : get_time_us());
+        return;
+    }
     if (lowest_delay_ ? withheld_ : withhold()) { rows_since_ = 0; return; }
     if (lowest_delay_) {
         // The lines are in already (on_line): the rest of the field's rows.
@@ -564,9 +588,9 @@ void Receiver::on_field(const uint8_t* l, int lines, int pal) {
 // copies the whole buffer into the screen's, so what is not written yet is the
 // previous field's - as on any screen scanned without a sync.
 void Receiver::on_line(int row, const uint8_t* px, int pal) {
-    if (!lowest_delay_) return;
     const int r = row - first_active(pal), vis = visible(pal);
     if (r < 0 || r >= vis) return;
+    if (!lowest_delay_) { rows_line(r, row, px, pal); return; }
     if (r == 0) withheld_ = withhold();   // (decided at each field's top)
     if (withheld_) return;
     uint8_t* y = bufs_[line_buf_].map;
@@ -581,6 +605,41 @@ void Receiver::on_line(int row, const uint8_t* px, int pal) {
     if (++rows_since_ >= kRowsPerPart && r + 1 < vis) {
         rows_since_ = 0;
         queue(line_buf_, shown(pal), false);
+    }
+}
+
+// LOW DELAY: each row into this field's own buffer as it comes; at its first
+// row the field goes to the renderer as an early picture, which puts it up
+// before its last row is in where every row will be in before the scan-out
+// reaches it (display/rows_race.hpp) - and only while Refresh Sync holds the
+// screen to the fields; else its whole one goes up at its end (on_field), as
+// with WHOLE FIELDS. Not with Flip (the first rows would be the screen's
+// last) and not on a field held back for No Signal: copied whole at its end.
+void Receiver::rows_line(int r, int row, const uint8_t* px, int pal) {
+    const uint64_t now = get_time_us();
+    if (r == 0) {
+        rows_buf_ = -1;
+        if (!low_delay_.load(std::memory_order_relaxed) || flip_.load(std::memory_order_relaxed) || withhold())
+            return;
+        rows_buf_ = free_buffer();
+        if (rows_buf_ < 0) return;   // every buffer still on its way: copied at its end, or dropped there
+        rows_last_ = -1;
+        rows_last_us_ = 0;
+    }
+    if (rows_buf_ < 0 || r <= rows_last_) return;
+    uint8_t* y = bufs_[rows_buf_].map;
+    memcpy(y + (size_t)r * pitch_, px, kCols);
+    if (!(r & 1))   // the colour of a row pair is made on its even row
+        memcpy(y + (size_t)pitch_ * kRows + (size_t)(r / 2) * pitch_, aa_field_chroma() + (size_t)(row & ~1) * kCols, kCols);
+    rows_last_ = r;
+    rows_last_us_ = now;
+    // When the last row shown will be in, from this one at the line's pace.
+    const uint64_t eta = now + (uint64_t)((shown(pal) - 1 - r) * line_us_);
+    if (r == 0) {
+        rows_eta_ = std::make_shared<std::atomic<uint64_t>>(eta);
+        rows_pts_ = queue(rows_buf_, shown(pal), false, 0, true);
+    } else if (r % kRowsPerPart == 0) {
+        rows_eta_->store(eta, std::memory_order_relaxed);
     }
 }
 
@@ -690,7 +749,8 @@ void Receiver::run(const std::atomic<bool>& stop) {
     // the engine's fast decoder, as AnalogAscention's own receiver runs.
     cfg.sample_path = dma_stream(paths_) ? 1 : 0;
     g_rx = this;
-    const aa_sink_t sink = {field_cb, lowest_delay_ ? line_cb : nullptr, nullptr};
+    // (the lines as they come: lowest delay's parts, LOW DELAY's rows)
+    const aa_sink_t sink = {field_cb, line_cb, nullptr};
     if (aa_start(&cfg, &sink) != 0) {
         g_rx = nullptr;
         arlink_set_heartbeat(120);
@@ -701,7 +761,9 @@ void Receiver::run(const std::atomic<bool>& stop) {
     running_ = true;
     apply_settings();
     publish([](gnd::AnalogState& s) { s.mode = gnd::ANALOG_ON; });
-    printf("analog: receiving (%s, %s)\n", lowest_delay_ ? "lowest delay: lines as they come" : "whole fields",
+    printf("analog: receiving (%s, %s)\n", lowest_delay_ ? "lowest delay: lines as they come"
+                                         : low_delay_ ? "LOW DELAY: fields up as their rows come where Refresh Sync holds, else whole"
+                                                      : "whole fields",
            cfg.sample_path ? "DMA stream" : "CPU path");
     while (want_ && !stop) {
         usleep(50000);

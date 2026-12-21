@@ -542,7 +542,7 @@ std::vector<MenuRow> analog_rows(int tab, const AnalogCaps& caps) {
             "Smooths the grain of a weak signal, at the cost of a little detail. OFF: every picture exactly as "
             "received."));
         rows.push_back(external("analog_colour", "Colour", "OFF shows black and white, which can look cleaner on a weak signal."));
-        for (int id : {gnd::kOptFlip, gnd::kOptAspect}) opt(id);
+        for (int id : {gnd::kOptFlip, gnd::kOptAspect, gnd::kOptDisplay}) opt(id);
         opt(gnd::kOptPreset);
         rows.push_back(external("analog_preset_save", "Save Preset",
             "Keeps the picture - Brightness to Level Colour Fix, Sharpness, Noise Reduction and Colour - in the "

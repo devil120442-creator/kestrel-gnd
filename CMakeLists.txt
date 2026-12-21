@@ -355,6 +355,7 @@ if(KESTREL_TESTS)
     kestrel_test(std_modes_test)      # display/kms/std_modes.h: header only
     kestrel_test(edid_caps_test)      # display/kms/edid_caps.h: header only
     kestrel_test(sync_verified_test)  # display/sync_verified.hpp: header only
+    kestrel_test(rows_race_test)      # display/rows_race.hpp: header only
     kestrel_test(calibration_test)  # display/calibration.hpp: header only
     kestrel_test(refresh_sync_menu_test)  # screen/refresh_sync_menu.hpp: header only
     kestrel_test(ascent_board_test)     # bsp/ascent_board.hpp: header only
