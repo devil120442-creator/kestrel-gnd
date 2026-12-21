@@ -597,15 +597,49 @@ void Server::Impl::on_request(Conn* c, const Request& r) {
     const bool dvr_path = path == "/api/recordings" || path.compare(0, 5, "/dvr/") == 0;
     // Debug's logs, for the Companion's Save logs: read the same way.
     const bool log_path = path == "/api/logs" || path.compare(0, 6, "/logs/") == 0;
-    const std::string cors = dvr_path || log_path ? web_cors::reply_headers(r.raw) : std::string();
+    // And the picture of the screen.
+    const bool shot_path = path == "/api/screenshot";
+    const std::string cors = dvr_path || log_path || shot_path ? web_cors::reply_headers(r.raw) : std::string();
     auto answer = [&](const char* status, const char* type, const std::string& body) {
         send_reply(*c, status, type, body, cors);
     };
 
     if (dvr_path && method == "OPTIONS") {
         queue(*c, web_cors::preflight(r.raw, path == "/api/recordings" ? "GET, HEAD" : "GET, HEAD, DELETE"));
-    } else if (log_path && method == "OPTIONS") {
+    } else if ((log_path || shot_path) && method == "OPTIONS") {
         queue(*c, web_cors::preflight(r.raw, "GET, HEAD"));
+    } else if (shot_path) {
+        // The picture `t` names: asked for by its first request, made on the
+        // box's own threads, handed out from memory once made.
+        if (!dvr.screenshot || method != "GET") {
+            answer("404 Not Found", "text/plain", "no screenshot on this receiver\n");
+            return;
+        }
+        std::string id;
+        for (size_t at = 0; at <= r.query.size();) {
+            size_t end = r.query.find('&', at);
+            if (end == std::string::npos) end = r.query.size();
+            if (r.query.compare(at, 2, "t=") == 0) id = r.query.substr(at + 2, end - at - 2);
+            at = end + 1;
+        }
+        if (!shot::Shots::valid_id(id)) {
+            answer("400 Bad Request", "text/plain", "t: 1 to 32 letters, digits, - or _\n");
+            return;
+        }
+        const shot::Reply got = dvr.screenshot(id);
+        switch (got.kind) {
+        case shot::Reply::ready:
+            send_reply(*c, "200 OK", "image/jpeg", std::string(got.jpeg->begin(), got.jpeg->end()), cors);
+            break;
+        case shot::Reply::making:
+            send_reply(*c, "202 Accepted", "text/plain", "making it\n", "Retry-After: 1\r\n" + cors);
+            break;
+        case shot::Reply::busy:
+            send_reply(*c, "503 Service Unavailable", "text/plain", "another picture is being made\n", "Retry-After: 2\r\n" + cors);
+            break;
+        default:
+            answer("500 Internal Server Error", "text/plain", got.why + "\n");
+        }
     } else if (path == "/api/logs") {
         submit(c, Impl::kLogs, "", cors);      // the worker's: it reads the card
     } else if (log_path) {

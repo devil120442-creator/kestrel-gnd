@@ -17,9 +17,15 @@
 //                                 radio frames, <the same>.frames.csv, with byte
 //                                 ranges (HEAD too). Read only: nothing deletes
 //                                 a log but the receiver's own thirty-log limit
+//   GET  /api/screenshot?t=<id>   a picture of the screen, the video with the HUD
+//                                 and the menus over it (dvr/screenshot.hpp): the
+//                                 first asking makes it (202, ask again), then a
+//                                 JPEG (200) for as long as the box keeps it; 503
+//                                 while another is being made; 404 on a box
+//                                 that makes none
 //
-// The logs are for a bug report: the Companion's Save logs puts them in one
-// file. Only those two kinds of name, in the recordings' folder: nothing else
+// The logs and the picture are for a bug report: the Companion's Diagnostics
+// puts them in one file. Only those two kinds of name, in the recordings' folder: nothing else
 // of the card or of the system is handed out.
 //
 // CORS for the Companion's origins only (cors.hpp). What a box serves beside
@@ -43,6 +49,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+
+#include "dvr/screenshot.hpp"
 
 namespace httpd {
 
@@ -119,6 +127,9 @@ struct Dvr {
     std::function<bool()> debug;
     std::function<std::string()> log;
     std::function<void()> sync_log;
+    // A picture of the screen, for /api/screenshot (shot::Shots::ask, the
+    // server's thread: it must not wait). Unset: the box makes none.
+    std::function<shot::Reply(const std::string& id)> screenshot;
 };
 
 struct Options {

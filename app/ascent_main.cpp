@@ -49,6 +49,7 @@
 #include "ui/bind_guard.hpp"
 #include "ui/record_on_arm.hpp"
 #include "dvr/thumbnails.hpp"
+#include "dvr/screenshot.hpp"
 #include "dvr/dvr_library.hpp"
 #include "httpd/server.hpp"
 #include "httpd/settings.hpp"
@@ -430,6 +431,7 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                 decoded_pts=uint64_t(frame->pts)+1;
                 if(uint64_t(frame->pts)<playback_floor.load())return;
                 thumbnails.capture(frame);thumbnails.live_frame(frame,kestrel_ui::monotonic_us());
+                if(shot::box().wants_video())shot::box().give_video(frame);
                 screen->queue_frame(std::move(frame));
             }
             void request_flush() override {screen->request_flush();decoded_pts=0;}
@@ -505,6 +507,9 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             dvr.debug=[]{return sd_log::wanted();};
             dvr.log=[]{return sd_log::current_path();};
             dvr.sync_log=[]{sd_log::flush();};
+            // A picture of the screen, for its Diagnostics: the UI's frame,
+            // then the next decoded picture under it (dvr/screenshot.hpp).
+            dvr.screenshot=[](const std::string& id){return shot::box().ask(id);};
             httpd::Options opt;
             opt.max_clients=8;
             opt.file_chunk=64u<<10;
@@ -1581,6 +1586,9 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                 drawn = display.presentations;
                 copier.submit(display.pixels().data(), display.take_damage());
             }
+            // The Companion's screenshot (dvr/screenshot.hpp): the frame just
+            // drawn, copied; the video under it comes from the decoder.
+            if (shot::box().wanted()) shot::box().give_hud(display.pixels().data(), display.width(), display.height());
             // "screenshot" on the control socket: the frame just drawn, as the overlay shows it.
             if (model.screenshot_requested) {
                 model.screenshot_requested = false;

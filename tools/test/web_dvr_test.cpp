@@ -12,6 +12,10 @@
 // first by each log's number, its radio frames, the one being written, a log
 // and a range of it, CORS and the preflight as the recordings', nothing but
 // those two kinds of name handed out, and no way to delete one.
+// And the picture of the screen, for the Companion's Diagnostics: asked by
+// its id, 202 until it is made, then the JPEG; 503 while another is made, the
+// box's reason as a 500, a bad id refused, CORS as the logs', nothing but GET,
+// and a 404 from a box that makes none.
 //   ctest -R web_dvr_test (cmake -DKESTREL_TESTS=ON)
 // WEB_DVR_TEST_DIR: an empty folder on a block device's filesystem other than
 // the root's (in Docker: a named volume, the root being overlay), to check
@@ -451,8 +455,73 @@ void logs(const std::string& dir) {
         unlink((dir + "/" + n).c_str());
 }
 
+// /api/screenshot, with the box's side played by the test (shot::Reply).
+void screenshots() {
+    const std::string kOk = "Origin: http://localhost:5173\r\n";
+    const std::string kEvil = "Origin: https://evil.example\r\n";
+    std::mutex m;
+    std::vector<std::string> asked;
+    shot::Reply next;
+    httpd::Dvr box;
+    box.screenshot = [&](const std::string& id) { std::lock_guard<std::mutex> lk(m); asked.push_back(id); return next; };
+    httpd::Server s;
+    CHECK(s.start(kPort + 5, box));
+    auto set = [&](shot::Reply::Kind k, const std::string& why = "") {
+        std::lock_guard<std::mutex> lk(m);
+        next = shot::Reply();
+        next.kind = k;
+        next.why = why;
+        if (k == shot::Reply::ready) next.jpeg = std::make_shared<const std::vector<uint8_t>>(std::vector<uint8_t>{0xff, 0xd8, 0x00, 0x01, 0xff, 0xd9});
+    };
+    set(shot::Reply::making);
+    std::string r = ask("GET", "/api/screenshot?t=k3j-4_Z", kOk, kPort + 5);
+    CHECK(has(r, "HTTP/1.1 202") && has(r, "Retry-After: 1\r\n") && has(r, "Cache-Control: no-store\r\n"));
+    CHECK(has(r, "Access-Control-Allow-Origin: http://localhost:5173\r\n"));
+    set(shot::Reply::ready);
+    r = ask("GET", "/api/screenshot?x=1&t=k3j-4_Z", kOk, kPort + 5);
+    CHECK(has(r, "HTTP/1.1 200") && has(r, "Content-Type: image/jpeg\r\n") && has(r, "Content-Length: 6\r\n"));
+    CHECK(body(r) == std::string("\xff\xd8\x00\x01\xff\xd9", 6) && has(r, "Access-Control-Allow-Origin: http://localhost:5173\r\n"));
+    r = ask("GET", "/api/screenshot?t=k3j-4_Z", kEvil, kPort + 5);   // made, but not for another site's eyes
+    CHECK(has(r, "HTTP/1.1 200") && !has(r, "Access-Control-Allow-Origin"));
+    set(shot::Reply::busy);
+    r = ask("GET", "/api/screenshot?t=another", kOk, kPort + 5);
+    CHECK(has(r, "HTTP/1.1 503") && has(r, "Retry-After: 2\r\n") && has(r, "Access-Control-Allow-Origin"));
+    set(shot::Reply::failed, "no screen encoder");
+    r = ask("GET", "/api/screenshot?t=another", kOk, kPort + 5);
+    CHECK(has(r, "HTTP/1.1 500") && body(r) == "no screen encoder\n" && has(r, "Access-Control-Allow-Origin"));
+    {
+        std::lock_guard<std::mutex> lk(m);
+        CHECK(asked.size() == 5 && asked[0] == "k3j-4_Z" && asked[1] == "k3j-4_Z" && asked[4] == "another");
+        asked.clear();
+    }
+    // Refused before the box is asked: no id, a bad one, another method.
+    for (const char* q : {"/api/screenshot", "/api/screenshot?t=", "/api/screenshot?t=../x", "/api/screenshot?t=a%20b",
+                          "/api/screenshot?t=012345678901234567890123456789012"}) {
+        r = ask("GET", q, kOk, kPort + 5);
+        CHECK(has(r, "HTTP/1.1 400"));
+    }
+    for (const char* method : {"POST", "DELETE", "HEAD", "PUT"}) {
+        r = ask(method, "/api/screenshot?t=abc", kOk, kPort + 5);
+        CHECK(has(r, "HTTP/1.1 404"));
+    }
+    {
+        std::lock_guard<std::mutex> lk(m);
+        CHECK(asked.empty());
+    }
+    r = ask("OPTIONS", "/api/screenshot?t=abc", kOk + "Access-Control-Request-Method: GET\r\n", kPort + 5);
+    CHECK(has(r, "HTTP/1.1 204") && has(r, "Access-Control-Allow-Methods: GET, HEAD\r\n"));
+    s.stop();
+    // A box that makes none.
+    httpd::Server none;
+    CHECK(none.start(kPort + 6, httpd::Dvr()));
+    r = ask("GET", "/api/screenshot?t=abc", kOk, kPort + 6);
+    CHECK(has(r, "HTTP/1.1 404") && has(r, "Access-Control-Allow-Origin: http://localhost:5173\r\n"));
+    none.stop();
+}
+
 int main() {
     rules();
+    screenshots();
 
     char tmpl[] = "/tmp/web_dvr_test.XXXXXX";
     const char* env = std::getenv("WEB_DVR_TEST_DIR");

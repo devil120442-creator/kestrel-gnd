@@ -393,6 +393,10 @@ class DvrRecorder : public RecordingTarget {
         // screen encoder of its own runs, writing no file - or, while a
         // screen recording runs, the recording's feeds it. Any thread.
         void set_web_watching(bool on);
+        // A picture of the screen is wanted (dvr/screenshot.hpp): the same
+        // screen encoder runs until it has one - its sampler hands the
+        // composite it made to shot::box(). Any thread.
+        void set_shot_watching(bool on);
         // Set up the web view's encoder again if it is wanted but missing
         // (it could not start: the screen not known yet, no encoder).
         void web_retry();
@@ -425,6 +429,7 @@ class DvrRecorder : public RecordingTarget {
         void attach_web(DVR* d);
         WebHooks             web_hooks_;
         bool                 web_want_ = false;
+        bool                 shot_want_ = false;   // a screenshot waits for the composite
         bool                 shut_ = false;         // shutdown(): no encoder starts after it
         bool                 rec_screen_ = false;   // the running recording is a screen one
         std::shared_ptr<DVR> web_dvr_;

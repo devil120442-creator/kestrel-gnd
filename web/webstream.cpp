@@ -630,6 +630,11 @@ bool WebStream::start(int port) {
     dvr.debug = [] { return sd_log::wanted(); };
     dvr.log = [] { return sd_log::current_path(); };
     dvr.sync_log = [] { sd_log::flush(); };
+    // A picture of the screen, for the Companion's Diagnostics: the screen
+    // recorder's compositor makes it (DvrRecorder::set_shot_watching). A
+    // screen encoder that cannot start says so at once.
+    shot::box().on_want([](bool on) { DvrRecorder::instance().set_shot_watching(on); });
+    dvr.screenshot = [](const std::string& id) { return shot::box().ask(id); };
     httpd::Options opt;
     opt.name = "webstream";
     if (!d->server.start(port, dvr, d, opt)) {

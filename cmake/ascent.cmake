@@ -54,7 +54,7 @@ kestrel_ui_library()
 kestrel_ui_tests()
 add_subdirectory(ui_lvgl)
 add_library(kg_dvr STATIC dvr/telemetry_track.cpp dvr/thumbnails.cpp dvr/stream_recorder.cpp dvr/camera_track.cpp dvr/rec_tracks.cpp dvr/stream_player.cpp dvr/dvr_sink.cpp dvr/hevc_repair.cpp dvr/writer.cpp dvr/mp4.cpp dvr/dvr_library.cpp
-    dvr/dvr_recover.cpp)
+    dvr/dvr_recover.cpp dvr/screenshot.cpp)
 target_link_libraries(kg_dvr PUBLIC kg_base)
 # The web server every receiver runs (the recordings over HTTP, for the fpvOS
 # Companion), as the VRX Pro's build makes it.
@@ -89,6 +89,9 @@ if(KESTREL_TESTS)
     add_executable(web_dvr_test tools/test/web_dvr_test.cpp)
     target_link_libraries(web_dvr_test PRIVATE kg_httpd)
     add_test(NAME web_dvr COMMAND web_dvr_test)
+    add_executable(screenshot_test tools/test/screenshot_test.cpp)
+    target_link_libraries(screenshot_test PRIVATE kg_dvr)
+    add_test(NAME screenshot COMMAND screenshot_test)
     add_executable(thumbnails_test tools/test/thumbnails_test.cpp)
     target_link_libraries(thumbnails_test PRIVATE kg_dvr)
     add_test(NAME thumbnails COMMAND thumbnails_test)

@@ -210,7 +210,7 @@ kestrel_module(platform FOLDERS platform DEPS hal bsp render display system
     LIBS ${GFX_LIBRARIES} ${DRM_LIBRARIES} ${CAIRO_LIBRARIES})
 kestrel_module(dvr FOLDERS dvr DEPS platform system
     SOURCES dvr/camera_track.cpp dvr/rec_tracks.cpp dvr/h264_cfr.cpp dvr/hevc_repair.cpp dvr/dvr.cpp dvr/dvr_sink.cpp dvr/writer.cpp dvr/mp4.cpp
-            dvr/dvr_library.cpp dvr/dvr_recover.cpp)
+            dvr/dvr_library.cpp dvr/dvr_recover.cpp dvr/screenshot.cpp)
 # The UI's model (ui/): the menu, the HUD's data and what it looks like,
 # engine-independent - no GPU, no toolkit. Two engines draw it, each on its
 # own GPU path and neither built on the other: the VRX Pro's (hud/, through
@@ -356,6 +356,8 @@ if(KESTREL_TESTS)
     kestrel_test(link_view_test hud)
     # The DVR recordings over HTTP: the HUD sidecar, CORS for the fpvOS Companion.
     kestrel_test(web_dvr_test httpd)
+    # A picture of the screen for the Companion: the pixels, the one picture's states.
+    kestrel_test(screenshot_test dvr)
     # The analog receiver: its menu rows, its channel plan, its side of the
     # box (a stand-in system: no radio, /sys or /proc) and the kept mode.
     kestrel_test(analog_rows_test hud)

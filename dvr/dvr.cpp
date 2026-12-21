@@ -19,6 +19,10 @@
 #include "display/display.hpp"
 #include "display/screen_tap.hpp"
 #include "hal/picture.hpp"   // DecodedUnit, for the RGA recorder
+#include "dvr/screenshot.hpp"
+#include <sys/mman.h>
+#include <sys/ioctl.h>
+#include <linux/dma-buf.h>
 
 constexpr uint64_t kMinFreeBytes = kDvrMinFreeBytes;
 
@@ -275,6 +279,23 @@ void DVR::run_screen_rga() {
 	}
 	std::atomic<bool> sampling{true};
 	ScreenTap& tap = disp_dev->tap();
+	// A screenshot waiting (dvr/screenshot.hpp): this composite, copied out
+	// of the encoder's input buffer (NV12, the screen's size, BT.601 as RGA
+	// converts the OSD).
+	auto give_shot = [&](int idx) {
+		const int w = screen_enc->width(), h = screen_enc->height();
+		const int fd = screen_enc->input_dmabuf_fd(idx);
+		const size_t size = (size_t)w * h * 3 / 2;
+		if (fd < 0 || w < 2 || h < 2) { shot::box().fail("no screen composite to read"); return; }
+		void* p = mmap(nullptr, size, PROT_READ, MAP_SHARED, fd, 0);
+		if (p == MAP_FAILED) { shot::box().fail("the screen composite could not be read"); return; }
+		struct dma_buf_sync sync = { DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ };
+		ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync);
+		shot::box().give_nv12(static_cast<const uint8_t*>(p), w, w, h, true);
+		sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
+		ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync);
+		munmap(p, size);
+	};
 	auto fresh_wanted = [&] {
 		if (want_fresh.load(std::memory_order_relaxed)) return true;
 		std::lock_guard<std::mutex> lk(follow_m);
@@ -355,6 +376,8 @@ void DVR::run_screen_rga() {
 			// A viewer waiting for a keyframe (ours, or our follower's) gets
 			// one only from a picture that is encoded: this slot is, anyway.
 			if (same && fresh_wanted()) same = false;
+			// So does a screenshot: it needs a composite of its own.
+			if (same && shot::box().wanted()) same = false;
 			if (same) {
 				p.video.reset();
 				tap.sample_done();
@@ -383,6 +406,7 @@ void DVR::run_screen_rga() {
 				n_fail++;
 				continue;
 			}
+			if (shot::box().wanted()) give_shot(idx);
 			blend_hist[us / 250 < 63 ? us / 250 : 63]++;
 			if (us > blend_max) blend_max = us;
 			have_last = true;
@@ -1176,7 +1200,7 @@ void DvrRecorder::finish_recording(std::shared_ptr<DVR> dvr, pthread_t tid, cons
     // A phone still watching gets its own screen encoder back.
     {
         std::lock_guard<std::mutex> lk(m_);
-        if (shut_ || !web_want_) return;
+        if (shut_ || !(web_want_ || shot_want_)) return;
     }
     std::lock_guard<std::mutex> ctl(ctl_);
     web_reconcile();
@@ -1219,16 +1243,21 @@ void DvrRecorder::attach_web(DVR* d) {
 
 void DvrRecorder::start_web(const std::shared_ptr<DVR>& leader) {
     if (web_dvr_) return;
-    int fps, sw, sh;
-    std::atomic<bool>* stop_signal;
-    display::Display* disp_dev;
+    int fps = 0, sw = 0, sh = 0;
+    std::atomic<bool>* stop_signal = nullptr;
+    display::Display* disp_dev = nullptr;
+    bool known = true, shot_waits = false;
     {
         std::lock_guard<std::mutex> lk(m_);
-        if (!configured_ || !disp_dev_ || sw_ <= 0 || sh_ <= 0) {
-            printf("DVR: web view - the screen is not known yet, no encoder\n");
-            return;
-        }
+        known = configured_ && disp_dev_ && sw_ > 0 && sh_ > 0;
+        shot_waits = shot_want_;
         fps = fps_; sw = sw_; sh = sh_; stop_signal = stop_; disp_dev = disp_dev_;
+    }
+    if (!known) {
+        printf("DVR: web view - the screen is not known yet, no encoder\n");
+        // (said outside m_: it calls back into set_shot_watching)
+        if (shot_waits) shot::box().fail("the receiver's screen is not set up yet");
+        return;
     }
     // A follower reads its leader's inputs: exactly their size.
     if (leader) { sw = leader->screen_width(); sh = leader->screen_height(); }
@@ -1244,6 +1273,7 @@ void DvrRecorder::start_web(const std::shared_ptr<DVR>& leader) {
     dvr->set_encoding(cap / 10 * 7, settings_->get(dvr::setting::web_fps), cap / 10 * 9);
     if (dvr->init(sw, sh) != 0) {
         printf("DVR: web view - no screen encoder\n");
+        shot::box().fail("this receiver cannot compose its screen (no screen encoder)");
         return;
     }
     attach_web(dvr.get());
@@ -1275,7 +1305,7 @@ void DvrRecorder::web_reconcile() {
     std::shared_ptr<DVR> rec;
     {
         std::lock_guard<std::mutex> lk(m_);
-        want = web_want_ && !shut_;
+        want = (web_want_ || shot_want_) && !shut_;
         rec_screen = running_ && rec_screen_;
         screen_finishing = finishing_ && rec_screen_;
         rec = dvr_;
@@ -1313,10 +1343,22 @@ void DvrRecorder::set_web_watching(bool on) {
     }).detach();
 }
 
+void DvrRecorder::set_shot_watching(bool on) {
+    {
+        std::lock_guard<std::mutex> lk(m_);
+        if (shut_ || shot_want_ == on) return;
+        shot_want_ = on;
+    }
+    std::thread([this] {
+        std::lock_guard<std::mutex> ctl(ctl_);
+        web_reconcile();
+    }).detach();
+}
+
 void DvrRecorder::web_retry() {
     {
         std::lock_guard<std::mutex> lk(m_);
-        if (shut_ || !web_want_) return;
+        if (shut_ || !(web_want_ || shot_want_)) return;
     }
     std::thread([this] {
         std::lock_guard<std::mutex> ctl(ctl_);
@@ -1395,6 +1437,7 @@ void DvrRecorder::shutdown() {
     {
         std::lock_guard<std::mutex> lk(m_);
         web_want_ = false;
+        shot_want_ = false;
         shut_ = true;     // a viewer arriving now starts nothing (the web view stops after us)
     }
     stop_recording();
