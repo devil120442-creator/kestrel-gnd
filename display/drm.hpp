@@ -131,6 +131,7 @@ private:
     // the mode change is never in the middle of a hotplug modeset.
     uint32_t follow_done_fps_ = 0;     // the camera rate the mode was last chosen for
     uint32_t follow_done_lines_ = 0;   // and its lines
+    int follow_done_race_ = 0;         // and g_camera_rows_race
     std::atomic<bool> refollow_{false};
     void check_follow_camera();
     bool set_crtc_mode(const drmModeModeInfo& m);

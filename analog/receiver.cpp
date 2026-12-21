@@ -676,6 +676,7 @@ void Receiver::poll_engine() {
     // The display lock and the screen mode follow the camera's rate.
     if (s.locked) {
         g_camera_lines.store(visible(s.pal), std::memory_order_relaxed);
+        g_camera_rows_race.store(low_delay_.load(std::memory_order_relaxed) ? 1 : 0, std::memory_order_relaxed);
         g_camera_fps.store(s.pal ? 50 : 60, std::memory_order_release);
     }
     // The state as it is now; published only when something the HUD shows
@@ -739,6 +740,9 @@ void Receiver::poll_engine() {
 
 void Receiver::run(const std::atomic<bool>& stop) {
     ordinary_scheduling();
+    // Leaving analog: the screen's mode back to what the HD link's camera gets
+    // (DrmDevice::check_follow_camera; g_camera_rows_race).
+    struct NoRace { ~NoRace() { g_camera_rows_race.store(0, std::memory_order_relaxed); } } no_race;
     auto fail = [this](const std::string& why) {
         fprintf(stderr, "analog: %s: staying in HD\n", why.c_str());
         want_ = false;

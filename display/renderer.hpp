@@ -189,6 +189,7 @@ class Renderer : public display::Presenter {
         bool lower_ready(const HalfPic &p, double to_next_us, uint64_t now_us);
         void heartbeat(uint64_t now);
         bool early_safe(const DecodedUnit *du, double to_next_us, uint64_t now_us);
+        bool rows_fit(const DecodedUnit *du) const;
         bool adopt_early(std::shared_ptr<DecodedUnit> &du);
         std::vector<DisplayBufferInfo> display_buffers;
         int current_display_buffer_idx = -1;

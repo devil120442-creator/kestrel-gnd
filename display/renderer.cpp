@@ -451,18 +451,26 @@ void Renderer::queue_frame(std::shared_ptr<DecodedUnit> du) {
             const int n = std::min(du->slices->n.load(std::memory_order_acquire), (int)SliceTimes::kMax);
             for (int i = 0; i < n; i++) last_in = std::max(last_in, du->slices->s[i].in_us.load(std::memory_order_relaxed));
         }
-        // An analog field (row_us): its first row is in now, and it is ready
-        // when it may go up with its rows still coming (rows_race.hpp); its
-        // whole one then takes that time (all its rows "in" by then).
-        if (du->row_us > 0 && du->early && du->bottom_eta_us && du->height) {
-            const int h = (int)du->height;
-            const double bottom = dev->row_time_us(dev->screen_row_of(h - 1, h));
-            t = (uint64_t)display::rows_ready_us((double)t, (double)du->bottom_eta_us->load(), bottom,
-                                                 early_margin_us_.load(std::memory_order_relaxed), commit_margin_us_);
-        } else if (du->row_us > 0) {
-            last_in = 1;
+        // An analog field (row_us), on a screen where its rows can race
+        // (rows_race_fits): its first row is in now, and it is ready when it
+        // may go up with its rows still coming (rows_race.hpp); its whole one
+        // then takes that time (all its rows "in" by then). Elsewhere the lock
+        // hears only of the whole field, as without LOW DELAY.
+        bool note = true;
+        if (du->row_us > 0) {
+            const bool fits = rows_fit(du);
+            if (du->early && fits && du->bottom_eta_us) {
+                const int h = (int)du->height;
+                const double bottom = dev->row_time_us(dev->screen_row_of(h - 1, h));
+                t = (uint64_t)display::rows_ready_us((double)t, (double)du->bottom_eta_us->load(), bottom,
+                                                     early_margin_us_.load(std::memory_order_relaxed), commit_margin_us_);
+            } else if (du->early) {
+                note = false;
+            } else if (fits) {
+                last_in = 1;
+            }
         }
-        l->note_unit(du->pts, du->early, t, last_in, halves_live_.load(std::memory_order_relaxed),
+        if (note) l->note_unit(du->pts, du->early, t, last_in, halves_live_.load(std::memory_order_relaxed),
                      du->slices ? du->slices->frame_cap_us : 0, du->slices ? du->slices->air_cap_us : 0);
     }
     decoded_unit_queue->put(DataMsg<std::shared_ptr<DecodedUnit>>(id, du));
@@ -709,6 +717,15 @@ void Renderer::run(){
 // away? Only if what is still missing of it - from about where its first
 // slice ends, which is never above the middle with the air unit's two halves -
 // is decoded before the scan-out reaches it, with a millisecond to spare.
+// An analog field's rows can race the scan-out on the mode the screen has now
+// (rows_race_fits).
+bool Renderer::rows_fit(const DecodedUnit *du) const {
+    if (!du->height || du->row_us <= 0) return false;
+    const int h = (int)du->height;
+    return display::rows_race_fits(dev->row_time_us(dev->screen_row_of(0, h)),
+                                   dev->row_time_us(dev->screen_row_of(h - 1, h)), du->row_us, h);
+}
+
 bool Renderer::early_safe(const DecodedUnit *du, double to_next_us, uint64_t now_us) {
     // Not while recording (the recorder copies the picture as the flip has
     // it), and not with more than two slices (where the first ends is not
@@ -720,7 +737,7 @@ bool Renderer::early_safe(const DecodedUnit *du, double to_next_us, uint64_t now
     if (du->row_us > 0) {
         const uint64_t last_in = du->bottom_eta_us ? du->bottom_eta_us->load() : 0;
         DisplayLock *l = lock_.get();
-        if (!l || !l->in_step() || !last_in || !du->height) return false;
+        if (!l || !l->in_step() || !last_in || !rows_fit(du)) return false;
         const int h = (int)du->height;
         const double top = dev->row_time_us(dev->screen_row_of(0, h));
         const double bottom = dev->row_time_us(dev->screen_row_of(h - 1, h));

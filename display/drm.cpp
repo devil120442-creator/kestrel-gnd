@@ -354,19 +354,24 @@ void DrmDevice::check_follow_camera() {
     if (refollow_.exchange(false)) follow_done_fps_ = follow_done_lines_ = 0;
     const int fps = g_camera_fps.load(std::memory_order_acquire);
     const int lines = g_camera_lines.load(std::memory_order_relaxed);
+    const int race = g_camera_rows_race.load(std::memory_order_relaxed);
     if (!follow_camera || !display_connected || fps <= 0 ||
-        ((uint32_t)fps == follow_done_fps_ && (uint32_t)lines == follow_done_lines_)) return;
+        ((uint32_t)fps == follow_done_fps_ && (uint32_t)lines == follow_done_lines_ && race == follow_done_race_)) return;
     follow_done_fps_ = (uint32_t)fps;
     follow_done_lines_ = (uint32_t)lines;
+    follow_done_race_ = race;
 
     drmModeConnector *conn = drmModeGetConnectorCurrent(drm_fd, output_list->connector.id);
     if (!conn) return;
     const drmModeModeInfo cur = output_list->mode;
     // A screen that takes any frame length (Refresh Sync FOLLOW) keeps its
     // fastest mode: the lock makes its frames as long as the camera's, and
-    // its quick scan-out lights the lower rows sooner.
+    // its quick scan-out lights the lower rows sooner. Not for an analog
+    // camera with Display LOW DELAY (g_camera_rows_race): its rows go up as
+    // they come, which needs a scan-out no faster than they come - a refresh
+    // at the camera's rate, as without FOLLOW; the lock then holds it there.
     int in_step = 0;
-    const bool follow_lock = g_display_lock.load() == 2;
+    const bool follow_lock = g_display_lock.load() == 2 && !race;
     int pick = modeset_pick_rate(conn, follow_lock ? 0 : (uint32_t)fps, cur.hdisplay, cur.vdisplay, &in_step);
     drmModeModeInfo m = {};
     if (pick >= 0) m = conn->modes[pick];

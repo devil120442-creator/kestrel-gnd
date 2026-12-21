@@ -27,6 +27,10 @@ inline constexpr Setting<int> frame_mode{"frame_mode", kFrameWhole};
 extern std::atomic<int> g_camera_fps;
 // ... and its lines (the picture's height), written before the rate.
 extern std::atomic<int> g_camera_lines;
+// 1 while the analog receiver's Display LOW DELAY wants the screen at the
+// camera's rate (its rows race the scan-out only where the scan-out is no
+// faster than they come: display/rows_race.hpp), 0 otherwise.
+extern std::atomic<int> g_camera_rows_race;
 
 static inline const char *frame_mode_label(int m) {
     switch (m) {

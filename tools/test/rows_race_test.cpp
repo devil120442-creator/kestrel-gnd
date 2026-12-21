@@ -39,6 +39,16 @@ int main() {
     const double r = rows_ready_us(first, last, 16000, m, 1200);
     CHECK(r == last + m - 16000 - 1200);
     CHECK(rows_race_ok(r + 1200 + 100, 0, 16000, last, row, 288, m));
+    // Whether it races at all: at a 50 Hz mode (the scan-out no faster than
+    // the rows) yes; a 60 Hz mode stretched to 50, or a 100 Hz one, no - the
+    // field goes up whole, as without LOW DELAY.
+    using display::rows_race_fits;
+    CHECK(rows_race_fits(600, 19800, row, 288));
+    CHECK(rows_race_fits(0, 287 * row, row, 288));
+    CHECK(!rows_race_fits(600, 16600, row, 288));
+    CHECK(!rows_race_fits(300, 8300, row, 288));
+    CHECK(!rows_race_fits(0, 19200, 0, 288));
+    CHECK(!rows_race_fits(0, 19200, row, 1));
     if (fails) { std::printf("%d failed\n", fails); return 1; }
     std::printf("rows_race_test: OK\n");
     return 0;

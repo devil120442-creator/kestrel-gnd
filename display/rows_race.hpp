@@ -18,6 +18,17 @@ inline bool rows_race_ok(double vblank_us, double top_us, double bottom_us, doub
     return vblank_us + top_us >= first_in_us + margin_us && vblank_us + bottom_us >= last_in_us + margin_us;
 }
 
+// May such a picture race at all on this screen? Only where the scan-out takes
+// at least as long from its first row to its last as the rows take to come (a
+// screen at the camera's rate): there the top decides and the window is the
+// margin. Where the scan-out is faster (a 60 Hz mode stretched to a 50 Hz
+// camera by FOLLOW) the last row decides and the window is a fraction of a
+// millisecond, under the lock's own wander: such a field goes up whole, as
+// without LOW DELAY.
+inline bool rows_race_fits(double top_us, double bottom_us, double row_us, int rows) {
+    return rows > 1 && row_us > 0 && bottom_us - top_us >= (rows - 1) * row_us;
+}
+
 // The time such a picture is ready for the display lock (DisplayLock::note_unit):
 // the vblank that puts it up must be no sooner than commit_margin_us after
 // it. Now (its first row is in), or later where the scan-out would otherwise
