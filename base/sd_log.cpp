@@ -45,6 +45,7 @@ struct State {
     std::string pending;
     size_t dropped = 0;
     std::mutex write_m;  // one writer on the card at a time (the thread, or turning off)
+    std::atomic<bool> wanted{false};   // last asked on, a log on the card or not
 };
 State& state = *new State();   // never deleted, on purpose
 
@@ -180,6 +181,7 @@ bool redirect() {
 void init(const std::string& dir) { log_dir = dir; }
 
 void set_enabled(bool on) {
+    state.wanted = on;
     if (!on) {
         // What is pending goes to the card, then the log is closed.
         std::lock_guard<std::mutex> wl(write_m);
@@ -256,6 +258,8 @@ void set_enabled(bool on) {
     }
     printf("sd-log: this log is also in %s (HUD > Debug is on)\n", path.c_str());
 }
+
+bool wanted() { return state.wanted; }
 
 std::string current_path() {
     std::lock_guard<std::mutex> lk(m);

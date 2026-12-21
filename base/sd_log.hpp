@@ -20,6 +20,9 @@ void init(const std::string& dir);
 // On: a new log, if dir is a mounted partition (not the plain mount point;
 // says why not otherwise). Off: what is pending written, the log closed.
 void set_enabled(bool on);
+// Whether it was last asked on (set_enabled(true)), a log on the card or not:
+// with no card it is on and nothing is written. From any thread.
+bool wanted();
 // The log being written now (empty while off): others name their files after
 // it (the radio's per-frame log, <log without .log>.frames.csv).
 std::string current_path();

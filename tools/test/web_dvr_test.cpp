@@ -8,6 +8,10 @@
 // only, the preflight, DELETE from the Companion but no other origin, the
 // recording being written refused, and thumbnails both ways (made on asking,
 // the VRX Pro's; only as found, the AR9311s').
+// And SYSTEM > Debug's logs, for the Companion's Save logs: the list newest
+// first by each log's number, its radio frames, the one being written, a log
+// and a range of it, CORS and the preflight as the recordings', nothing but
+// those two kinds of name handed out, and no way to delete one.
 //   ctest -R web_dvr_test (cmake -DKESTREL_TESTS=ON)
 // WEB_DVR_TEST_DIR: an empty folder on a block device's filesystem other than
 // the root's (in Docker: a named volume, the root being overlay), to check
@@ -21,6 +25,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -346,6 +351,106 @@ void transfers(const std::string& dir, httpd::Options opt) {
     }
 }
 
+// What the server was asked to put on the card before listing the logs.
+std::atomic<int> synced{0};
+
+void logs(const std::string& dir) {
+    const std::string kOk = "Origin: http://localhost:5173\r\n";
+    const std::string kPages = "Origin: https://gehee.github.io\r\n";
+    const std::string kEvil = "Origin: https://evil.example\r\n";
+    const std::string seven = "sd-log: log #7 on this card\nar8030: linked\nmsp: batt 16.1V\n";
+    // #9 is the newest though its name (a clock at 2017) says otherwise; one
+    // from before the logs were numbered is the oldest.
+    std::ofstream(dir + "/fpvOS_20261209_175137.log") << seven;
+    std::ofstream(dir + "/fpvOS_20261209_175137.frames.csv") << "t_us,frame\n1,2\n";
+    std::ofstream(dir + "/fpvOS_20170804_090000.log") << "sd-log: log #9 on this card\n";
+    std::ofstream(dir + "/fpvOS_20261201_100000.log") << "kestrel-gnd starting\n";
+    std::ofstream(dir + "/fpvOS_20261201_100000.mp4") << "a recording named alike";
+    std::ofstream(dir + "/fpvOS_notes.txt") << "not a log";
+
+    const int before = synced;
+    std::string r = ask("GET", "/api/logs", kOk);
+    CHECK(has(r, "HTTP/1.1 200") && has(r, "Content-Type: application/json\r\n"));
+    CHECK(synced == before + 1);                       // what was printed, on the card first
+    CHECK(has(r, "Access-Control-Allow-Origin: http://localhost:5173\r\n") && has(r, "Vary: Origin\r\n"));
+    const std::string b = body(r);
+    CHECK(b.rfind("{\"card\":", 0) == 0 && has(b, ",\"debug\":true,\"logs\":["));
+    const size_t nine = b.find("\"name\":\"fpvOS_20170804_090000.log\""),
+                 sev = b.find("\"name\":\"fpvOS_20261209_175137.log\""),
+                 old = b.find("\"name\":\"fpvOS_20261201_100000.log\"");
+    CHECK(nine != std::string::npos && sev != std::string::npos && old != std::string::npos);
+    CHECK(nine < sev && sev < old);
+    CHECK(has(b, "\"name\":\"fpvOS_20170804_090000.log\",\"size\":28,"));
+    CHECK(has(b, "\"number\":9,\"frames\":0,\"current\":true}"));
+    CHECK(has(b, "\"number\":7,\"frames\":15,\"current\":false}"));
+    CHECK(has(b, "\"number\":0,\"frames\":0,\"current\":false}"));
+    // Logs only: no frames file as an entry of its own, no recording, nothing else.
+    CHECK(!has(b, "frames.csv\"") && !has(b, ".mp4") && !has(b, "sd.log") && !has(b, "notes"));
+    r = ask("GET", "/api/logs", kEvil);
+    CHECK(has(r, "HTTP/1.1 200") && !has(r, "Access-Control-Allow-Origin") && has(r, "Vary: Origin"));
+    r = ask("GET", "/api/logs", "", kPort + 4);          // a box that says nothing of Debug
+    CHECK(has(r, "HTTP/1.1 200") && has(r, ",\"debug\":false,") && !has(r, "\"current\":true"));
+    CHECK(has(r, "\"name\":\"fpvOS_20261209_175137.log\""));
+
+    // A log, whole, a range of it, its head; its radio frames.
+    r = ask("GET", "/logs/fpvOS_20261209_175137.log", kPages);
+    CHECK(has(r, "HTTP/1.1 200") && has(r, "Content-Type: text/plain; charset=utf-8\r\n") && body(r) == seven);
+    CHECK(has(r, "Access-Control-Allow-Origin: https://gehee.github.io\r\n"));
+    CHECK(has(r, "Access-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges\r\n"));
+    r = ask("GET", "/logs/fpvOS_20261209_175137.log", kOk + "Range: bytes=0-26\r\n");
+    CHECK(has(r, "HTTP/1.1 206") && body(r) == "sd-log: log #7 on this card");
+    CHECK(has(r, "Content-Range: bytes 0-26/" + std::to_string(seven.size()) + "\r\n"));
+    r = ask("HEAD", "/logs/fpvOS_20261209_175137.log", kOk);
+    CHECK(has(r, "HTTP/1.1 200") && has(r, "Content-Length: " + std::to_string(seven.size()) + "\r\n") && body(r).empty());
+    r = ask("GET", "/logs/fpvOS_20261209_175137.frames.csv", kOk);
+    CHECK(has(r, "HTTP/1.1 200") && has(r, "Content-Type: text/csv; charset=utf-8\r\n") && body(r) == "t_us,frame\n1,2\n");
+    r = ask("GET", "/logs/fpvOS_20261209_175137.log?dl=1", kOk);
+    CHECK(has(r, "Content-Disposition: attachment; filename=\"fpvOS_20261209_175137.log\"\r\n"));
+    r = ask("GET", "/logs/fpvOS_20261209_175137.log", kEvil);
+    CHECK(has(r, "HTTP/1.1 200") && !has(r, "Access-Control-Allow-Origin"));
+    r = ask("GET", "/logs/fpvOS_20170804_090000.frames.csv", kOk);          // it has none
+    CHECK(has(r, "HTTP/1.1 404") && has(r, "Access-Control-Allow-Origin: http://localhost:5173"));
+
+    // Nothing else of the folder, the card or the system.
+    for (const char* no : {"/logs/sd.log", "/logs/rec_b.mp4", "/logs/fpvOS_20261201_100000.mp4",
+                           "/logs/fpvOS_notes.txt", "/logs/rec_b.mp4.telemetry.jsonl", "/logs/",
+                           "/logs/fpvOS_.log", "/logs/.log", "/logs/fpvOS_a/../../etc/passwd.log",
+                           "/logs/..%2Ffpvos%2Fx.log", "/logs/fpvOS_20261209_175137.log/",
+                           "/logs/fpvOS_20261209_175137.log.bak", "/logs/kestrel-gnd.log"}) {
+        r = ask("GET", no, kOk);
+        CHECK(has(r, "HTTP/1.1 404"));
+    }
+    // ... and a log is not a recording: /dvr/ still refuses it.
+    r = ask("GET", "/dvr/fpvOS_20261209_175137.log", kOk);
+    CHECK(has(r, "HTTP/1.1 404"));
+
+    // Read only.
+    struct stat st;
+    for (const char* method : {"DELETE", "PUT", "POST"}) {
+        r = ask(method, "/logs/fpvOS_20261209_175137.log", kOk);
+        CHECK(has(r, "HTTP/1.1 404"));
+        r = ask(method, "/logs/fpvOS_20261209_175137.log");
+        CHECK(has(r, "HTTP/1.1 404"));
+    }
+    CHECK(stat((dir + "/fpvOS_20261209_175137.log").c_str(), &st) == 0 && (size_t)st.st_size == seven.size());
+
+    // Preflights: reading, never DELETE.
+    for (const char* path : {"/api/logs", "/logs/fpvOS_20261209_175137.log"}) {
+        r = ask("OPTIONS", path, kOk + "Access-Control-Request-Method: GET\r\n"
+                                       "Access-Control-Request-Headers: range\r\n"
+                                       "Access-Control-Request-Private-Network: true\r\n");
+        CHECK(has(r, "HTTP/1.1 204") && has(r, "Access-Control-Allow-Origin: http://localhost:5173\r\n"));
+        CHECK(has(r, "Access-Control-Allow-Methods: GET, HEAD\r\n") && has(r, "Access-Control-Allow-Headers: Range\r\n"));
+        CHECK(has(r, "Access-Control-Allow-Private-Network: true\r\n"));
+        r = ask("OPTIONS", path, kEvil + "Access-Control-Request-Method: GET\r\n");
+        CHECK(has(r, "HTTP/1.1 204") && !has(r, "Access-Control-Allow-Origin") && !has(r, "Access-Control-Allow-Methods"));
+    }
+
+    for (const char* n : {"fpvOS_20261209_175137.log", "fpvOS_20261209_175137.frames.csv", "fpvOS_20170804_090000.log",
+                          "fpvOS_20261201_100000.log", "fpvOS_20261201_100000.mp4", "fpvOS_notes.txt"})
+        unlink((dir + "/" + n).c_str());
+}
+
 int main() {
     rules();
 
@@ -362,6 +467,9 @@ int main() {
     std::ofstream(dir + "/rec_c.mp4.telemetry.jsonl") << "{\"t\":0}\n";
     httpd::Dvr found;                                  // an AR9311's: thumbnails as found
     found.active = [] { return std::string("rec_c.mp4"); };
+    found.debug = [] { return true; };                 // SYSTEM > Debug on, log #9 being written
+    found.log = [dir] { return dir + "/fpvOS_20170804_090000.log"; };
+    found.sync_log = [] { synced++; };
     httpd::Dvr asked = found;                          // the VRX Pro's: made on asking
     asked.make_thumbnail = [](const std::string& n) { std::lock_guard<std::mutex> lk(made_m); made.push_back(n); };
     httpd::Options small;                              // the AR9311s' sizes
@@ -402,6 +510,13 @@ int main() {
         unlink((dir + "/chunked.mp4").c_str());
     }
     thumbs(dir);
+    {
+        httpd::Server plain;                           // no Debug hooks at all
+        httpd::Dvr none;
+        CHECK(plain.start(kPort + 4, none, nullptr, small));
+        logs(dir);
+        plain.stop();
+    }
     server(dir, mounted);
     s1.stop();
     s2.stop();

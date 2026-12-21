@@ -10,6 +10,17 @@
 //   GET  /dvr/<recording>.telemetry.jsonl   its HUD data, the same way
 //   DEL  /dvr/<recording>         delete it (and its thumbnail and HUD data)
 //   GET  /thumb/<recording>       its gallery thumbnail, a JPEG
+//   GET  /api/logs                SYSTEM > Debug's logs on the card (base/sd_log.hpp),
+//                                 newest first: whether there is a card, whether
+//                                 Debug is on, each log's size and number
+//   GET  /logs/<log>              one of them, fpvOS_<date>_<time>.log, or its
+//                                 radio frames, <the same>.frames.csv, with byte
+//                                 ranges (HEAD too). Read only: nothing deletes
+//                                 a log but the receiver's own thirty-log limit
+//
+// The logs are for a bug report: the Companion's Save logs puts them in one
+// file. Only those two kinds of name, in the recordings' folder: nothing else
+// of the card or of the system is handed out.
 //
 // CORS for the Companion's origins only (cors.hpp). What a box serves beside
 // these (the VRX Pro's live view, its page: web/webstream.cpp) is an
@@ -100,6 +111,14 @@ struct Dvr {
     // Pro). Unset: thumbnails are served as the box made them, any missing
     // one a 404.
     std::function<void(const std::string&)> make_thumbnail;
+    // SYSTEM > Debug's logs on the card, for /api/logs (base/sd_log.hpp):
+    // whether Debug is on; the log being written now, its path ("" none);
+    // and what was printed so far put on the card, before the list is made
+    // (the worker's thread). Unset: off, none, nothing to do - the logs on
+    // the card are listed all the same.
+    std::function<bool()> debug;
+    std::function<std::string()> log;
+    std::function<void()> sync_log;
 };
 
 struct Options {

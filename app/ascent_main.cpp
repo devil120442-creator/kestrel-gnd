@@ -500,6 +500,11 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         if(settings.get(httpd::setting::web_stream)) {
             httpd::Dvr dvr;
             dvr.active=[&recorder]{return recorder.active_file();};
+            // SYSTEM > Debug's logs on the card, for the fpvOS Companion's
+            // Save logs, as the VRX Pro's (web/webstream.cpp).
+            dvr.debug=[]{return sd_log::wanted();};
+            dvr.log=[]{return sd_log::current_path();};
+            dvr.sync_log=[]{sd_log::flush();};
             httpd::Options opt;
             opt.max_clients=8;
             opt.file_chunk=64u<<10;

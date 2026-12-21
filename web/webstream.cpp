@@ -18,6 +18,7 @@
 #include <mutex>
 #include <string>
 
+#include "base/sd_log.hpp"
 #include "base/time_util.h"
 #include "dvr/dvr.hpp"         // also brings third_party/minimp4.h, which must be included once
 #include "dvr/dvr_library.hpp"
@@ -623,6 +624,12 @@ bool WebStream::start(int port) {
     httpd::Dvr dvr;
     dvr.active = [] { return DvrRecorder::instance().current_file(); };
     dvr.make_thumbnail = [](const std::string& name) { dvr_lib::request_thumbnail(name); };
+    // SYSTEM > Debug's logs on the card, for the fpvOS Companion's Save logs.
+    // While the card is the computer's (DVR > USB Storage) the log is off,
+    // and reads so here.
+    dvr.debug = [] { return sd_log::wanted(); };
+    dvr.log = [] { return sd_log::current_path(); };
+    dvr.sync_log = [] { sd_log::flush(); };
     httpd::Options opt;
     opt.name = "webstream";
     if (!d->server.start(port, dvr, d, opt)) {

@@ -52,6 +52,40 @@ void queue(Conn& c, const std::string& r) {
     c.close_after = true;
 }
 
+// One of SYSTEM > Debug's logs on the card, as base/sd_log.cpp names them
+// (fpvOS_YYYYMMDD_HHMMSS[_k].log), or its radio frames (the same, .frames.csv:
+// base/frame_log.hpp). A plain file name of the recordings' folder.
+bool log_name(const std::string& n) {
+    return safe_name(n) && n.compare(0, 6, "fpvOS_") == 0 && n.size() > 10 &&
+           (ends_with(n, ".log") || ends_with(n, ".frames.csv"));
+}
+
+// A log's number, from the line it starts with ("sd-log: log #N on this
+// card": 0, one from before they were numbered). The order the logs were
+// made in: the clock reads 2017 or 1970 after a boot on some receivers.
+unsigned log_number(const std::string& path) {
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    char head[64];
+    const ssize_t n = read(fd, head, sizeof head - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    head[n] = 0;
+    unsigned v = 0;
+    return sscanf(head, "sd-log: log #%u", &v) == 1 ? v : 0;
+}
+
+// Whether the recordings' folder is on a card, and its room: a block
+// device's filesystem (a major number: not tmpfs, not overlay) that is not
+// the root's - the VRX Pro's DVR partition (/media/dvr, the folder on the
+// root's partition when it is missing), the AR9311s' SD card (a folder in
+// it, /mnt/sd/fpvos/recordings, beside a RAM root; /run/... with none).
+bool on_card(const std::string& dir, struct statvfs* vs) {
+    struct stat ds, rs;
+    return stat(dir.c_str(), &ds) == 0 && stat("/", &rs) == 0 &&
+           major(ds.st_dev) != 0 && ds.st_dev != rs.st_dev && statvfs(dir.c_str(), vs) == 0;
+}
+
 // The sender: file bodies, from the page cache to their sockets (sendfile),
 // on a thread of its own below the receiver's work. A transfer is handed
 // over with its headers sent; the sender owns both its descriptors from then
@@ -330,7 +364,8 @@ struct Server::Impl {
     // busy. Its replies come back to the server thread (done, then a wake).
     // cors: cors.hpp's headers for the reply (the client's Origin is not the
     // worker's to read).
-    struct Job { uint64_t client; bool del; std::string name; std::string cors; };
+    enum What { kList, kDelete, kLogs };
+    struct Job { uint64_t client; What what; std::string name; std::string cors; };
     struct Done { uint64_t client; std::string reply; };
     std::mutex jm;                 // guards jobs, done, jstop
     std::condition_variable jcv;
@@ -344,8 +379,9 @@ struct Server::Impl {
     void accept_one();
     void on_readable(Conn* c);
     void on_request(Conn* c, const Request& r);
-    void submit(Conn* c, bool del, const std::string& name, const std::string& cors);
+    void submit(Conn* c, What what, const std::string& name, const std::string& cors);
     std::string recordings_json();
+    std::string logs_json();
     void flush(Conn* c);
     void drop(Conn* c);
     std::string active() const { return dvr.active ? dvr.active() : std::string(); }
@@ -559,15 +595,35 @@ void Server::Impl::on_request(Conn* c, const Request& r) {
     // The recordings' replies, errors too, carry cors.hpp's headers: the
     // fpvOS Companion reads them from its own origin.
     const bool dvr_path = path == "/api/recordings" || path.compare(0, 5, "/dvr/") == 0;
-    const std::string cors = dvr_path ? web_cors::reply_headers(r.raw) : std::string();
+    // Debug's logs, for the Companion's Save logs: read the same way.
+    const bool log_path = path == "/api/logs" || path.compare(0, 6, "/logs/") == 0;
+    const std::string cors = dvr_path || log_path ? web_cors::reply_headers(r.raw) : std::string();
     auto answer = [&](const char* status, const char* type, const std::string& body) {
         send_reply(*c, status, type, body, cors);
     };
 
     if (dvr_path && method == "OPTIONS") {
         queue(*c, web_cors::preflight(r.raw, path == "/api/recordings" ? "GET, HEAD" : "GET, HEAD, DELETE"));
+    } else if (log_path && method == "OPTIONS") {
+        queue(*c, web_cors::preflight(r.raw, "GET, HEAD"));
+    } else if (path == "/api/logs") {
+        submit(c, Impl::kLogs, "", cors);      // the worker's: it reads the card
+    } else if (log_path) {
+        // One of Debug's logs, or its radio frames: those names only, read
+        // only. The one being written is handed out as far as it is on the
+        // card (it only grows; /api/logs put what was printed there first).
+        const std::string name = path.substr(6);
+        if (!log_name(name) || (method != "GET" && method != "HEAD")) {
+            answer("404 Not Found", "text/plain", "not found\n");
+            return;
+        }
+        std::string extra;
+        if (r.query.find("dl=1") != std::string::npos)
+            extra = "Content-Disposition: attachment; filename=\"" + name + "\"\r\n";
+        serve_file(*c, r, dvr_lib::dir() + "/" + name,
+                   ends_with(name, ".csv") ? "text/csv; charset=utf-8" : "text/plain; charset=utf-8", extra, cors);
     } else if (path == "/api/recordings") {
-        submit(c, false, "", cors);            // the worker's: it reads every recording's length
+        submit(c, Impl::kList, "", cors);      // the worker's: it reads every recording's length
     } else if (path.compare(0, 5, "/dvr/") == 0) {
         const std::string name = path.substr(5);
         // Recordings only, the names the gallery lists, and each one's HUD
@@ -596,7 +652,7 @@ void Server::Impl::on_request(Conn* c, const Request& r) {
             }
             // On the worker: the card is synced after it. The one being
             // written was refused just above, and is again on the worker.
-            submit(c, true, name, cors);
+            submit(c, Impl::kDelete, name, cors);
             return;
         }
         std::string extra;
@@ -632,11 +688,11 @@ void Server::Impl::on_request(Conn* c, const Request& r) {
     }
 }
 
-void Server::Impl::submit(Conn* c, bool del, const std::string& name, const std::string& cors) {
+void Server::Impl::submit(Conn* c, What what, const std::string& name, const std::string& cors) {
     c->waiting = true;
     {
         std::lock_guard<std::mutex> lk(jm);
-        jobs.push_back({c->id, del, name, cors});
+        jobs.push_back({c->id, what, name, cors});
     }
     jcv.notify_one();
 }
@@ -654,8 +710,10 @@ void Server::Impl::work() {
             jobs.pop_front();
         }
         std::string r;
-        if (!j.del) {
+        if (j.what == kList) {
             r = reply("200 OK", "application/json", recordings_json(), j.cors);
+        } else if (j.what == kLogs) {
+            r = reply("200 OK", "application/json", logs_json(), j.cors);
         } else {
             // dvr_lib's delete, the goggle gallery's: the recording, its
             // thumbnail and HUD data, then the recordings' partition synced -
@@ -705,16 +763,10 @@ std::string Server::Impl::recordings_json() {
     }
     const std::string act = active();
     // The card's room, bytes: free (what recordings can still take) and total.
-    // "card": false, both 0, where the DVR folder is on no card - statvfs
-    // would give the system's own room. A card is a block device's
-    // filesystem (a major number: not tmpfs, not overlay) that is not the
-    // root's: the VRX Pro's DVR partition (/media/dvr, the folder on the
-    // root's partition when it is missing), the AR9311s' SD card (a folder
-    // in it, /mnt/sd/fpvos/recordings, beside a RAM root; /run/... with none).
-    struct stat ds, rs;
+    // "card": false, both 0, where the DVR folder is on no card (on_card) -
+    // statvfs would give the system's own room.
     struct statvfs vs;
-    const bool card = stat(dir.c_str(), &ds) == 0 && stat("/", &rs) == 0 &&
-                      major(ds.st_dev) != 0 && ds.st_dev != rs.st_dev && statvfs(dir.c_str(), &vs) == 0;
+    const bool card = on_card(dir, &vs);
     char room[128];
     snprintf(room, sizeof(room), "{\"card\":%s,\"free\":%llu,\"total\":%llu,",
              card ? "true" : "false",
@@ -743,6 +795,51 @@ std::string Server::Impl::recordings_json() {
         j += std::string(i ? "," : "") + "{\"name\":\"" + r.name + "\"" + num +
              ",\"recording\":" + (rec ? "true" : "false") +
              ",\"playable\":" + ((mp4 && !rec && dur > 0) ? "true" : "false") + "}";
+    }
+    return j + "]}";
+}
+
+// SYSTEM > Debug's logs in the DVR folder, newest first (by number, as the
+// receiver keeps them: see log_number): {"card", "debug", "logs": [{"name",
+// "size", "mtime", "number", "current", "frames"}]}. "debug": Debug is on;
+// "current": the log being written now; "frames": the size of its radio
+// frames, fetched as /logs/<name less .log>.frames.csv (0: none). "card":
+// false where the folder is on no card: Debug's log is then in RAM only, and
+// none is listed. On the worker: it reads the card, after what was printed
+// so far is put there.
+std::string Server::Impl::logs_json() {
+    if (dvr.sync_log) dvr.sync_log();
+    const std::string dir = dvr_lib::dir();
+    const std::string now = dvr.log ? dvr.log() : std::string();
+    struct statvfs vs;
+    const bool card = on_card(dir, &vs);
+    struct Log { unsigned number; std::string name; uint64_t size; int64_t mtime; uint64_t frames; };
+    std::vector<Log> logs;
+    if (DIR* d = opendir(dir.c_str())) {
+        while (dirent* e = readdir(d)) {
+            const std::string n = e->d_name;
+            if (!log_name(n) || !ends_with(n, ".log")) continue;
+            const std::string path = dir + "/" + n;
+            struct stat st, fs;
+            if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) continue;
+            const std::string frames = path.substr(0, path.size() - 4) + ".frames.csv";
+            logs.push_back({log_number(path), n, (uint64_t)st.st_size, (int64_t)st.st_mtime,
+                            stat(frames.c_str(), &fs) == 0 && S_ISREG(fs.st_mode) ? (uint64_t)fs.st_size : 0});
+        }
+        closedir(d);
+    }
+    std::sort(logs.begin(), logs.end(), [](const Log& a, const Log& b) {
+        return a.number != b.number ? a.number > b.number : a.name > b.name;
+    });
+    std::string j = std::string("{\"card\":") + (card ? "true" : "false") +
+                    ",\"debug\":" + (dvr.debug && dvr.debug() ? "true" : "false") + ",\"logs\":[";
+    for (size_t i = 0; i < logs.size(); i++) {
+        const Log& l = logs[i];
+        char num[160];
+        snprintf(num, sizeof(num), ",\"size\":%llu,\"mtime\":%lld,\"number\":%u,\"frames\":%llu",
+                 (unsigned long long)l.size, (long long)l.mtime, l.number, (unsigned long long)l.frames);
+        j += std::string(i ? "," : "") + "{\"name\":\"" + l.name + "\"" + num +
+             ",\"current\":" + (!now.empty() && now == dir + "/" + l.name ? "true" : "false") + "}";
     }
     return j + "]}";
 }
