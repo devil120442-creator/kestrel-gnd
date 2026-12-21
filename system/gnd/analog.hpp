@@ -18,7 +18,7 @@ inline constexpr int kAnalogSearchMax = 96;
 // The engine in third_party/analogascention, as SYSTEM > ANALOG RECEIVER >
 // Version shows it: its name on screen and its release (moved with the copy).
 inline constexpr const char* kAnalogEngineName = "Analog Ascention";
-inline constexpr const char* kAnalogEngineVersion = "0.1.0-beta9";
+inline constexpr const char* kAnalogEngineVersion = "0.1.0-beta10";
 
 struct AnalogState {
     bool installed = false;     // the analog radio image is on the box
