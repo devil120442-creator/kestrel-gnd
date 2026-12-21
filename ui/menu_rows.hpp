@@ -89,8 +89,8 @@ std::vector<MenuRow> dvr_rows(const DvrCaps& caps, const UiPreferences& p = {});
 // Colour Temperature, Tint, Level Colour Fix, Sharpness, Noise Reduction,
 // Colour, Flip, Aspect Ratio, Display, Preset, Save Preset, Load Preset,
 // Reset Picture; RADIO (1) its radio - Receiver, Channel, Frequency, Fine Tune,
-// [Antenna], [Diversity], Gain, Narrow Filter, Weak Signal Assist, Fade
-// Hold; INFO (6) its signal -
+// [Antenna], [Diversity], [Antennas], Gain, Narrow Filter, Weak Signal
+// Assist, Fade Hold; INFO (6) its signal -
 // Signal, Antenna Use, Drops, Colour Burst. All external: the receiver makes
 // them (the VRX Pro's hud/analog_rows). Ids: analog_rx, analog_channel,
 // analog_freq, analog_ant, analog_std, analog_sharp, analog_nr,

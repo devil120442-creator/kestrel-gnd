@@ -523,6 +523,7 @@ std::vector<MenuRow> analog_rows(int tab, const AnalogCaps& caps) {
                 "AUTO: the radio takes the better of its two antennas, picture by picture. A or B keeps to one, to "
                 "compare them or to find a broken one."));
         if (caps.diversity) opt(gnd::kOptDiversity);
+        if (caps.fusion) opt(gnd::kOptAntennas);
         opt(gnd::kOptGain);
         for (int id : {gnd::kOptNarrow, gnd::kOptWeakAssist, gnd::kOptFadeHold}) opt(id);
     } else if (tab == 0) {

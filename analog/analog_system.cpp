@@ -161,6 +161,10 @@ std::string radio_image(const SystemPaths& p) {
 
 bool dma_stream(const SystemPaths& p) { return radio_image(p) == p.image_dma; }
 
+bool fusion_installed(const SystemPaths& p) {
+    return !p.image_fuse.empty() && exists(p.firmware_dir + "/" + p.image_fuse) && dma_stream(p);
+}
+
 bool installed(const SystemPaths& p) {
     return exists(p.firmware_dir + "/" + radio_image(p)) && exists(p.hd_config) && access(p.bringup.c_str(), X_OK) == 0;
 }
@@ -187,7 +191,7 @@ std::string make_radio_config(const std::string& src, const std::string& dst, in
     return std::string();
 }
 
-std::string enter(SystemState& st, int start_khz, const SystemPaths& p) {
+std::string enter(SystemState& st, int start_khz, const SystemPaths& p, const std::string& image_asked) {
     if (!installed(p)) return "the analog radio image is not installed";
     mkdir(p.state_dir.c_str(), 0755);
     const std::string why = make_radio_config(p.hd_config, p.state_dir + "/" + p.config_name, start_khz);
@@ -201,17 +205,23 @@ std::string enter(SystemState& st, int start_khz, const SystemPaths& p) {
     // /lib/firmware: the config made now is found there, the image in
     // /lib/firmware.
     write_file(p.fw_path, p.state_dir);
-    const std::string image = radio_image(p);
-    const std::string cmd = "BB_FW=" + image + " BB_CFG=" + p.config_name + " " + p.bringup +
-                            " < /dev/null > " + p.radio_log + " 2>&1";
-    const int rc = run_shell(cmd.c_str());
-    if (rc != 0 || trim(read_file(p.fw_name)) != image) {
-        const std::string r = "the radio did not come up with " + image + " (see " + p.radio_log + ")";
+    const std::string image = image_asked.empty() ? radio_image(p) : image_asked;
+    const std::string r = reload(image, p);
+    if (!r.empty()) {
         leave(st, p);
         return r;
     }
     set_governors(st);
     move_irqs(st);
+    return std::string();
+}
+
+std::string reload(const std::string& image, const SystemPaths& p) {
+    const std::string cmd = "BB_FW=" + image + " BB_CFG=" + p.config_name + " " + p.bringup +
+                            " < /dev/null > " + p.radio_log + " 2>&1";
+    const int rc = run_shell(cmd.c_str());
+    if (rc != 0 || trim(read_file(p.fw_name)) != image)
+        return "the radio did not come up with " + image + " (see " + p.radio_log + ")";
     return std::string();
 }
 
@@ -226,7 +236,7 @@ bool recover(bool reload_radio, const SystemPaths& p) {
     unlink((p.state_dir + "/" + p.config_name).c_str());
     unlink(saved_path(p).c_str());
     const std::string fw = trim(read_file(p.fw_name));
-    if (reload_radio && (fw == p.image || fw == p.image_dma)) {
+    if (reload_radio && (fw == p.image || fw == p.image_dma || fw == p.image_fuse)) {
         const std::string cmd = p.bringup + " < /dev/null > " + p.radio_log + " 2>&1";
         if (run_shell(cmd.c_str()) != 0)
             fprintf(stderr, "analog: the radio did not come back with its normal firmware (see %s)\n",

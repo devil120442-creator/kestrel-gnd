@@ -144,6 +144,11 @@ private:
     void apply_picture();
     int opt(int id) const;
     std::atomic<bool> flip_{false};   // applied as each field is copied (on_field, on_line)
+    // RADIO > Antennas FUSION (run()): asked for, and the pair stream's image
+    // there; the pair stream failed this session (SELECT until asked again).
+    bool fusion_wanted() const;
+    void fusion_failed(const std::string& why);
+    std::atomic<bool> fusion_off_{false};
     float ant_a_ = -1.0f;   // antenna A's share of the last few seconds' frames (poll_engine)
     double loss_rate_ = 0;  // line locks lost a second, over the last couple of seconds (poll_engine)
     uint64_t loss_seen_ = 0;

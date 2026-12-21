@@ -29,6 +29,8 @@ struct AnalogState {
     int antenna = 0;            // the chain of the last frame: 0 A, 1 B
     bool can_hold_antenna = false;
     bool can_diversity = false; // its radio image can switch the antenna per line (RADIO > Diversity)
+    bool can_fusion = false;    // the pair stream's radio image is installed with the DMA stream's (RADIO > Antennas)
+    bool fusion = false;        // the two-antenna pair stream runs now (Antennas FUSION)
     float cn_db = 0;            // carrier to noise
     int quality = 0;            // 0..100, from cn_db (the HUD's bar)
     uint64_t lock_losses = 0;
