@@ -51,6 +51,7 @@ struct SystemPaths {
     std::string cpufreq = "/sys/devices/system/cpu/cpufreq";              // policy*/scaling_governor
     std::string interrupts = "/proc/interrupts";
     std::string irq_dir = "/proc/irq";                                     // <n>/smp_affinity
+    std::string usb_devices = "/sys/bus/usb/devices";                      // the radio's bus (radio_usb_bus)
 };
 
 // The analog radio image a session loads: image_dma where it is installed,
@@ -80,6 +81,9 @@ std::string enter(SystemState& st, int start_khz, const SystemPaths& p = SystemP
 // else why not - the radio is then on no analog image: reload another, or
 // leave().
 std::string reload(const std::string& image, const SystemPaths& p = SystemPaths());
+// The radio's USB interrupt to the core for image (as enter() places it),
+// after a reload with another image; its saved value from before kept.
+void radio_irq_for(SystemState& st, const std::string& image, const SystemPaths& p = SystemPaths());
 // At kestrel-gnd's start: if a kestrel-gnd before it stopped in ANALOG without
 // leave(), its saved values put back (interrupts, governors, the firmware
 // path), its files in state_dir removed, and - with reload_radio, when the

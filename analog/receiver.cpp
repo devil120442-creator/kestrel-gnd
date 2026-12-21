@@ -811,14 +811,20 @@ void Receiver::run(const std::atomic<bool>& stop) {
     // AA_FUSION_LOADED (the engine's switch for it, read by aa_start); where
     // it does not start, the radio reloaded with the DMA stream's image and
     // the engine started again, SELECT.
+    // The radio's interrupt follows the image that streams (radio_irq_for).
     auto start = [&](bool pair) {
         setenv("AA_FUSION_LOADED", pair ? "1" : "0", 1);
         if (aa_start(&cfg, &sink) != 0) return false;
-        if (!pair || aa_fusion_active()) return true;
+        if (!pair || aa_fusion_active()) {
+            radio_irq_for(sys_, pair ? paths_.image_fuse : radio_image(paths_), paths_);
+            return true;
+        }
         aa_stop();
         fusion_failed("the pair stream did not start");
         setenv("AA_FUSION_LOADED", "0", 1);
-        return reload(radio_image(paths_), paths_).empty() && aa_start(&cfg, &sink) == 0;
+        const bool ok = reload(radio_image(paths_), paths_).empty() && aa_start(&cfg, &sink) == 0;
+        if (ok) radio_irq_for(sys_, radio_image(paths_), paths_);
+        return ok;
     };
     if (!start(fuse)) {
         g_rx = nullptr;

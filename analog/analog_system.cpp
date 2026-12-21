@@ -61,11 +61,47 @@ void set_governors(const SystemState& st) {
     for (auto& g : st.governors) write_file(g.first, "performance");
 }
 
-// The radio's USB interrupts (8000 a second) to core 3, the memory card, 2D
-// engine and video codec to core 1: core 0 belongs to the receiver's tracking
-// thread (AnalogAscention measured twice the dropped blocks with a recording's
-// interrupts on core 0).
-void record_irqs(SystemState& st, const SystemPaths& p) {
+// The bus the radio's USB device is on (vendor:product 1d6b:8030 or
+// 4152:8030): the kernel numbers the host controllers in the order their
+// drivers come up, not the same at every boot. "" if not found.
+std::string radio_usb_bus(const SystemPaths& p) {
+    DIR* d = opendir(p.usb_devices.c_str());
+    if (!d) return std::string();
+    std::string bus;
+    while (dirent* e = readdir(d)) {
+        const std::string dev = p.usb_devices + "/" + e->d_name;
+        const std::string id = trim(read_file(dev + "/idVendor")) + ":" + trim(read_file(dev + "/idProduct"));
+        if (id == "1d6b:8030" || id == "4152:8030") { bus = trim(read_file(dev + "/busnum")); break; }
+    }
+    closedir(d);
+    return bus;
+}
+
+// A /proc/interrupts line of the radio's USB: dwc3, or the host controller of
+// its bus (usb1 where it was not found).
+bool radio_irq_line(const std::string& line, const std::string& bus) {
+    if (line.find("dwc3") != std::string::npos) return true;
+    const std::string k = "hcd:usb" + (bus.empty() ? std::string("1") : bus);
+    const size_t at = line.find(k);
+    if (at == std::string::npos) return false;
+    const size_t e = at + k.size();
+    return e >= line.size() || !std::isdigit((unsigned char)line[e]);
+}
+
+// The core for the radio's USB interrupt with an image, as AnalogAscention's
+// ctl places it: the pair stream's on core 0 (its decoder and middle stage
+// have cores 1 and 2), the DMA stream's on core 2 (the reader keeps core 3),
+// the CPU path's on core 3.
+const char* radio_irq_mask(const std::string& image, const SystemPaths& p) {
+    return image == p.image_fuse ? "1" : image == p.image_dma ? "4" : "8";
+}
+
+// The radio's USB interrupts (8000 a second) by the image (radio_irq_mask),
+// the memory card, 2D engine and video codec to core 1: core 0 belongs to the
+// receiver's tracking thread (AnalogAscention measured twice the dropped
+// blocks with a recording's interrupts on core 0).
+void record_irqs(SystemState& st, const SystemPaths& p, const std::string& image) {
+    const std::string bus = radio_usb_bus(p);
     std::ifstream f(p.interrupts);
     std::string line;
     while (std::getline(f, line)) {
@@ -74,7 +110,7 @@ void record_irqs(SystemState& st, const SystemPaths& p) {
         const std::string irq = trim(line.substr(0, colon));
         if (irq.empty() || !std::isdigit((unsigned char)irq[0])) continue;
         const char* mask = nullptr;
-        if (line.find("ehci_hcd:usb1") != std::string::npos || line.find("dwc3") != std::string::npos) mask = "8";
+        if (radio_irq_line(line, bus)) mask = radio_irq_mask(image, p);
         else for (const char* n : {"dw-mci", "rga2", "rkvenc", "rkvdec", "vepu", "vdpu"})
             if (line.find(n) != std::string::npos) { mask = "2"; break; }
         if (!mask) continue;
@@ -86,6 +122,7 @@ void record_irqs(SystemState& st, const SystemPaths& p) {
 void move_irqs(const SystemState& st) {
     for (auto& i : st.irqs) write_file(i.first, i.second.substr(i.second.find(' ') + 1));
 }
+
 
 // SystemState in state_dir, one value a line: "fwpath<TAB>value",
 // "governor<TAB>file<TAB>value", "irq<TAB>file<TAB>value mask". Written whole
@@ -123,7 +160,7 @@ bool load_state(SystemState& st, const SystemPaths& p) {
 // not leave() saved it there (the box is still as that one left it), else from
 // the box, saved there before anything changes. Once: an enter() after an
 // enter() without leave() keeps what the first saved.
-std::string record(SystemState& st, const SystemPaths& p) {
+std::string record(SystemState& st, const SystemPaths& p, const std::string& image) {
     if (st.fwpath_saved) return std::string();
     if (load_state(st, p)) {
         fprintf(stderr, "analog: %s is there - an analog session ended without putting the system back; "
@@ -133,7 +170,7 @@ std::string record(SystemState& st, const SystemPaths& p) {
     st.fwpath = trim(read_file(p.fw_path));
     st.fwpath_saved = true;
     record_governors(st, p);
-    record_irqs(st, p);
+    record_irqs(st, p, image);
     if (!save_state(st, p)) {
         st = SystemState();
         return "could not write " + saved_path(p);
@@ -154,6 +191,22 @@ void restore_fwpath(SystemState& st, const SystemPaths& p) {
 }
 
 }  // namespace
+
+void radio_irq_for(SystemState& st, const std::string& image, const SystemPaths& p) {
+    const std::string bus = radio_usb_bus(p);
+    std::ifstream f(p.interrupts);
+    std::string line;
+    while (std::getline(f, line)) {
+        const size_t colon = line.find(':');
+        if (colon == std::string::npos || !radio_irq_line(line, bus)) continue;
+        const std::string a = p.irq_dir + "/" + trim(line.substr(0, colon)) + "/smp_affinity";
+        for (auto& i : st.irqs)
+            if (i.first == a) {
+                i.second = i.second.substr(0, i.second.find(' ')) + " " + radio_irq_mask(image, p);
+                write_file(a, radio_irq_mask(image, p));
+            }
+    }
+}
 
 std::string radio_image(const SystemPaths& p) {
     return !p.image_dma.empty() && exists(p.firmware_dir + "/" + p.image_dma) ? p.image_dma : p.image;
@@ -196,7 +249,8 @@ std::string enter(SystemState& st, int start_khz, const SystemPaths& p, const st
     mkdir(p.state_dir.c_str(), 0755);
     const std::string why = make_radio_config(p.hd_config, p.state_dir + "/" + p.config_name, start_khz);
     if (!why.empty()) return "radio config: " + why;
-    const std::string saved = record(st, p);
+    const std::string image = image_asked.empty() ? radio_image(p) : image_asked;
+    const std::string saved = record(st, p, image);
     if (!saved.empty()) {
         unlink((p.state_dir + "/" + p.config_name).c_str());
         return "saving the system's settings: " + saved;
@@ -205,7 +259,6 @@ std::string enter(SystemState& st, int start_khz, const SystemPaths& p, const st
     // /lib/firmware: the config made now is found there, the image in
     // /lib/firmware.
     write_file(p.fw_path, p.state_dir);
-    const std::string image = image_asked.empty() ? radio_image(p) : image_asked;
     const std::string r = reload(image, p);
     if (!r.empty()) {
         leave(st, p);

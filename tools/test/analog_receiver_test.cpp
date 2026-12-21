@@ -451,8 +451,11 @@ int main() {
         analog::SystemState st;
         CHECK(analog::enter(st, 5740000, p, p.image_fuse).empty());
         CHECK(trimmed(p.fw_name) == p.image_fuse);
+        CHECK(aff("23") == "1" && aff("45") == "2");     // the pair stream: the radio's USB on core 0
         CHECK(analog::reload(p.image_dma, p).empty());   // SELECT: the same config, no HD in between
         CHECK(trimmed(p.fw_name) == p.image_dma);
+        analog::radio_irq_for(st, p.image_dma, p);
+        CHECK(aff("23") == "4" && aff("45") == "2");     // the DMA stream: core 2
         CHECK(slurp(calls) == "fw=" + p.image_fuse + " cfg=analog.json path=" + p.state_dir + "\n"
                               "fw=" + p.image_dma + " cfg=analog.json path=" + p.state_dir + "\n");
         put(fail, "");
@@ -461,6 +464,7 @@ int main() {
         CHECK(analog::reload(p.image_dma, p).empty());
         CHECK(analog::leave(st, p).empty());
         CHECK(trimmed(p.fw_name) == "normal.img" && !exists(saved));
+        CHECK(aff("23") == "f" && aff("45") == "f");     // as before
         // the row: SELECT by default, FUSION kept; offered with the image only
         const std::string file = d + "/antennas.yaml";
         put(file, "");
