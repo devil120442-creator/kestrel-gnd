@@ -458,7 +458,7 @@ void Renderer::queue_frame(std::shared_ptr<DecodedUnit> du) {
         // hears only of the whole field, as without LOW DELAY.
         bool note = true;
         if (du->row_us > 0) {
-            const bool fits = rows_fit(du);
+            const bool fits = rows_fit(du.get());
             if (du->early && fits && du->bottom_eta_us) {
                 const int h = (int)du->height;
                 const double bottom = dev->row_time_us(dev->screen_row_of(h - 1, h));
