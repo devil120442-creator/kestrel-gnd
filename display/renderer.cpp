@@ -597,7 +597,15 @@ void Renderer::run(){
                 if (!du->early && adopt_early(du)) continue;
                 // An early picture never replaces a whole one still waiting to be
                 // shown: that one goes first, and the early one's whole follows.
-                if (du->early && latest_frame && !latest_frame->early) continue;
+                // Not an analog field whose rows race the scan-out (row_us,
+                // rows_fit): the older whole field is done only just before
+                // the next one's first row, and would wait for the same refresh
+                // - kept, it would hold every early field back, so the next
+                // field goes up as its rows come and the older one is passed
+                // over (AnalogAscention's LOW DELAY shows the newest rows so).
+                if (du->early && latest_frame && !latest_frame->early && !(du->row_us > 0 && rows_fit(du.get()))) {
+                    continue;
+                }
                 if (latest_frame && !latest_frame->early) {
                     // Replaced before it was shown: not sampled (the next one shown
                     // counts it as never shown). A keyframe takes the longest to decode, so the next picture
