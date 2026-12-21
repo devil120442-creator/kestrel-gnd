@@ -159,7 +159,7 @@ static void read_gnd_screen_mode(uint16_t* w, uint16_t* h, uint32_t* vr) {
 //      first. kestrel-gnd moves on from a mode the kernel refuses; so does
 //      the splash, at the same size (see main).
 // Interlaced modes are skipped throughout, same as drm.c.
-static int pick_mode_index(drmModeConnector* conn, uint16_t mode_width,
+static int pick_mode_index(drmModeConnector* conn, const struct kms_edid_caps* caps, uint16_t mode_width,
                             uint16_t mode_height, uint32_t mode_vrefresh) {
     if (mode_width > 0 && mode_height > 0 && mode_vrefresh > 0) {
         for (int i = 0; i < conn->count_modes; i++) {
@@ -183,7 +183,7 @@ static int pick_mode_index(drmModeConnector* conn, uint16_t mode_width,
         if (best >= 0) return best;
     }
 
-    int fc = modeset_pick_auto(conn);
+    int fc = modeset_pick_auto(conn, caps);
     return fc >= 0 ? fc : 0;
 }
 
@@ -313,10 +313,12 @@ int main(int argc, char** argv) {
         if (c) drmModeFreeConnector(c);
     }
     if (!conn) { fprintf(stderr, "kestrel-splash: no connected connector\n"); return 1; }
+    struct kms_edid_caps caps;
+    modeset_connector_caps(fd, conn->connector_id, &caps);
 
     uint16_t want_w, want_h; uint32_t want_vr;
     read_gnd_screen_mode(&want_w, &want_h, &want_vr);
-    drmModeModeInfo mode = conn->modes[pick_mode_index(conn, want_w, want_h, want_vr)];
+    drmModeModeInfo mode = conn->modes[pick_mode_index(conn, &caps, want_w, want_h, want_vr)];
     int W = mode.hdisplay, H = mode.vdisplay;
 
     // Resolve a usable CRTC for this connector.
@@ -366,7 +368,7 @@ int main(int argc, char** argv) {
     int shown = 0;
     if (drmModeSetCrtc(fd, crtc_id, fbs[shown].fb_id, 0, 0, &conn->connector_id, 1, &mode)) {
         int order[128];
-        const int n = modeset_auto_order(conn, order, 128);
+        const int n = modeset_auto_order(conn, &caps, order, 128);
         for (int k = 0; k < n; k++) {
             const drmModeModeInfo* m = &conn->modes[order[k]];
             if (m->hdisplay != W || m->vdisplay != H || !memcmp(m, &mode, sizeof(mode)))

@@ -37,19 +37,60 @@ struct Screen {
         c.count_modes = (int)modes.size();
         c.modes = modes.data();
     }
+    explicit Screen(const std::vector<drmModeModeInfo>& list) : modes(list) {
+        std::memset(&c, 0, sizeof(c));
+        c.count_modes = (int)modes.size();
+        c.modes = modes.data();
+    }
     std::string name(int i) const {
         if (i < 0) return "none";
         char b[32];
         std::snprintf(b, sizeof(b), "%dx%d@%u", modes[i].hdisplay, modes[i].vdisplay, modes[i].vrefresh);
         return b;
     }
-    std::string order(int max) const {
+    std::string order(int max, const kms_edid_caps* caps = nullptr) const {
         int o[32];
-        const int n = modeset_auto_order(&c, o, max);
+        const int n = modeset_auto_order(&c, caps, o, max);
         std::string s;
         for (int k = 0; k < n; k++) s += (k ? " " : "") + name(o[k]);
         return s;
     }
+};
+
+// A mode with the screen's exact timings (clock kHz, totals).
+static drmModeModeInfo timing(int w, int h, uint32_t clock, int htotal, int vtotal) {
+    drmModeModeInfo m;
+    std::memset(&m, 0, sizeof(m));
+    m.hdisplay = (uint16_t)w;
+    m.vdisplay = (uint16_t)h;
+    m.htotal = (uint16_t)htotal;
+    m.vtotal = (uint16_t)vtotal;
+    m.clock = clock;
+    m.vrefresh = (uint32_t)(modeset_mode_hz(&m) + 0.5);
+    return m;
+}
+
+// The EDID the HDZero goggles' HDMI input (IT66021) presents, from their
+// firmware (hd-zero/hdzero-goggle src/driver/it66021.c, 2026-12-04): Range
+// Limits 48-122 Hz, 15-80 kHz, 160 MHz; its fourth detailed timing, labelled
+// "960x720 @ 100 Hz", decodes as 1920x1080 at 99.3 Hz, 245.76 MHz.
+static const uint8_t hdzero_edid[256] = {
+    0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x26, 0x85, 0x02, 0x66, 0x01, 0x68, 0x00, 0x00,
+    0x00, 0x17, 0x01, 0x03, 0x80, 0x73, 0x41, 0x78, 0x2a, 0x7c, 0x11, 0x9e, 0x59, 0x47, 0x9b, 0x27,
+    0x10, 0x50, 0x54, 0x00, 0x00, 0x00, 0x81, 0xc0, 0x81, 0xe8, 0xd1, 0xc0, 0x01, 0x01, 0x01, 0x01,
+    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x02, 0x3a, 0x80, 0xd0, 0x72, 0x38, 0x2d, 0x40, 0x58, 0x2c,
+    0x45, 0x00, 0x10, 0x09, 0x00, 0x00, 0x00, 0x1e, 0x01, 0x1d, 0x00, 0x72, 0x51, 0xd0, 0x1e, 0x20,
+    0x6e, 0x28, 0x55, 0x00, 0x10, 0x09, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0xfc, 0x00, 0x49,
+    0x54, 0x45, 0x36, 0x38, 0x30, 0x32, 0x0a, 0x20, 0x20, 0x20, 0x20, 0x20, 0x00, 0x00, 0x00, 0xfd,
+    0x00, 0x30, 0x7a, 0x0f, 0x50, 0x10, 0x00, 0x0a, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x01, 0x2c,
+    0x02, 0x03, 0x17, 0x74, 0x44, 0x84, 0x9f, 0xa9, 0x90, 0x23, 0x09, 0x07, 0x07, 0x83, 0x01, 0x00,
+    0x00, 0x65, 0x03, 0x0c, 0x00, 0x10, 0x00, 0x29, 0x1d, 0x00, 0x72, 0x51, 0xd0, 0x1e, 0x20, 0x6e,
+    0x28, 0x55, 0x00, 0x10, 0x09, 0x00, 0x00, 0x00, 0x1e, 0x00, 0x60, 0x80, 0x18, 0x71, 0x38, 0x2d,
+    0x40, 0x58, 0x2c, 0x45, 0x00, 0x10, 0x09, 0x00, 0x00, 0x00, 0x1e, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x47,
 };
 
 static void expect(int line, const std::string& got, const char* want) {
@@ -57,7 +98,7 @@ static void expect(int line, const std::string& got, const char* want) {
 }
 
 // Auto's first mode.
-#define PICK(want, list) do { Screen s(list); expect(__LINE__, s.name(modeset_pick_auto(&s.c)), want); } while (0)
+#define PICK(want, list) do { Screen s(list); expect(__LINE__, s.name(modeset_pick_auto(&s.c, nullptr)), want); } while (0)
 // Auto's whole order, "a b c".
 #define ORDER(want, list) do { Screen s(list); expect(__LINE__, s.order(32), want); } while (0)
 // The live re-pick at w x h for fps.
@@ -124,6 +165,33 @@ int main() {
     {
         Screen s(mon);
         expect(__LINE__, s.order(3), "1920x1080@240 1920x1080@144 1920x1080@120");
+    }
+
+    // HDZero goggles: the kernel's list from their EDID (sorted bigger,
+    // faster first, as drm_mode_sort does) - the 1080p99 detailed timing, the
+    // 1080p50 one, CEA 1080p60, CEA 720p100 (VIC 41, what their HDMI input
+    // takes at 100 Hz), its own 720p60.3, CEA 720p60 and 720p50. Its 1080p99
+    // is over the 160 MHz and 80 kHz its Range Limits allow: Auto starts on
+    // 720p100, and 1080p99 is tried last. Without the caps, 1080p99 first.
+    {
+        kms_edid_caps caps;
+        kms_edid_parse(hdzero_edid, sizeof hdzero_edid, &caps);
+        expect(__LINE__, std::to_string(caps.max_pclk_khz) + " " + std::to_string(caps.hmax_khz) + " " +
+                             std::to_string(caps.vmax_hz) + " " + std::to_string(caps.max_tmds_khz),
+               "160000 80 122 0");
+        Screen s(std::vector<drmModeModeInfo>{
+            timing(1920, 1080, 245760, 2200, 1125), timing(1920, 1080, 148500, 2200, 1125),
+            timing(1920, 1080, 148500, 2640, 1125), timing(1280, 720, 148500, 1980, 750),
+            timing(1280, 720, 74650, 1650, 750), timing(1280, 720, 74250, 1650, 750),
+            timing(1280, 720, 74250, 1980, 750)});
+        expect(__LINE__, s.name(modeset_pick_auto(&s.c, &caps)), "1280x720@100");
+        expect(__LINE__, s.name(modeset_pick_auto(&s.c, nullptr)), "1920x1080@99");
+        expect(__LINE__, s.order(32, &caps),
+               "1280x720@100 1920x1080@60 1920x1080@50 1280x720@60 1280x720@60 1280x720@50 1920x1080@99");
+        // No EDID (all caps zero): nothing ruled out, the order as before.
+        kms_edid_caps none;
+        kms_edid_parse(nullptr, 0, &none);
+        expect(__LINE__, s.name(modeset_pick_auto(&s.c, &none)), "1920x1080@99");
     }
 
     std::printf(fails ? "mode_pick_test: %d failed\n" : "mode_pick_test: all passed\n", fails);

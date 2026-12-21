@@ -15,13 +15,44 @@
  * the fastest first within each (1080p240 before 1080p144 before 1080p120),
  * then the closest to 1080 lines, then the larger. So 1080p100 rather than
  * 720p240, 720p100 rather than 1080p60, 1080p60 rather than 720p60.
+ * Last of all, whatever its group, a mode the screen's own EDID rules out
+ * (over its pixel clock, line rate or refresh: edid_caps.h). Some screens
+ * list one: the HDZero goggles' HDMI input lists a 1920x1080 at 99.3 Hz,
+ * 245.76 MHz, past the 160 MHz its Range Limits allow, beside the 720p100 it
+ * really takes - Auto must start on 720p100. Last, not left out: a screen
+ * whose EDID understates still gets it if nothing else is taken.
  *
  * modeset_auto_order lists every usable mode in that order: kestrel-gnd tries
  * them until the kernel takes one (drm.c), so a mode the display controller
  * cannot drive costs a fallback, not a black screen. */
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include <xf86drmMode.h>
+
+#include "display/kms/edid_caps.h"
+
+/* What the connector's EDID says the screen takes (edid_caps.h); all zero,
+ * ruling nothing out, without one. */
+static inline void modeset_connector_caps(int fd, uint32_t conn_id, struct kms_edid_caps *caps)
+{
+	kms_edid_parse(NULL, 0, caps);
+	drmModeObjectProperties *pr = drmModeObjectGetProperties(fd, conn_id, DRM_MODE_OBJECT_CONNECTOR);
+	for (uint32_t i = 0; pr && i < pr->count_props; i++) {
+		drmModePropertyRes *p = drmModeGetProperty(fd, pr->props[i]);
+		if (p && !strcmp(p->name, "EDID") && pr->prop_values[i]) {
+			drmModePropertyBlobRes *b = drmModeGetPropertyBlob(fd, (uint32_t)pr->prop_values[i]);
+			if (b) {
+				kms_edid_parse((const uint8_t *)b->data, b->length, caps);
+				drmModeFreePropertyBlob(b);
+			}
+		}
+		if (p)
+			drmModeFreeProperty(p);
+	}
+	if (pr)
+		drmModeFreeObjectProperties(pr);
+}
 
 /* A mode's refresh in Hz, from its timings (vrefresh is rounded). */
 static inline double modeset_mode_hz(const drmModeModeInfo *m)
@@ -48,12 +79,14 @@ static inline int modeset_mode_fast(const drmModeModeInfo *m)
 }
 
 /* The group of the list at the top a mode is in, 1-7 (wide: the screen has
- * a 16:9 mode). */
-static inline int modeset_auto_group(const drmModeModeInfo *m, int wide)
+ * a 16:9 mode), 8 if the EDID's caps (NULL: none) rule it out. */
+static inline int modeset_auto_group(const drmModeModeInfo *m, int wide, const struct kms_edid_caps *caps)
 {
 	const int fhd = m->hdisplay == 1920 && m->vdisplay == 1080;
 	const int hd = m->hdisplay == 1280 && m->vdisplay == 720;
 
+	if (caps && !kms_edid_allows(caps, m->clock, m->htotal, m->vtotal))
+		return 8;
 	if (wide && !modeset_mode_16_9(m))
 		return 7;
 	if (modeset_mode_fast(m))
@@ -62,9 +95,10 @@ static inline int modeset_auto_group(const drmModeModeInfo *m, int wide)
 }
 
 /* Whether mode a comes before mode b in Auto's order. */
-static inline int modeset_auto_before(const drmModeModeInfo *a, const drmModeModeInfo *b, int wide)
+static inline int modeset_auto_before(const drmModeModeInfo *a, const drmModeModeInfo *b, int wide,
+				       const struct kms_edid_caps *caps)
 {
-	const int ga = modeset_auto_group(a, wide), gb = modeset_auto_group(b, wide);
+	const int ga = modeset_auto_group(a, wide, caps), gb = modeset_auto_group(b, wide, caps);
 	if (ga != gb)
 		return ga < gb;
 	const double ha = modeset_mode_hz(a), hb = modeset_mode_hz(b);
@@ -77,8 +111,10 @@ static inline int modeset_auto_before(const drmModeModeInfo *a, const drmModeMod
 }
 
 /* The connector's usable modes (indexes) in Auto's order, at most max of
- * them. Returns how many. */
-static inline int modeset_auto_order(const drmModeConnector *conn, int *order, int max)
+ * them; caps, its EDID's (modeset_connector_caps; NULL: none). Returns how
+ * many. */
+static inline int modeset_auto_order(const drmModeConnector *conn, const struct kms_edid_caps *caps, int *order,
+				     int max)
 {
 	int wide = 0, n = 0;
 
@@ -89,7 +125,7 @@ static inline int modeset_auto_order(const drmModeConnector *conn, int *order, i
 		if (!modeset_mode_usable(&conn->modes[i]))
 			continue;
 		int j = n < max ? n++ : max;
-		for (; j > 0 && modeset_auto_before(&conn->modes[i], &conn->modes[order[j - 1]], wide); j--)
+		for (; j > 0 && modeset_auto_before(&conn->modes[i], &conn->modes[order[j - 1]], wide, caps); j--)
 			if (j < max)
 				order[j] = order[j - 1];
 		if (j < max)
@@ -100,10 +136,10 @@ static inline int modeset_auto_order(const drmModeConnector *conn, int *order, i
 
 /* Auto's mode: the first of modeset_auto_order. -1 if the screen has no
  * usable mode. */
-static inline int modeset_pick_auto(const drmModeConnector *conn)
+static inline int modeset_pick_auto(const drmModeConnector *conn, const struct kms_edid_caps *caps)
 {
 	int first;
-	return modeset_auto_order(conn, &first, 1) ? first : -1;
+	return modeset_auto_order(conn, caps, &first, 1) ? first : -1;
 }
 
 /* The w x h mode whose refresh is the highest whole multiple of fps, to 0.05%

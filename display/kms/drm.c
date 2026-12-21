@@ -669,7 +669,9 @@ static int modeset_test_mode(int fd, struct modeset_output *out)
 static int modeset_settle_mode(int fd, drmModeConnector *conn, struct modeset_output *out)
 {
 	int order[128];
-	const int n = modeset_auto_order(conn, order, 128);
+	struct kms_edid_caps caps;
+	modeset_connector_caps(fd, conn->connector_id, &caps);
+	const int n = modeset_auto_order(conn, &caps, order, 128);
 	drmModeModeInfo first = out->mode;
 
 	for (int k = 0;; k++) {
@@ -717,6 +719,8 @@ struct modeset_output *modeset_output_create(int fd, drmModeRes *res, drmModeCon
 	out = malloc(sizeof(*out));
 	memset(out, 0, sizeof(*out));
 	out->connector.id = conn->connector_id;
+	struct kms_edid_caps caps;
+	modeset_connector_caps(fd, conn->connector_id, &caps);
 
 	if (conn->connection != DRM_MODE_CONNECTED) {
 		fprintf(stderr, "ignoring unused connector %u\n",
@@ -825,7 +829,7 @@ struct modeset_output *modeset_output_create(int fd, drmModeRes *res, drmModeCon
                     best = i; best_rate = conn->modes[i].vrefresh;
                 }
             }
-            if (best < 0) best = modeset_pick_auto(conn);
+            if (best < 0) best = modeset_pick_auto(conn, &caps);
             if (best < 0) best = 0;
             printf("display: %dx%d@%d not advertised - using %dx%d@%d instead\n",
                    mode_width, mode_height, mode_vrefresh,
@@ -836,7 +840,7 @@ struct modeset_output *modeset_output_create(int fd, drmModeRes *res, drmModeCon
     } else {
         // Auto (mode_follow.h): 1080p above 60 Hz, 720p above 60 Hz, 1080p60,
         // 720p60, the fastest first; the camera plays no part.
-        fc = modeset_pick_auto(conn);
+        fc = modeset_pick_auto(conn, &caps);
         if (fc < 0) fc = 0;
         printf("Auto: %dx%d@%d (%.3f Hz)\n",
                conn->modes[fc].hdisplay, conn->modes[fc].vdisplay, conn->modes[fc].vrefresh,
