@@ -281,9 +281,11 @@ void OSD::frame_timers() {
         }
     }
     if (arm >= 0) arm_seen_ = arm;
-    // SYSTEM > Time Zone, picked in the menu or from a phone: its TZ goes into
+    // SYSTEM > Time Zone, picked in the menu, from a phone or by the
+    // Companion (its Sync time, a flash: region/zones.hpp): its TZ goes into
     // force here, on the thread that draws the clock (setenv() must not race
-    // the time functions).
+    // the time functions); a zone the Companion brought moves AUTO's channels.
+    if (zones::take_location()) parts_.radio.region_changed();
     zones::apply_pending_tz();
     // DVR > USB Storage: ended by itself (ejected, unplugged) or by the
     // panel; the panel goes or comes with it.

@@ -188,22 +188,37 @@ int selected_country() {
 
 uint32_t generation() { return g_gen.load(); }
 
-// The ZONE line of the updater's location file ("" when none or unreadable).
-static std::string flasher_zone(const char* path) {
-    std::string zone;
+// The updater's location file: its ZONE, and FORCE='1' when the pilot asked
+// for it (the Companion's Sync time) rather than a flash leaving it. Removed
+// once read; zone "" when none or unreadable.
+struct Location { std::string zone; bool forced = false; };
+static Location read_location(const char* path) {
+    Location loc;
     if (FILE* f = path ? fopen(path, "r") : nullptr) {
         char line[256];
         while (fgets(line, sizeof line, f)) {
             const size_t n = strlen(line);
-            if (n > 8 && !strncmp(line, "ZONE='", 6) && !strcmp(line + n - 2, "'\n")) {
-                zone.assign(line + 6, n - 8);
-                break;
-            }
+            if (n > 8 && !strncmp(line, "ZONE='", 6) && !strcmp(line + n - 2, "'\n"))
+                loc.zone.assign(line + 6, n - 8);
+            else if (!strcmp(line, "FORCE='1'\n"))
+                loc.forced = true;
         }
         fclose(f);
         unlink(path);
     }
-    return zone;
+    return loc;
+}
+
+// The zone a location file brings in place of `current`, or -1 for none: one
+// tzdata knows, and either nothing is set or the pilot asked.
+static int location_zone(const Location& loc, int current) {
+    const int z = find(loc.zone);
+    if (z < 0 || z == current || (current >= 0 && !loc.forced)) return -1;
+    return z;
+}
+
+static const char* location_source(const Location& loc) {
+    return loc.forced ? "from the Companion's Sync time" : "from the computer of the last flash";
 }
 
 void load(Settings& settings, const char* location_file) {
@@ -213,11 +228,11 @@ void load(Settings& settings, const char* location_file) {
     g_tz_initial = t ? t : kNoTz;
     if (!t) setenv("TZ", kNoTz, 1);   // before any thread (see kNoTz)
     int z = find(settings.get(region::setting::time_zone));
-    const std::string flashed = flasher_zone(location_file);
-    if (z < 0 && find(flashed) >= 0) {
-        z = find(flashed);
+    const Location loc = read_location(location_file);
+    if (const int lz = location_zone(loc, z); lz >= 0) {
+        z = lz;
         settings.set(region::setting::time_zone, std::string(data::kZones[z].name));
-        printf("time zone: %s, from the computer of the last flash\n", data::kZones[z].name);
+        printf("time zone: %s, %s\n", data::kZones[z].name, location_source(loc));
     }
     g_sel = z;
     g_gen++;
@@ -228,6 +243,16 @@ void load(Settings& settings, const char* location_file) {
         printf("time zone: %s (%s, %s)\n", data::kZones[z].name,
                data::kCountries[data::kZones[z].country].code, data::kZones[z].posix);
     }
+}
+
+bool take_location(const char* location_file) {
+    if (!location_file || access(location_file, F_OK) != 0) return false;
+    const Location loc = read_location(location_file);
+    const int z = location_zone(loc, g_sel.load());
+    if (z < 0) return false;
+    printf("time zone: %s, %s\n", data::kZones[z].name, location_source(loc));
+    select(z);
+    return true;
 }
 
 void select(int z) {

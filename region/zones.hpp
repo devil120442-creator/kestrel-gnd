@@ -106,12 +106,18 @@ void set_licensed(bool on);
 // ---- the setting ----
 int  selected();                 // the zone in force, -1: not set
 int  selected_country();         // its country, -1: not set
-// Read "time_zone" at start and apply it; select() saves there. Not set, the
-// zone the fpvOS Flasher left in LOCATION_FILE at the last flash (the
-// updater's, ZONE='Europe/Paris') is taken and saved; the file is removed
+// Read "time_zone" at start and apply it; select() saves there. The fpvOS
+// Companion leaves a zone in LOCATION_FILE (the updater's, ZONE='Europe/Paris'):
+// after a flash it is taken only when none is set; from its Sync time button
+// (FORCE='1': the pilot asked) it replaces the one set. The file is removed
 // either way, so a zone the pilot sets back to NOT SET stays that way.
 inline constexpr const char* kLocationFile = "/var/lib/kestrel/location";
 void load(Settings& settings, const char* location_file = kLocationFile);
+// The same, while running, from the loop that draws (one access() when there
+// is no file): select()s the zone it brings by the rule above. True when it did: the caller
+// then applies the TZ (apply_pending_tz(), on its thread) and tells the radio
+// (region_changed(): AUTO's channels follow the country).
+bool take_location(const char* location_file = kLocationFile);
 void select(int z);              // pick a zone (-1: none), save it, have its TZ applied
 uint32_t generation();           // bumped by every select(), for anyone mirroring it
 // Apply the zone's TZ string to this process if it changed. Call from one

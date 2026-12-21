@@ -1502,6 +1502,13 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             if (model.reveal.tick(ui_now, no_signal == base::kNoSignalIdle)) printf("[UI] no picture for a while - back to the idle screen\n");
             if (flight_replay) flight_replay->reapply(model.backend, ui_now);
             controller.tick(ui_now);
+            // SYSTEM > Time Zone from the Companion (its Sync time, a flash:
+            // region/zones.hpp): in force on this thread, which draws the
+            // clock, and AUTO's channels follow the country.
+            if (zones::take_location()) {
+                zones::apply_pending_tz();
+                radio_model.radio().region_changed();
+            }
             // The meta track keeps one snapshot per 100 ms (CameraTrack::take_inbox):
             // built every 50 ms, not every UI frame (~80 named readings each,
             // 60 a second, most of them thrown away on the muxer's thread).
