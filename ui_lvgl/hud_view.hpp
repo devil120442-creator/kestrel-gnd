@@ -1,4 +1,5 @@
 #pragma once
+#include "canopy_wedge.hpp"
 #include "hud_buffer.hpp"
 #include "hud_renderer.hpp"
 #include "slot_regions.hpp"
@@ -80,5 +81,11 @@ private:
     };
     std::map<std::array<int, 8>, QuadMask> quad_masks_;
     const QuadMask& quad_mask(const std::array<canopy::Point, 4>& q);
+    // The blades' rules, baked once with the view (canopy_wedge.hpp): left
+    // and right, the top one and the bottom one.
+    struct Rule {
+        std::vector<RuleTile> tiles;
+        std::vector<lv_image_dsc_t> images;
+    } rules_[2][2];
 };
 } // namespace kestrel_ui

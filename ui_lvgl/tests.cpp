@@ -744,6 +744,29 @@ int main(int argc, char** argv) {
                     const float grown = float(previous_height[side]) / height_at_1x[side];
                     check(grown > 1.7f && grown < 2.3f, "At 2.0x the wing is about twice as tall as at 1.0x");
                 }
+                // The rules are straight: every column's centre on the line
+                // between the projected ends (they used to be 32 pieces, each
+                // rounded to whole pixels), in tiles that join.
+                for (float s : {0.5f, 1.0f, 2.0f}) for (bool left : {true, false}) for (float y : {456.0f, 596.0f}) {
+                    const auto a = canopy::project(w, h, left, 0, y, s), b = canopy::project(w, h, left, 100, y, s);
+                    const auto tiles = bake_rule(w, h, left, y, s);
+                    check(!tiles.empty(), "A rule is baked");
+                    for (size_t i = 0; i < tiles.size(); ++i) {
+                        const auto& t = tiles[i];
+                        if (i) check(t.x == tiles[i - 1].x + tiles[i - 1].width, "A rule's tiles join");
+                        if (t.y + t.height >= h) continue;   // cut by the screen's bottom
+                        for (int x = 0; x < t.width; ++x) {
+                            float sum = 0, moment = 0;
+                            for (int r = 0; r < t.height; ++r) {
+                                const float v = t.alpha[size_t(r) * t.width + x];
+                                sum += v; moment += v * (t.y + r + 0.5f);
+                            }
+                            if (sum < 100) continue;   // faded out, at the tip
+                            const float line = a.y + (b.y - a.y) * (t.x + x + 0.5f - a.x) / (b.x - a.x);
+                            check(std::abs(moment / sum - line) < 0.15f, "A rule is straight");
+                        }
+                    }
+                }
                 const auto small = bake_wedge(w, h, true, 0.5f), normal = bake_wedge(w, h, true, 1), large = bake_wedge(w, h, true, 2);
                 check(small.height * 3 < normal.height * 2 && large.height * 2 > normal.height * 3 &&
                       small.width < normal.width && large.width > normal.width, "The wing's ground scales in both axes");

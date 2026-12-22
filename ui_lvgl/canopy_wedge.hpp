@@ -57,6 +57,55 @@ inline WedgeMask bake_wedge(int width, int height, bool left, float s = 1, const
     }
     return m;
 }
+// One of the canopy's rules (the line at mockup row y, from past the screen's
+// edge to its tip) as A8 masks: tiles side by side, whole columns each, so
+// they join without a seam and a slanted line needs no tall empty box. The
+// VRX Pro's rule, pixel for pixel (hud/hud_canopy.cpp's rule, 2.2f * U thick,
+// and render/canvas_gles.cpp's fade_rule): its feather either side and its
+// fade to the tip are in the mask; colour, gaps and dimming are the drawing's.
+struct RuleTile {
+    int x = 0, y = 0, width = 0, height = 0;
+    std::vector<uint8_t> alpha;
+};
+inline std::vector<RuleTile> bake_rule(int width, int height, bool left, float y, float s = 1, const hud_place::Edges& place = {}) {
+    constexpr int kTile = 32;
+    constexpr float d0 = -canopy::kBleed, d2 = canopy::kFrameEnd, d1 = (d0 + d2) / 2, kHalf = 1.1f, kFadeFrom = canopy::kFrameEnd / 2;
+    auto at = [&](float x, float row) { return canopy::project(width, height, left, x, row, s, place); };
+    // Straight on the panel is straight on the screen: each edge by its ends.
+    struct Edge { canopy::Point a, b; float row(float x) const { return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x); } };
+    const Edge top{at(d0, y - kHalf), at(d2, y - kHalf)}, bottom{at(d0, y + kHalf), at(d2, y + kHalf)};
+    // A screen column's place along the rule: the perspective of a line is
+    // X(d) = X0 + k u / (1 + c u), u = d - d0; k and c from two more points.
+    const float X0 = at(d0, y).x, X1 = at(d1, y).x - X0, X2 = at(d2, y).x - X0, u1 = d1 - d0, u2 = d2 - d0;
+    const float c = (X1 * u2 - X2 * u1) / (u1 * u2 * (X2 - X1)), k = X1 * (1 + c * u1) / u1;
+    std::vector<RuleTile> tiles;
+    const int first = std::max(0, int(std::lround(std::min(X0, X0 + X2))));
+    const int last = std::min(width, int(std::lround(std::max(X0, X0 + X2))));
+    for (int x = first; x < last; x += kTile) {
+        RuleTile t;
+        t.x = x; t.width = std::min(kTile, last - x);
+        const float reach = 2 + height / 1080.0f * 2.4f;   // the feather, magnified, and a row's rounding
+        t.y = std::max(0, int(std::floor(std::min(top.row(float(x)), top.row(float(x + t.width))) - reach)));
+        t.height = std::min(height, int(std::ceil(std::max(bottom.row(float(x)), bottom.row(float(x + t.width))) + reach))) - t.y;
+        if (t.height <= 0) continue;   // off the screen's bottom
+        t.alpha.assign(size_t(t.width) * t.height, 0);
+        for (int i = 0; i < t.width; ++i) {
+            const float cx = x + i + 0.5f, dx = cx - X0;
+            const float d = std::clamp(d0 + dx / (k - c * dx), d0, d2);
+            const float taper = std::max(0.0f, (d - kFadeFrom) / (canopy::kFrameEnd - kFadeFrom));
+            const float strength = (1 - taper * taper) * 0.8f;
+            const float feather = height / 1080.0f * 1.2f * canopy::project_gain(width, height, left, d, y, s);
+            const float above = top.row(cx), below = bottom.row(cx);
+            for (int r = 0; r < t.height; ++r) {
+                const float row = t.y + r + 0.5f;
+                const float cover = std::min({1.0f, 1 + (row - above) / feather, 1 + (below - row) / feather});
+                if (cover > 0) t.alpha[size_t(r) * t.width + i] = uint8_t(std::lround(cover * strength * 255));
+            }
+        }
+        tiles.push_back(std::move(t));
+    }
+    return tiles;
+}
 // Where a canopy wing's panel lands at UI scale s (1 = 1.0x): the whole
 // panel - ground, rules, tracks, every line of type - with a margin, clamped
 // to its half of the screen. The HUD renderer's regions (HudView). reach:

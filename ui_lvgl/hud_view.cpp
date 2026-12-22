@@ -90,6 +90,17 @@ HudView::HudView(int w, int h, const std::string& assets, int scale, bool arena,
         if (scale_ == 1 && place.none() && Asset::fits(assets + "/canopy-left.kui", w, h)) {
             assets_[0].load(assets + "/canopy-left.kui", w, h); assets_[1].load(assets + "/canopy-right.kui", w, h);
         } else { assets_[0].bake(w, h, true, scale_, place_); assets_[1].bake(w, h, false, scale_, place_); }
+        for (int side = 0; side < 2; ++side) for (int row = 0; row < 2; ++row) {
+            Rule& rule = rules_[side][row];
+            rule.tiles = bake_rule(w, h, side == 0, row == 0 ? 456.0f : 596.0f, scale_, place_);
+            for (const auto& t : rule.tiles) {
+                lv_image_dsc_t image{};
+                image.header.magic = LV_IMAGE_HEADER_MAGIC; image.header.cf = LV_COLOR_FORMAT_A8;
+                image.header.w = t.width; image.header.h = t.height; image.header.stride = t.width;
+                image.data_size = t.alpha.size(); image.data = t.alpha.data();
+                rule.images.push_back(image);
+            }
+        }
         layout_ = {uint32_t(w), uint32_t(h), {
             canopy_wing_region(w, h, true, scale_, arm_line_reach(), place_),
             canopy_wing_region(w, h, false, scale_, 320.0f, place_), status}};
@@ -109,6 +120,8 @@ HudView::HudView(int w, int h, const std::string& assets, int scale, bool arena,
 HudView::~HudView() {
     if (screen_) lv_obj_delete(screen_);
     for (auto& a : arena_) { lv_image_cache_drop(&a.image); lv_image_header_cache_drop(&a.image); }
+    // (LVGL knows them by address: the next view's may land on the same.)
+    for (auto& side : rules_) for (auto& rule : side) for (auto& image : rule.images) { lv_image_cache_drop(&image); lv_image_header_cache_drop(&image); }
 }
 void HudView::render(const HudData& data, HudBuffer& buffer, uint32_t slot) {
     if (data.theme < 0 || data.theme >= hud_theme_count() || !(buffer.layout() == layout_))
@@ -365,51 +378,48 @@ void HudView::panel(lv_layer_t* layer, bool left) {
         }
     }
     constexpr float rest[] = {0.663f, 0.706f, 0.741f};
-    for (float y : {456.0f, 596.0f}) {
-        const float reach = p.picked ? 252 : 252 * p.rule;
-        for (int i = 0; i < 32; ++i) {
-            const float x0 = -canopy::kBleed + (252 + canopy::kBleed) * i / 32;
-            const float x1 = std::min(reach, -canopy::kBleed + (252 + canopy::kBleed) * (i + 1) / 32);
-            if (x1 <= x0) continue;
-            // Broken around the state label and REC's gap, on the ARM line,
-            // and split where the arm wipe's front is: the accent before it.
-            std::vector<std::array<float, 2>> spans{{x0, x1}};
-            if (y == 456 && (!p.state.empty() || bar_on)) {
-                std::vector<std::array<float, 2>> gaps;
-                if (bar_on) gaps.push_back({rec_a, rec_b});
-                gaps.insert(gaps.end(), word_gaps.begin(), word_gaps.end());
-                spans.clear();
-                float from = x0;
-                for (const auto& g : gaps) { spans.push_back({from, std::min(x1, g[0])}); from = std::max(from, g[1]); }
-                spans.push_back({std::max(x0, from), x1});
+    // The rules, from their masks (bake_rule), in runs of whole columns:
+    // broken around the state label and REC's gap on the ARM line, split where
+    // the arm wipe's front is - the accent before it - and ended where the
+    // link's sweep has reached. Picked or not, the same rule: the picker marks
+    // its side by the name over the blade alone, as the VRX Pro's
+    // (draw_canopy_pick).
+    for (int row = 0; row < 2; ++row) {
+        const float y = row == 0 ? 456.0f : 596.0f, reach = p.picked ? canopy::kFrameEnd : canopy::kFrameEnd * p.rule;
+        const Rule& rule = rules_[left ? 0 : 1][row];
+        auto column = [&](float x) { return int32_t(std::lround(canopy::project(width_, height_, left, x, y, scale_, place_).x)); };
+        auto run = [&](float from, float to, bool accent) {
+            if (to <= from) return;
+            const int32_t a = column(left ? from : to), b = column(left ? to : from);   // a up to b
+            const lv_area_t saved = layer->_clip_area;
+            for (size_t i = 0; i < rule.tiles.size(); ++i) {
+                const auto& t = rule.tiles[i];
+                lv_area_t clip = saved;
+                clip.x1 = std::max({clip.x1, a, int32_t(t.x)}); clip.x2 = std::min({clip.x2, b - 1, int32_t(t.x + t.width - 1)});
+                if (clip.x1 > clip.x2) continue;
+                layer->_clip_area = clip;
+                lv_draw_image_dsc_t image; lv_draw_image_dsc_init(&image);
+                image.src = &rule.images[i]; image.recolor = color(accent ? th.accent : rest); image.recolor_opa = LV_OPA_COVER;
+                image.opa = opacity(p.rail_dim);
+                lv_area_t area{t.x, t.y, t.x + t.width - 1, t.y + t.height - 1};
+                lv_draw_image(layer, &image, &area);
             }
-            std::vector<std::pair<std::array<float, 2>, bool>> pieces;   // and whether it is the accent
-            for (auto span : spans) {
-                if (span[1] <= span[0]) continue;
-                const float cut = std::clamp(p.arm_front, span[0], span[1]);
-                if (cut > span[0]) pieces.push_back({{span[0], cut}, true});
-                if (span[1] > cut) pieces.push_back({{cut, span[1]}, false});
+            layer->_clip_area = saved;
+        };
+        std::vector<std::array<float, 2>> gaps;
+        if (row == 0) {
+            if (bar_on) gaps.push_back({rec_a, rec_b});
+            gaps.insert(gaps.end(), word_gaps.begin(), word_gaps.end());
+        }
+        gaps.push_back({reach, reach});   // the end
+        float from = -canopy::kBleed;
+        for (const auto& g : gaps) {
+            const float to = std::min(reach, g[0]);
+            if (to > from) {
+                const float cut = std::clamp(p.arm_front, from, to);
+                run(from, cut, true); run(cut, to, false);
             }
-            for (const auto& [span, accent] : pieces) {
-                const auto a = canopy::project(width_, height_, left, span[0], y, scale_, place_), b = canopy::project(width_, height_, left, span[1], y, scale_, place_);
-                lv_draw_line_dsc_t line; lv_draw_line_dsc_init(&line);
-                line.p1 = {int32_t(std::lround(a.x)), int32_t(std::lround(a.y))}; line.p2 = {int32_t(std::lround(b.x)), int32_t(std::lround(b.y))};
-                // Picked or not, the same rule: the picker marks its side by
-                // the name over the blade alone, as the VRX Pro's
-                // (draw_canopy_pick).
-                // 2.2 rows thick, through the perspective as the VRX Pro's
-                // rule (hud/hud_canopy.cpp: 2.2f * U): thicker at the screen
-                // edge, thinner inboard - measured across the piece's middle;
-                // and its feather, a border of 1.2 px at 1080p either side
-                // fading to nothing (render/canvas_gles.cpp), reads as one
-                // feather's width more.
-                const float xm = (span[0] + span[1]) / 2;
-                const auto t0 = canopy::project(width_, height_, left, xm, y - 1.1f, scale_, place_), t1 = canopy::project(width_, height_, left, xm, y + 1.1f, scale_, place_);
-                line.width = std::max(1, int(std::lround(std::hypot(t1.x - t0.x, t1.y - t0.y) + height_ / 1080.0f * 1.2f)));
-                line.color = color(accent ? th.accent : rest);
-                const float taper = std::clamp((span[0] - 126) / 126, 0.0f, 1.0f);
-                line.opa = opacity((1 - taper * taper) * 0.8f * p.rail_dim); lv_draw_line(layer, &line);
-            }
+            from = std::max(from, g[1]);
         }
     }
     // The two tracks, their names before them: the thick one, the thin one
