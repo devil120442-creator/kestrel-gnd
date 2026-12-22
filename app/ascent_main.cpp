@@ -861,10 +861,13 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         // The card given to the computer: this receiver's log on it closed
         // first (the helper could not unmount it), opened again once back.
         usb_storage.on_card = [&](bool back) { sd_log::set_enabled(back && debug_on); };
+        // The same while it is formatted.
+        format_card.on_card = [&](bool back) { sd_log::set_enabled(back && debug_on); };
         controller.save_preferences = [&](const auto &p) {
             if (p.debug != debug_on) {
                 debug_on = p.debug;
-                sd_log::set_enabled(p.debug);
+                // (The card away or being formatted: on_card opens it once back.)
+                sd_log::set_enabled(p.debug && !usb_storage.active() && !format_card.formatting());
                 radio_model.air_unit().set_logs(p.debug);
             }
             if (!o.settings_file.empty()) kestrel_ui::store_preferences(settings, p);

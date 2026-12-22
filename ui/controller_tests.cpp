@@ -29,7 +29,8 @@ struct FakeCard {
     static inline bool ok = true;
     static inline std::string outcome;
     static Result check() { ++checks; return {ok, "32 GB card"}; }
-    static Result start() { ++starts; return {true, "Formatting"}; }
+    static inline bool start_ok = true;
+    static Result start() { ++starts; return {start_ok, start_ok ? "Formatting" : "No card"}; }
     static std::string take_result() { std::string r = outcome; outcome.clear(); return r; }
     static constexpr unsigned arm_ms = 5000, gap_ms = 800;
 };
@@ -144,6 +145,8 @@ int main() {
         // OK, started by a second (not a double press), taken back by leaving.
         {
             FormatCardFlow<FakeCard> f;
+            std::string card;   // what on_card was told, in order
+            f.on_card = [&](bool back) { card += back ? "back " : (FakeCard::starts ? "late " : "away "); };
             BackendState b;
             const uint64_t t = 10000000;
             check(FakeCard::checks == 0, "nothing run at the start");
@@ -162,8 +165,17 @@ int main() {
             f.enter(t + 300000, "");
             f.enter(t + 1300000, "");
             check(FakeCard::starts == 1 && f.formatting(), "the second OK starts it");
+            check(card == "away ", "the receiver's own files on the card let go of before it starts");
             FakeCard::outcome = "Formatted";
             check(f.update(true, true, t + 2000000) && !f.formatting() && f.result() == "Formatted", "how it went, read");
+            check(card == "away back ", "and taken up again once it has ended");
+            FakeCard::start_ok = false;
+            FakeCard::starts = 0;
+            f.enter(t + 3000000, "");
+            bool failed = false;
+            try { f.enter(t + 4000000, ""); } catch (const std::runtime_error&) { failed = true; }
+            check(failed && !f.formatting() && card == "away back away back ", "a format that did not start: taken up again");
+            FakeCard::start_ok = true;
         }
         // DVR > USB Storage: the card let go of before the helper is asked,
         // the panel while it is away, back on ENTER or by itself (ejected).

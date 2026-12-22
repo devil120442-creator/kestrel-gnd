@@ -9,12 +9,15 @@
 // Card is what does it (dvr::format_card::Card, the firmware's helper; a
 // test's own): static check(), start() -> {bool ok; std::string text},
 // take_result() -> std::string, and arm_ms, gap_ms. The UI is not built on
-// the recorder, so it is handed in.
+// the recorder, so it is handed in. on_card(false) is called before the format
+// starts (the receiver closes its files on the card: the SD log - one left
+// open and the card cannot be unmounted), on_card(true) once it has ended.
 #include "ui/backend_state.hpp"
 
 #include <cstdio>
 
 #include <cstdint>
+#include <functional>
 #include <stdexcept>
 #include <string>
 
@@ -22,6 +25,8 @@ namespace kestrel_ui {
 template <class Card>
 class FormatCardFlow {
 public:
+    std::function<void(bool)> on_card;
+
     // How a format that restarted the receiver went, read once at the start.
     // What the card is is read when the DVR tab is first looked at, not here:
     // it runs a script, and the start is not held up for it.
@@ -44,6 +49,7 @@ public:
         formatting_ = false;
         result_ = said;
         info_ = Card::check();
+        if (on_card) on_card(true);
         return true;
     }
 
@@ -63,8 +69,13 @@ public:
         }
         if (now_us < armed_at_us_ + uint64_t(Card::gap_ms) * 1000) return ask;
         armed_until_us_ = 0;
+        if (on_card) on_card(false);
         const auto started = Card::start();
-        if (!started.ok) { info_ = started; throw std::runtime_error(started.text); }
+        if (!started.ok) {
+            if (on_card) on_card(true);
+            info_ = started;
+            throw std::runtime_error(started.text);
+        }
         formatting_ = true;
         printf("menu: DVR > Format: %s\n", started.text.c_str());
         return started.text + ".";
