@@ -4,6 +4,7 @@
 //   g++ -std=c++17 -I. -o display_lock_test tools/test/display_lock_test.cpp && ./display_lock_test
 #include <cmath>
 #include <cstdio>
+#include "display/camera_period.hpp"
 #include "display/lock_step.hpp"
 #include "display/display.hpp"   // follow_period_us
 
@@ -112,6 +113,17 @@ int main() {
     test_slower_screen_longer_only();
     test_slower_screen_shorter();
     test_step_direction();
+    // The camera's period from its stamps: interlaced fields (312 and 313 lines
+    // in turn), with two lost, and a progressive camera with jitter.
+    {
+        std::vector<uint64_t> f, p;
+        for (int i = 0; i < 501; i++)
+            if (i != 100 && i != 301) f.push_back(1000000 + 20000ull * i + (i & 1 ? 32 : 0));
+        for (int i = 0; i < 1001; i++) p.push_back(1000000 + 10000ull * i + (i * 7919) % 300);
+        f.push_back(1000000 + 20000ull * 501 + 32); f.push_back(1000000 + 20000ull * 502);
+        if (std::fabs(display::camera_period(f) - 20000) > .2) { fails++; std::printf("interlaced fields: %.3f us\n", display::camera_period(f)); }
+        if (std::fabs(display::camera_period(p) - 10000) > .5) { fails++; std::printf("progressive frames: %.3f us\n", display::camera_period(p)); }
+    }
     std::printf(fails ? "display_lock_test: %d FAILED\n" : "display_lock_test: all passed\n", fails);
     return fails ? 1 : 0;
 }

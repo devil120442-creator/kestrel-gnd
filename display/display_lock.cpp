@@ -1,4 +1,5 @@
 #include "display/display_lock.hpp"
+#include "display/camera_period.hpp"
 #include "display/lock_step.hpp"
 #include "display/lock_target.hpp"
 #include "display/settings.hpp"
@@ -88,15 +89,7 @@ double DisplayLock::camera_period_us() {
         std::lock_guard<std::mutex> lk(m_);
         c.assign(caps_.begin(), caps_.end());
     }
-    if (c.size() < 500) return 0;
-    std::vector<uint64_t> g;
-    for (size_t i = 1; i < c.size(); i++) g.push_back(c[i] - c[i - 1]);
-    std::nth_element(g.begin(), g.begin() + g.size() / 2, g.end());
-    const double med = (double)g[g.size() / 2];
-    if (med <= 0) return 0;
-    const double span = (double)(c.back() - c.front());
-    const double n = std::round(span / med);
-    return n > 0 ? span / n : 0;
+    return display::camera_period(c);
 }
 
 // The display controller's frame length, from the HAL; false where it has none.
