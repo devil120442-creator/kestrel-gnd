@@ -285,6 +285,60 @@ int main() {
         rec.allow_ahead(false);
     }
 
+    // A camera mode too fast to encode beside the live picture: the stream
+    // recorded as it comes, the encoder closed; back to it for a slower one.
+    {
+        using R = dvr::StripsRecording;
+        check(!R::too_fast(1080, 60) && !R::too_fast(720, 60) && !R::too_fast(720, 120) && !R::too_fast(0, 0),
+              "1080p60, 720p60 and 720p120 are encoded");
+        check(R::too_fast(1080, 100) && R::too_fast(864, 120) && R::too_fast(864, 144), "1080p100, 864p120 and 864p144 are not");
+        target.rec = false;
+        rec.queue_frame(picture(200, us));
+        rec.camera_mode(1080, 60);
+        check(rec.available(), "1080p60: made from the decoded pictures");
+        target.rec = true;
+        target.sess = 60;
+        rec.queue_frame(picture(201, us += 16667));
+        enc->emit(201, true, 9);
+        const size_t fed = target.fed.size(), sets = target.ps.size(), off = enc->offered.size(), shown = screen->shown.size();
+        const int c = enc->closes;
+        rec.camera_mode(0, 0);
+        check(rec.available() && enc->closes == c, "a mode not known: nothing changes");
+        rec.camera_mode(1080, 100);
+        check(!rec.available() && enc->closes == c, "1080p100 while recording: the stream asked for at once, nothing waited for");
+        enc->emit(201, false, 10);
+        check(target.fed.size() == fed, "nothing more of the encoder's from then on");
+        rec.ended();
+        rec.ended();
+        check(enc->closes == c + 1, "and the encoder closed, once");
+        rec.queue_frame(picture(202, us += 10000));
+        enc->emit(201, false, 10);
+        check(enc->offered.size() == off && screen->shown.size() == shown + 1, "its pictures on the screen only");
+        check(target.fed.size() == fed, "a late one of the encoder's is not mixed in");
+        rec.allow_ahead(true);
+        const int p = enc->prepares;
+        target.rec = false;
+        for (int i = 0; i < 2 * R::kSettled; i++) rec.queue_frame(picture(203, us += 10000));
+        check(enc->prepares == p, "no encoder opened ahead at that mode");
+        target.rec = true;
+        rec.camera_mode(1080, 60);
+        rec.camera_mode(1080, 60);
+        rec.queue_frame(picture(204, us += 16667));
+        check(rec.available() && enc->offered.size() == off + 1, "1080p60 again: offered again");
+        enc->emit(204, false, 11);
+        check(target.fed.size() == fed, "nothing before its keyframe: the file has the stream's sets");
+        enc->emit(205, true, 12);
+        check(target.ps.size() == sets + 1 && target.fed.size() == fed + 1, "its own sets again, then its keyframe");
+        // Late pictures no longer move the rate the encoder is opened for.
+        target.rec = false;
+        rec.queue_frame(picture(206, us += 16667));
+        for (int i = 0; i < R::kSettled; i++) rec.queue_frame(picture(207, us += 16667));
+        const int p2 = enc->prepares, c2 = enc->closes;
+        for (int i = 0; i < 40; i++) rec.queue_frame(picture(208, us += i % 2 ? 4000 : 24000));
+        check(enc->prepared_fps == 60 && enc->prepares == p2 && enc->closes == c2, "uneven pictures: not opened again");
+        rec.allow_ahead(false);
+    }
+
     // A failed encoder: recordings switch the air unit again.
     enc->failed_ = true;
     check(!rec.available(), "a failed encoder: not available");

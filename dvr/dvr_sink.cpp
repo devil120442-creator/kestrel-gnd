@@ -53,8 +53,8 @@ void DvrSink::on_parameter_sets(const std::vector<std::vector<uint8_t>>& ps) {
 
 // pic->pts is the picture's time: its capture stamp, else its arrival.
 void DvrSink::on_picture(const bus::PictureRef& pic) {
-    if (screen_rec_ && screen_rec_()) return;
-    if (!target_.is_recording()) {
+    const bool others = screen_rec_ && screen_rec_();
+    if (others || !target_.is_recording()) {
         if (rec_queued_) {                         // the end of one: the sink's thread winds it up
             Item it;
             it.kind = Item::Stopped;
@@ -121,7 +121,9 @@ void DvrSink::take(Item& it) {
         // A set only added (another PPS id) goes into the same file.
         if (last_ps_ && RecordingParamSets::changed(codec_ == VideoCodec::H265, *last_ps_, *it.ps)) keyed_ = false;
         last_ps_ = it.ps;
-        target_.set_parameter_sets(*it.ps);
+        // Not while the recording is made of something else, with sets of its
+        // own: given to it when it is of the stream again, below.
+        if (!(screen_rec_ && screen_rec_())) target_.set_parameter_sets(*it.ps);
         if (codec_ == VideoCodec::H265) repair_.set_parameter_sets(*it.ps);
         return;
     }
@@ -151,6 +153,10 @@ void DvrSink::take(Item& it) {
     if (!rec_was_) {
         rec_was_ = true;
         repair_.reset();
+        // The target may hold another source's sets (dvr/strips_recording's
+        // encoder, of the last recording or of this one until now): the
+        // stream's before its pictures. The same again change nothing.
+        if (last_ps_) target_.set_parameter_sets(*last_ps_);
     }
     const uint8_t* data = it.copy ? it.copy->data() : it.pic->data();
     const size_t len = it.copy ? it.copy->size() : it.pic->len;

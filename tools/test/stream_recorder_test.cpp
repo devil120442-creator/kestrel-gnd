@@ -250,6 +250,56 @@ int main(int argc,char** argv) {
         send(0);wait([&]{return rec.state().frames==1;});files.push_back(rec.state().file);
         rec.stop();wait([&]{const auto s=rec.state();return !s.recording && !s.finishing;});
     }
+    // The recording made of something else (dvr/strips_recording's encoder,
+    // here mode2's pictures), then of the stream and back, as a camera mode
+    // changes: each file whole, with the sets of its own pictures only.
+    {
+        dvr::StreamRecorder rec(dir,VideoCodec::H265,64,64,60);
+        std::atomic<bool> others{true};
+        DvrSink sink(VideoCodec::H265,rec,[&]{return others.load();});
+        std::vector<uint8_t> memory(16*1024);bus::PicturePool pool(memory.data(),16,1024,0);
+        uint64_t us=2000000;
+        auto stream=[&](size_t i) {auto p=pool.acquire();check(bool(p),"Picture pool available");
+            std::memcpy(p->data(),recording_frames[i].data(),recording_frames[i].size());p->len=recording_frames[i].size();p->pts=us+=16667;p->whole=1;sink.on_picture(p);};
+        auto encoded=[&](size_t i) {rec.feed(std::make_shared<std::vector<uint8_t>>(mode2_frames[i]),us+=16667);};
+        rec.toggle();wait([&]{return rec.state().recording;});
+        const std::string first=rec.state().file;
+        rec.set_parameter_sets(mode2_ps);encoded(0);
+        sink.on_parameter_sets(recording_ps);   // the air unit's, meanwhile: not this file's
+        stream(0);
+        for(size_t i=1;i<mode2_frames.size();++i)encoded(i);
+        wait([&]{return rec.state().frames==mode2_frames.size();});
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        check(rec.state().file==first && rec.state().frames==mode2_frames.size(),"The stream's sets and pictures leave an encoded recording alone");
+        others=false;
+        for(size_t i=0;i<recording_frames.size();++i)stream(i);
+        wait([&]{return rec.state().frames==mode2_frames.size()+recording_frames.size();});
+        const std::string second=rec.state().file;
+        check(second!=first,"The stream goes on in a new file");
+        others=true;stream(1);   // (the sink winds up)
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        rec.set_parameter_sets(mode2_ps);
+        for(size_t i=0;i<mode2_frames.size();++i)encoded(i);
+        wait([&]{return rec.state().frames==2*mode2_frames.size()+recording_frames.size();});
+        const std::string third=rec.state().file;
+        rec.stop();wait([&]{const auto s=rec.state();return !s.recording && !s.finishing;});
+        const Clip a=demux(first),b=demux(second),c=demux(third);
+        check(a.samples==mode2_frames.size() && a.sets==mode2_ps,"First file: the encoder's pictures and sets");
+        check(b.samples==recording_frames.size() && b.sets==recording_ps && b.width==64 && b.height==64,"Second file: the stream's");
+        check(third!=second && c.samples==mode2_frames.size() && c.sets==mode2_ps,"Third file: the encoder's again");
+        // A new recording of the stream after an encoded one: the recorder
+        // still held the encoder's sets.
+        others=false;
+        rec.toggle();wait([&]{return rec.state().recording;});
+        const std::string fourth=rec.state().file;
+        for(size_t i=0;i<recording_frames.size();++i)stream(i);
+        wait([&]{return rec.state().frames==recording_frames.size();});
+        check(rec.state().file==fourth,"No second file for it");
+        rec.stop();wait([&]{const auto s=rec.state();return !s.recording && !s.finishing;});
+        const Clip d=demux(fourth);
+        check(d.samples==recording_frames.size() && d.sets==recording_ps,"A stream recording after an encoded one has the stream's sets");
+        for(const auto& f:{first,second,third,fourth})files.push_back(f);
+    }
     // The air unit's IMU samples (suffix SEI after each picture's last slice,
     // handed over after the picture) leave the pictures for the GPMF track
     // (the unified recording, dvr/rec_tracks.hpp): no picture keeps them, and

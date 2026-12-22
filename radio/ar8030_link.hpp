@@ -84,6 +84,10 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
             strips_rec_ok_ = std::move(available);
             strip_sei_ = std::move(sei);
         }
+        // The video's lines and rate, each time its headers say others: on the
+        // video thread, before the new mode's first picture goes on. Set
+        // before it runs; must not wait.
+        void set_on_video_mode(std::function<void(int lines, int fps)> f) { on_video_mode_ = std::move(f); }
         void apply(const radio::Command& c) override;
         radio::State held() const override;
 
@@ -130,6 +134,7 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         // - the air unit is asked for those meanwhile (rec_whole_, strips_wanted).
         std::atomic<bool> rec_stream_{false}, rec_whole_{false};
         std::function<bool()> strips_rec_ok_;
+        std::function<void(int, int)> on_video_mode_;
         radio::StripVideo::SeiTap strip_sei_;
         void check_rec_stream();
         void drop_pictures() { video_.drop_picture(); if (strips_) strips_->drop_picture(); }

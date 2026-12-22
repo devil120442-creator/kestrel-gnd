@@ -548,6 +548,9 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         // Nor where the screen cannot shrink (720p100/120): the strips'
         // decoders write the whole picture at its own size.
         const display::AscentMode screen_mode{o.platform.display_height,o.platform.display_hz};
+        // Recordings of the stream as it comes in a camera mode the codec has
+        // no time to encode beside the live picture (1080p100).
+        link.set_on_video_mode([decoded_rec](int lines,int fps){decoded_rec->camera_mode(lines,fps);});
         if (!screen_mode.scales_down())
             printf("strips: not offered at %s (whole pictures, the decoder shrinking them to the screen)\n",
                    screen_mode.name().c_str());
@@ -1373,7 +1376,8 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                 usb_storage.control(model.backend);
             }
             // A recording stopped with no picture after it (the link gone):
-            // its encoder closed all the same.
+            // its encoder closed all the same. So is one a camera mode has no
+            // time for (camera_mode).
             decoded_rec->ended();
             // And opened ahead of the next, while nothing else needs the
             // codec's memory: the gallery (playback has its decoder), the

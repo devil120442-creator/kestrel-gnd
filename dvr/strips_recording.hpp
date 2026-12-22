@@ -27,8 +27,10 @@
 // An encoder that cannot be had (none, or no codec memory) says so (failed):
 // the stream is then recorded as it comes, and the radio asks the air unit
 // for whole pictures while recording, as before.
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <memory>
@@ -58,11 +60,12 @@ public:
         const uint64_t us = !du ? 0 : du->slices && du->slices->frame_cap_us ? du->slices->frame_cap_us : du->recv_ts;
         std::shared_ptr<DecodedUnit> mine = du;
         screen_->queue_frame(std::move(du));   // the screen first
-        if (!mine || !enc_) return;
+        if (!mine || !enc_ || as_it_comes_) return;
         learn_fps(us);
         // Under the lock with ended(), from another thread: a picture offered
         // as the recording stops would open the encoder again after it closed.
         std::lock_guard<std::mutex> ek(enc_m_);
+        if (as_it_comes_) return;
         const bool rec = target_.is_recording();
         const uint64_t session = target_.session();
         if (!rec) {
@@ -99,11 +102,13 @@ public:
     // The encoder closed (its codec memory given back) if the recording it was
     // open for has ended. Pictures see to it as they come; the app's loop
     // calls this too, for a recording stopped with no picture after it (the
-    // link gone). Any thread; never waits for the encoder.
+    // link gone), and for a camera mode it is not used in. Any thread; never
+    // waits for the encoder.
     void ended() {
         if (!enc_) return;
         std::lock_guard<std::mutex> ek(enc_m_);
-        if (open_ && !target_.is_recording()) close_encoder();
+        if (as_it_comes_) settled_ = 0;
+        if ((open_ && !target_.is_recording()) || (as_it_comes_ && (open_ || ready_))) close_encoder();
     }
 
     // Whether the encoder may be open ahead of a recording: the app's loop
@@ -120,6 +125,31 @@ public:
         if (!on && !open_ && ready_) close_encoder();
     }
     static constexpr int kSettled = 120;
+
+    // The camera's mode, as the stream's headers say it (0: not known): from
+    // the radio's thread, ahead of the mode's first picture, so that DvrSink
+    // and the encoder change over between the same two pictures (said by the
+    // app's loop, a file of three pictures was left behind). It never waits:
+    // ended(), from the app's loop, closes the encoder. One codec decodes the live picture
+    // and encodes the recording, and at 1080p100 it cannot do both: the live
+    // picture stood still every 1.7 s and the clip had half its pictures
+    // (Nano VRX, 12-22). Above kMaxPixels a second the stream is recorded as
+    // it comes instead (available() false: DvrSink takes it). A change while recording goes on in a new file: the two sources'
+    // parameter sets differ.
+    static constexpr uint64_t kMaxPixels = 140000000;   // 1080p60 124 M, 720p120 111 M; 864p120 159 M, 1080p100 207 M
+    static bool too_fast(int lines, int fps) {
+        return lines > 0 && fps > 0 && uint64_t(lines) * uint64_t(lines) * 16 / 9 * uint64_t(fps) > kMaxPixels;
+    }
+    void camera_mode(int lines, int fps) {
+        if (!enc_ || lines <= 0 || fps <= 0) return;
+        mode_fps_ = fps;
+        const bool as_it_comes = too_fast(lines, fps);
+        if (as_it_comes == as_it_comes_.load()) return;
+        source_++;   // first: what the encoder still hands out is the last source's
+        as_it_comes_ = as_it_comes;
+        printf("DVR: %d lines at %d fps - %s\n", lines, fps,
+               as_it_comes ? "recordings are of the stream as it comes" : "recordings are of the decoded pictures");
+    }
 
     // The air unit's suffix SEI that came with picture pic (its IMU samples),
     // no start code - from the radio thread.
@@ -154,7 +184,8 @@ public:
 
     // The recording is made from the decoded pictures (no stream recorded as
     // it comes, no switch to whole pictures): an encoder that has not failed.
-    bool available() const { return enc_ && !enc_->failed(); }
+    // And a camera mode the codec has time to encode as well.
+    bool available() const { return enc_ && !enc_->failed() && !as_it_comes_; }
 
     unsigned long offered() const { return offered_; }
     unsigned long skipped() const { return skipped_; }
@@ -191,20 +222,22 @@ private:
     void coded(PictureEncoder::Coded&& c) {
         if (!c.au || c.au->empty()) return;
         const uint64_t session = session_.load();
-        if (!target_.is_recording() || target_.session() != session) return;
+        const uint32_t source = source_.load();
+        if (as_it_comes_ || !target_.is_recording() || target_.session() != session) return;
         // Each recording's sets at its first keyframe (the recorder may have
         // had the air unit's whole pictures' since), and again if they change.
         // A keyframe brings its sets (the encoder prepends them): by its
         // flag, or by the sets themselves where a driver sets no flag.
         {
             auto ps = param_sets(*c.au);
-            if (!ps.empty() && (ps != last_ps_ || ps_session_ != session)) {
+            if (!ps.empty() && (ps != last_ps_ || ps_session_ != session || ps_source_ != source)) {
                 last_ps_ = ps;
                 ps_session_ = session;
+                ps_source_ = source;
                 target_.set_parameter_sets(ps);
             }
         }
-        if (ps_session_ != session) return;   // not before its first keyframe
+        if (ps_session_ != session || ps_source_ != source) return;   // not before its first keyframe
         {
             std::lock_guard<std::mutex> lk(sei_m_);
             auto take = [&](Sei& s, int64_t key) {
@@ -253,9 +286,15 @@ private:
         return out;
     }
 
-    // The pictures' rate, from when they came: what the encoder's rate
-    // control is given.
+    // The pictures' rate: what the encoder's rate control is given. The
+    // camera's mode where it is known, else from when they came - which a few
+    // late pictures move, and one opened ahead was opened again for it.
     void learn_fps(uint64_t us) {
+        if (const int fps = mode_fps_) {
+            fps_ = std::clamp(fps, 10, 120);
+            last_us_ = gap_us_ = 0;
+            return;
+        }
         if (last_us_ && us > last_us_) {
             const uint64_t d = us - last_us_;
             if (d > 2000 && d < 100000) {
@@ -278,9 +317,13 @@ private:
     int ready_fps_ = 0;
     int settled_ = 0;                     // pictures since it could have been
     std::atomic<bool> ahead_ok_{false};
+    std::atomic<bool> as_it_comes_{false};   // too fast a mode to encode: DvrSink records the stream
+    std::atomic<int> mode_fps_{0};
+    std::atomic<uint32_t> source_{0};     // counts the changes between the two
     std::atomic<uint64_t> session_{0};    // the recording the encoder works for
     std::vector<std::vector<uint8_t>> last_ps_;   // the encoder's thread...
-    uint64_t ps_session_ = 0;                     // ...and the recording they went to
+    uint64_t ps_session_ = 0;                     // ...the recording they went to...
+    uint32_t ps_source_ = 0;                      // ...and source_ then: the stream's own came since
     uint64_t last_us_ = 0, gap_us_ = 0;
     int fps_ = 60;
     unsigned long offered_ = 0, skipped_ = 0;

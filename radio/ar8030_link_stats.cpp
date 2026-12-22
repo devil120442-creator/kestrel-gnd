@@ -599,6 +599,8 @@ void Ar8030Link::note_ap_delay(const uint8_t *hdr, size_t len, bool new_pic) {
             if (strips_) strips_->relearn();
             air_readout_us_ = 0;   // the air unit says the new mode's within 2 s
         }
+        if (on_video_mode_ && (fps != hdr_fps_ || h != hdr_height_) && fps >= 10 && fps <= 500)
+            on_video_mode_((int)h, (int)fps);
         hdr_height_ = h;
         hdr_fps_ = fps;
         if (fps >= 10 && fps <= 500) {
