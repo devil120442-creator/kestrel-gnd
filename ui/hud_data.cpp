@@ -144,6 +144,7 @@ HudData Controller::hud_data(uint64_t now,bool recording_snapshot) const {
     if (r.have_mode) r.mode.assign(f.mode, std::find(f.mode, f.mode + sizeof(f.mode), '\0'));
     if (r.have_cell_v) { r.cell_level = cell_level(f.cell_v); r.sag_level = sag_.level(f.cell_v); }
     left.recording = !recording_time(now).empty();   // ALERTS > Recording's SCREEN
+    left.rec_direct = left.recording && m.backend.media.recording_direct;
     left.wifi = m.backend.wifi_ap;
     left.debug = m.debug && m.menu.hud.card_logs;   // only where Debug is offered
     left.rec_dot = left.recording && (!was_recording_ || now < recording_since_ || (now - recording_since_) / 500000 % 2 == 0);

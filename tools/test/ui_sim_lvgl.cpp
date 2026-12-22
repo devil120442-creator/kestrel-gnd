@@ -237,6 +237,7 @@ int main(int argc, char** argv) {
                 f.arm = -1;
             }
             ++b.flight_version;
+            b.media.recording_direct = sc.rec_direct;
             if (!was || was->recording != sc.recording) {
                 b.media.recording = sc.recording;
                 b.media.recording_id = sc.recording ? sc.name : "";

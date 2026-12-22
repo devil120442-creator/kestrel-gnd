@@ -282,7 +282,8 @@ std::vector<MenuRow> alerts_rows(const UiPreferences& p, const HudCaps& caps, bo
             "The screen's edge amber for a weak link, red for a very weak link or stalled video."));
     rows.push_back(choice("alert_recording", "Recording", at("alert_recording"), way_names(recording_ways(beeper)),
         "BEEP: one beep when a recording starts, two when it ends, three when one would not start. SCREEN: REC "
-        "and its running time, small, at the bottom centre while recording."));
+        "on the HUD's left panel while recording. Its dot is hollow when the air unit's video is saved as it "
+        "comes, whole when it is encoded here."));
     if (beeper) {
         for (const BeepRow& r : kBeepRows) rows.push_back(choice(r.id, r.name, at(r.id), {"OFF", "BEEP"}, r.help));
         rows.push_back(choice("startup_beep", "Startup Tone", at("startup_beep"), {"OFF", "BEEP"},

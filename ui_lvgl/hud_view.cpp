@@ -326,7 +326,7 @@ void HudView::panel(lv_layer_t* layer, bool left) {
     // a recording went off, in amber.
     const bool rec_on = left && (p.recording || !p.rec_failed.empty());
     const std::string rec_word = p.recording ? std::string("REC") : p.rec_failed;
-    constexpr float rec_dot = 8.4f, rec_sp = 6;
+    constexpr float rec_dot = canopy::kRecDot, rec_sp = 6;
     const float rec_word_w = rec_on ? text_.design_advance(rec_word, canopy::kTextRow) : 0.0f;
     const float rec_w = rec_dot + rec_sp + rec_word_w;
     // Outboard of REC, what else is on: the WiFi AP (accent) and Debug
@@ -513,6 +513,10 @@ void HudView::panel(lv_layer_t* layer, bool left) {
             lv_draw_rect_dsc_t dot; lv_draw_rect_dsc_init(&dot); dot.bg_color = color(red); dot.bg_opa = opacity(p.dim * p.block);
             dot.radius = LV_RADIUS_CIRCLE;
             lv_area_t box{int32_t(std::lround(a.x)), int32_t(std::lround(a.y)), int32_t(std::lround(b.x)) - 1, int32_t(std::lround(b.y)) - 1};
+            if (p.recording && p.rec_direct) {   // hollow: the stream as it comes
+                dot.border_color = dot.bg_color; dot.border_opa = dot.bg_opa; dot.bg_opa = LV_OPA_TRANSP;
+                dot.border_width = std::max<int32_t>(2, int32_t(std::lround((b.y - a.y) * canopy::kRecRing / rec_dot)));
+            }
             lv_draw_rect(layer, &dot, &box);
         }
         const float wx = rec_x + rec_dot + rec_sp, ty = 456 + canopy::kTextRow * scale_ / frame.U / 2;

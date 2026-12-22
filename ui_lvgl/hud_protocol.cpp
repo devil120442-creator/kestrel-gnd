@@ -52,6 +52,11 @@ struct Reader {
 // The spots' content (ui/canopy_slots.hpp), after everything else: a
 // recording made before it has the old fields only (legacy_content).
 constexpr uint8_t kContentVersion = 1;
+// PanelData's rec_direct, in the first of the old fixed texts: one a reader
+// has taken and left alone since the spots, so a recording made now still
+// shows its HUD in an older build and in the Companion's export (which refuse
+// a field added at the end).
+constexpr char kRecDirect[] = "REC direct";
 void write_content(Writer& w, const canopy::PanelContent& c) {
     auto small = [&](int v, int max) {
         if (v < 0 || v > max) throw std::runtime_error("Invalid HUD spot");
@@ -204,7 +209,7 @@ std::vector<uint8_t> encode(const HudData& data) {
     }
     w.u(data.text_scale,1);
     for (const auto& p : data.panels) {
-        w.text({}); w.text({}); w.text(p.rec_failed); w.text(p.state_old);
+        w.text(p.rec_direct ? kRecDirect : std::string()); w.text({}); w.text(p.rec_failed); w.text(p.state_old);
         w.flag(p.recording); w.flag(p.rec_dot); w.flag(p.wifi); w.flag(p.debug);
         // The arm wipe's front, over the frame (-kBleed..kFrameEnd, ui/canopy.hpp).
         w.fraction(std::clamp((p.arm_front + canopy::kBleed) / (canopy::kFrameEnd + canopy::kBleed), 0.0f, 1.0f));
@@ -268,6 +273,8 @@ HudData decode_data(const std::vector<uint8_t>& bytes) {
     for (int side = 0; side < 2; ++side) {
         auto& p = data.panels[side]; auto& l = legacy[side];
         for (auto* text : {&l.detail1_tail, &l.detail2_tail, &p.rec_failed, &p.state_old}) *text = r.text();
+        p.rec_direct = l.detail1_tail == kRecDirect;
+        if (p.rec_direct) l.detail1_tail.clear();
         p.recording = r.flag(); p.rec_dot = r.flag(); p.wifi = r.flag(); p.debug = r.flag();
         p.arm_front = r.fraction() * (canopy::kFrameEnd + canopy::kBleed) - canopy::kBleed;
         for (auto* alert : {&l.detail1_alert, &l.detail2_alert, &l.lower_alert, &l.supply_alert, &l.primary_alert, &l.upper_alert, &p.state_alert}) {

@@ -346,6 +346,9 @@ inline int snapped_fps(int fps) {
     for (int r : kRates) if (std::abs(fps - r) < delta) { delta = std::abs(fps - r); best = r; }
     return best;
 }
+// REC's dot on the ARM line, in design units: how wide it is, and how thick
+// the ring it becomes while the stream is recorded as it comes.
+inline constexpr float kRecDot = 8.4f, kRecRing = 1.9f;
 // The recording's running time where the panel shows it.
 inline int recording_label(char* out, size_t n, unsigned seconds) {
     return std::snprintf(out, n, "REC %u:%02u", seconds / 60, seconds % 60);

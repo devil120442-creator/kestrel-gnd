@@ -660,6 +660,12 @@ int main(int argc, char** argv) {
             check(c.hud_data(now).panels[0].recording && c.hud_data(now).panels[0].rec_dot &&
                   !c.hud_data(now+600000).panels[0].rec_dot && c.hud_data(now+1100000).panels[0].rec_dot,
                   "REC's dot lit half of each second from the recording's start");
+            check(!c.hud_data(now).panels[0].rec_direct, "REC's dot is whole for a recording encoded here");
+            b.media.recording_direct=true;
+            check(c.hud_data(now).panels[0].rec_direct && !c.hud_data(now).panels[1].rec_direct, "and hollow for the stream as it comes, on the left blade");
+            b.media.recording=false;
+            check(!c.hud_data(now).panels[0].rec_direct, "not without a recording");
+            b.media.recording=true; b.media.recording_direct=false;
             m.debug = true; b.wifi_ap = true;
             check(c.hud_data(now).panels[0].wifi && !c.hud_data(now).panels[0].debug, "WiFi's icon; no Debug icon where Debug is not offered");
             m.menu.hud.card_logs = true;

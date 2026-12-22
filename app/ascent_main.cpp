@@ -1306,6 +1306,7 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             was_gallery=in_gallery;
             model.backend.media.recording_known=true; model.backend.media.recording=recording.recording;
             model.backend.media.recording_id=recording.file;
+            model.backend.media.recording_direct=recording.recording && !decoded_rec->available();
             {
                 // DVR > Record on Arm (ui/record_on_arm.hpp, the VRX Pro's too):
                 // started and stopped as the REC button does. The flight

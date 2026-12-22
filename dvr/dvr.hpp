@@ -342,7 +342,10 @@ class DvrRecorder : public RecordingTarget {
         bool is_recording() const;
         // Tools only (tools/test/hud_shot): is_recording() says on, with no
         // recording behind it, until set back.
-        void test_force_recording(bool on) { test_recording_ = on; }
+        void test_force_recording(bool on, bool stream = false) { test_recording_ = on; if (!running_) stream_ = stream; }
+        // The recording is of the air unit's stream as it comes, not of the
+        // screen encoded here (the HUD's REC dot is hollow).
+        bool records_stream() const { return stream_; }
         std::string current_file() const;    // basename of the open file, or ""
         // The last recording that ended by itself, the card no longer taking
         // it: why ("CARD FULL", "CARD ERROR") and when (get_time_us), or ""
@@ -442,6 +445,7 @@ class DvrRecorder : public RecordingTarget {
         pthread_t            tid_ = 0;
         std::atomic<bool>    running_{false};
         std::atomic<bool>    test_recording_{false};
+        std::atomic<bool>    stream_{false};    // records_stream(): the running recording's
         std::atomic<bool>    paused_{false};
         std::string          file_;
         // A stopped recording still being written out (finish_recording);

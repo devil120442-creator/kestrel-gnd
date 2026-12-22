@@ -29,6 +29,9 @@ struct MediaState {
     bool video_fresh(uint64_t now) const { return video_stamp_us && now >= video_stamp_us && now - video_stamp_us < 2000000; }
     bool recording_known = false, recording = false;
     bool playback_known = false, playing = false;
+    // The recording is of the air unit's stream as it comes, not encoded here
+    // again: REC's dot is hollow. It can change while recording.
+    bool recording_direct = false;
     std::string recording_id, playback_id;
     // Why the last recording went off or would not start, and when: shown
     // where REC is, for 5 s.

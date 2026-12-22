@@ -383,6 +383,12 @@ int main(int argc, char** argv) {
             if(red_count(0,600,700,820)<before+20)throw std::runtime_error("REC missing from the canopy's ARM line");
             if(red_count(640,1020,1280,1080)>low_before+10)throw std::runtime_error("REC still drawn at the bottom centre");
             check_incremental();
+            const int whole=red_count(0,600,700,820);
+            model.backend.media.recording_direct=true; draw();
+            const int hollow=red_count(0,600,700,820);
+            if(hollow<before+10 || hollow>=whole-10)throw std::runtime_error("REC's dot is not hollow for the stream as it comes");
+            check_incremental();
+            model.backend.media.recording_direct=false;
             model.show_hud=false; draw();
             if(red_count(650,0,1270,90)>10)throw std::runtime_error("REC drawn at the top");
             check_incremental();

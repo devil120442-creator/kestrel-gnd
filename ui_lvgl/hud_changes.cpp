@@ -12,7 +12,7 @@ void hud_changes(const HudData& o, const HudData& d, std::map<std::string, uint3
         if (a.shade != b.shade || a.rule != b.rule || a.block != b.block || a.dim != b.dim || a.rail_dim != b.rail_dim ||
             a.state_opacity != b.state_opacity || a.arm_front != b.arm_front) bump(n + "animation");
         if (a.state != b.state || a.state_old != b.state_old) bump(n + "state word");
-        if (a.recording != b.recording || a.rec_dot != b.rec_dot || a.rec_failed != b.rec_failed) bump(n + "REC");
+        if (a.recording != b.recording || a.rec_dot != b.rec_dot || a.rec_direct != b.rec_direct || a.rec_failed != b.rec_failed) bump(n + "REC");
         if (a.wifi != b.wifi || a.debug != b.debug) bump(n + "icons");
         if (a.state_alert != b.state_alert || a.primary_blink_dim != b.primary_blink_dim) bump(n + "alert blink");
         for (size_t k = 0; k < a.content.figures.size(); ++k) {

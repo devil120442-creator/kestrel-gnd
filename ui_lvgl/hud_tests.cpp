@@ -82,6 +82,15 @@ int main(int argc, char** argv) {
             Frame f; f.slot = 1; f.changed_regions = 1; f.damage[0] = {7, 5, 24, 8};
             check(decode_frame(encode(f)).damage[0] == f.damage[0], "Damage round trip");
         }
+        {
+            // The hollow REC dot, in a text an older reader leaves alone.
+            HudData d = data; d.panels[0].recording = d.panels[0].rec_direct = true;
+            const auto direct = encode(d);
+            const auto back = decode_data(direct);
+            check(back.panels[0].rec_direct && !back.panels[1].rec_direct && encode(back) == direct && !decode_data(wire).panels[0].rec_direct, "REC's hollow dot round trip");
+            check(direct.size() > wire.size() && std::equal(wire.end() - spots_bytes(data), wire.end(), direct.end() - spots_bytes(data)),
+                  "No field added at the end: an older build still reads it");
+        }
         auto extra_wire = wire; extra_wire.push_back(0); rejects([&] { decode_data(extra_wire); }, "Trailing fields rejected");
         auto bad_flag = wire; bad_flag[0] = 2; rejects([&] { decode_data(bad_flag); }, "Non-boolean flags rejected");
         data.panels[0].content.figures[0].value.assign(129, 'x'); rejects([&] { encode(data); }, "Long strings rejected");

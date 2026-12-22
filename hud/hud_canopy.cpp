@@ -644,7 +644,7 @@ void OSD::draw_canopy_hud(const CanopyIn& in) {
         const bool rec_on = rec_now || rec_why[0];
         const char* rec_word = rec_now ? "REC" : rec_why;
         // Design units along the blade: the dot, a space, the word.
-        const float rec_dot = 8.4f, rec_sp = 6.0f;
+        const float rec_dot = canopy::kRecDot, rec_sp = 6.0f;
         const float rec_word_w = rec_on ? canvas_->text_width(rec_word, T_ROW) / UX : 0.0f;
         const float rec_w = rec_dot + rec_sp + rec_word_w;
         // Outboard of REC, the other things left on: the WiFi AP (in the
@@ -759,12 +759,20 @@ void OSD::draw_canopy_hud(const CanopyIn& in) {
                 // A disc: the dot's centre on the rail, round on screen.
                 const float cx = LXo(rec_x + rec_dot * 0.5f), cy = MY(456.0f);
                 const float rx = rec_dot * 0.5f * UX, ry = rec_dot * 0.5f * U;
-                std::vector<math::Vec2> disc;
-                for (int i = 0; i < 24; i++) {
+                auto at = [&](int i, float in) {
                     const float t = (float)i / 24.0f * 6.2831853f;
-                    disc.push_back({cx + rx * cosf(t), cy + ry * sinf(t)});
+                    return math::Vec2{cx + (rx - in * UX) * cosf(t), cy + (ry - in * U) * sinf(t)};
+                };
+                if (rec_now && DvrRecorder::instance().records_stream()) {
+                    // Hollow: the stream as it comes, not the screen.
+                    for (int i = 0; i < 24; i++)
+                        canvas_->poly({at(i, 0.0f), at(i + 1, 0.0f), at(i + 1, canopy::kRecRing), at(i, canopy::kRecRing)},
+                                      1.0f, red[0] * sdim, red[1] * sdim, red[2] * sdim);
+                } else {
+                    std::vector<math::Vec2> disc;
+                    for (int i = 0; i < 24; i++) disc.push_back(at(i, 0.0f));
+                    canvas_->poly(disc, 1.0f, red[0] * sdim, red[1] * sdim, red[2] * sdim);
                 }
-                canvas_->poly(disc, 1.0f, red[0] * sdim, red[1] * sdim, red[2] * sdim);
             }
             const float wx = rec_x + rec_dot + rec_sp;
             if (rec_now) {

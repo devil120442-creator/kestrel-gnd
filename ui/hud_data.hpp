@@ -23,9 +23,10 @@ struct HudPanelData {
     // What each spot shows (ui/canopy_slots.hpp), as the layout picked it.
     canopy::PanelContent content;
     // REC on the ARM line, before the state (the left panel): shown while
-    // recording, its dot lit half of each second (rec_dot); or why a
+    // recording, its dot lit half of each second (rec_dot) - hollow while the
+    // air unit's stream is recorded as it comes (rec_direct); or why a
     // recording went off, for 5 s.
-    bool recording = false, rec_dot = false;
+    bool recording = false, rec_dot = false, rec_direct = false;
     // Beside REC, outboard: the WiFi AP on, and Debug on (logs to the card),
     // as icons (ui/status_icons.hpp).
     bool wifi = false, debug = false;

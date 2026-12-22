@@ -85,6 +85,11 @@ std::vector<Scene> make() {
         v.push_back(s);
     }
     {
+        Scene s = linked("recording_direct", "Armed and recording the stream as it comes: a hollow dot");
+        s.arm = 1; s.timer_s = 75; s.cell_v = 3.92f; s.amps = 12.4f; s.recording = true; s.rec_direct = true;
+        v.push_back(s);
+    }
+    {
         Scene s = linked("status_icons", "Recording with the WiFi and Debug icons");
         s.recording = true; s.wifi = true; s.debug = true;
         v.push_back(s);

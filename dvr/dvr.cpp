@@ -1138,6 +1138,7 @@ bool DvrRecorder::start_recording() {
         ps_sent_ = !ps.empty();
         ps_changed_ = false;
         running_seq_ = seq;
+        stream_ = !screen;
         running_ = true;
         rec_screen_ = screen;
     }

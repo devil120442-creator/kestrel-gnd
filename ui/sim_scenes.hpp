@@ -69,6 +69,7 @@ struct Scene {
     // This receiver's.
     float vrx_temp_c = 49.0f, vrx_volts = 8.1f;   // its own temperature and supply
     bool recording = false;
+    bool rec_direct = false;   // ...of the stream as it comes: a hollow dot
     bool wifi = false;
     bool debug = false;
     bool usb_storage = false;  // DVR > USB Storage on: the card shared, its panel up
