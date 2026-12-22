@@ -118,7 +118,9 @@ int DvrWriter::write(int64_t offset, const void* buf, size_t size) {
 			last->data.insert(last->data.end(), p, p + size);
 		} else {
 			std::vector<uint8_t> data;
-			data.reserve(std::max(size, size_t(64u << 10)));
+			// Room for a batch and the picture that ends it: grown by doubling
+			// from less, what was queued was copied again two or three times.
+			data.reserve(std::max(size, kWakeBytes + size_t(64u << 10)));
 			data.insert(data.end(), p, p + size);
 			q_.push_back({offset, std::move(data)});
 		}

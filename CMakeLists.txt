@@ -345,6 +345,7 @@ if(KESTREL_TESTS)
                  platform/supply.cpp platform/temperature.cpp platform/pwm_beeper.cpp platform/box_beeper.cpp)
     kestrel_test(hal_test hal)
     kestrel_test(canvas_test render)
+    kestrel_test(annexb_test)   # start codes found 16 bytes at a time, as one at a time
     kestrel_test(platform_test platform)
     kestrel_test(rc_buttons_test)   # platform/rc_buttons.hpp's frames and levels: header only
     kestrel_test(battery_alarm_test)

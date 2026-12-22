@@ -14,6 +14,7 @@
 #include <string.h>
 #include <limits.h>
 #include <assert.h>
+#include "../base/annexb.h"  /* fpvOS */
 
 #ifdef __cplusplus
 extern "C" {
@@ -1334,9 +1335,27 @@ int MP4E_flush(MP4E_mux_t *mux)
     return mp4e_flush_all_fragments(mux);
 }
 
-int MP4E_put_sample(MP4E_mux_t *mux, int track_num, const void *data, int data_bytes, int duration, int kind)
+/*
+*   fpvOS: a sample (or its continuation) in two parts: head_bytes of head
+*   (0: none), then data. A NAL unit's length goes in front of it this way,
+*   without a copy of the whole picture made to hold both.
+*/
+static int mp4e_put_pending(track_t *tr, const void *head, int head_bytes, const void *data, int data_bytes)
+{
+    unsigned char *tail = minimp4_vector_alloc_tail(&tr->pending_sample, head_bytes + data_bytes);
+    if (!tail)
+        return 0;
+    if (head_bytes)
+        memcpy(tail, head, head_bytes);
+    memcpy(tail + head_bytes, data, data_bytes);
+    return 1;
+}
+
+static int mp4e_put_sample_parts(MP4E_mux_t *mux, int track_num, const void *head, int head_bytes,
+                                 const void *data, int part_bytes, int duration, int kind)
 {
     track_t *tr;
+    const int data_bytes = head_bytes + part_bytes;
     if (!mux || !data)
         return MP4E_STATUS_BAD_ARGUMENTS;
     tr = ((track_t*)mux->tracks.data) + track_num;
@@ -1352,11 +1371,11 @@ int MP4E_put_sample(MP4E_mux_t *mux, int track_num, const void *data, int data_b
         {
             if (!tr->frag_pending)
                 return MP4E_STATUS_BAD_ARGUMENTS; // no picture to continue
-            return minimp4_vector_put(&tr->pending_sample, data, data_bytes)
+            return mp4e_put_pending(tr, head, head_bytes, data, part_bytes)
                 ? MP4E_STATUS_OK : MP4E_STATUS_NO_MEMORY;
         }
         ERR(mp4e_flush_fragment(mux, track_num));
-        if (!minimp4_vector_put(&tr->pending_sample, data, data_bytes))
+        if (!mp4e_put_pending(tr, head, head_bytes, data, part_bytes))
             return MP4E_STATUS_NO_MEMORY;
         tr->frag_pending = 1;
         tr->frag_duration = duration;
@@ -1385,14 +1404,32 @@ int MP4E_put_sample(MP4E_mux_t *mux, int track_num, const void *data, int data_b
 
     if (mux->sequential_mode_flag)
     {
-        if (!minimp4_vector_put(&tr->pending_sample, data, data_bytes))
+        if (!mp4e_put_pending(tr, head, head_bytes, data, part_bytes))
             return MP4E_STATUS_NO_MEMORY;
     } else
     {
-        ERR(mux->write_callback(mux->write_pos, data, data_bytes, mux->token));
-        mux->write_pos += data_bytes;
+        if (head_bytes)
+        {
+            ERR(mux->write_callback(mux->write_pos, head, head_bytes, mux->token));
+            mux->write_pos += head_bytes;
+        }
+        ERR(mux->write_callback(mux->write_pos, data, part_bytes, mux->token));
+        mux->write_pos += part_bytes;
     }
     return MP4E_STATUS_OK;
+}
+
+int MP4E_put_sample(MP4E_mux_t *mux, int track_num, const void *data, int data_bytes, int duration, int kind)
+{
+    return mp4e_put_sample_parts(mux, track_num, NULL, 0, data, data_bytes, duration, kind);
+}
+
+/* fpvOS: a NAL unit, its length in 4 bytes before it. */
+static int mp4e_put_nal(MP4E_mux_t *mux, int track_num, const unsigned char *nal, int bytes, int duration, int kind)
+{
+    const unsigned char len[4] = {(unsigned char)(bytes >> 24), (unsigned char)(bytes >> 16),
+                                  (unsigned char)(bytes >> 8), (unsigned char)bytes};
+    return mp4e_put_sample_parts(mux, track_num, len, 4, nal, bytes, duration, kind);
 }
 
 /*
@@ -2845,21 +2882,21 @@ static int transcode_nalu(h264_sps_id_patcher_t *h, const unsigned char *src, in
 */
 static const uint8_t *find_start_code(const uint8_t *h264_data, int h264_data_bytes, int *zcount)
 {
+    /* fpvOS: to the next two zeros in a row 16 bytes at a time
+       (base/annexb.h), not a memchr() call for each lone zero. */
     const uint8_t *eof = h264_data + h264_data_bytes;
-    const uint8_t *p = h264_data;
-    do
+    size_t n = h264_data_bytes > 0 ? (size_t)h264_data_bytes : 0, i = 0;
+    while ((i = annexb_zero_pair(h264_data, n, i)) < n)
     {
-        int zero_cnt = 1;
-        const uint8_t* found = (uint8_t*)memchr(p, 0, eof - p);
-        p = found ? found : eof;
-        while (p + zero_cnt < eof && !p[zero_cnt]) zero_cnt++;
-        if (zero_cnt >= 2 && p[zero_cnt] == 1)
+        size_t end = i + 2;
+        while (end < n && !h264_data[end]) end++;
+        if (end < n && h264_data[end] == 1)
         {
-            *zcount = zero_cnt + 1;
-            return p + zero_cnt + 1;
+            *zcount = (int)(end - i) + 1;
+            return h264_data + end + 1;
         }
-        p += zero_cnt;
-    } while (p < eof);
+        i = end;
+    }
     *zcount = 0;
     return eof;
 }
@@ -2959,15 +2996,7 @@ static int mp4_h265_write_nal(mp4_h26x_writer_t *h, const unsigned char *nal, in
         if (h->need_vps || h->need_sps || h->need_pps || h->need_idr)
             return MP4E_STATUS_BAD_ARGUMENTS;
         {
-            unsigned char *tmp = (unsigned char *)malloc(4 + sizeof_nal);
-            if (!tmp)
-                return MP4E_STATUS_NO_MEMORY;
             int sample_kind = MP4E_SAMPLE_DEFAULT;
-            tmp[0] = (unsigned char)(sizeof_nal >> 24);
-            tmp[1] = (unsigned char)(sizeof_nal >> 16);
-            tmp[2] = (unsigned char)(sizeof_nal >>  8);
-            tmp[3] = (unsigned char)(sizeof_nal);
-            memcpy(tmp + 4, nal, sizeof_nal);
             /* LOCAL FIX (not upstream): mark continuation slices.
                The H.264 path above reads first_mb_in_slice and emits
                MP4E_SAMPLE_CONTINUATION for slices after the first, so a
@@ -2983,8 +3012,7 @@ static int mp4_h265_write_nal(mp4_h26x_writer_t *h, const unsigned char *nal, in
                 sample_kind = MP4E_SAMPLE_CONTINUATION;
             else if (is_intra)
                 sample_kind = MP4E_SAMPLE_RANDOM_ACCESS;
-            err = MP4E_put_sample(h->mux, h->mux_track_id, tmp, 4 + sizeof_nal, duration, sample_kind);
-            free(tmp);
+            err = mp4e_put_nal(h->mux, h->mux_track_id, nal, sizeof_nal, duration, sample_kind);
         }
         break;
     }
@@ -3021,24 +3049,19 @@ int mp4_h26x_write_nal(mp4_h26x_writer_t *h, const unsigned char *nal, int lengt
                unit. Players skip an SEI they do not know. */
             if (t == 40 && vcl_written && sizeof_nal > 2)
             {
-                unsigned char *tmp = (unsigned char *)malloc(4 + sizeof_nal);
-                if (!tmp)
-                    return MP4E_STATUS_NO_MEMORY;
-                tmp[0] = (unsigned char)(sizeof_nal >> 24);
-                tmp[1] = (unsigned char)(sizeof_nal >> 16);
-                tmp[2] = (unsigned char)(sizeof_nal >>  8);
-                tmp[3] = (unsigned char)(sizeof_nal);
-                memcpy(tmp + 4, nal, sizeof_nal);
-                err = MP4E_put_sample(h->mux, h->mux_track_id, tmp, 4 + sizeof_nal, timeStamp90kHz_next, MP4E_SAMPLE_CONTINUATION);
-                free(tmp);
+                err = mp4e_put_nal(h->mux, h->mux_track_id, nal, sizeof_nal, timeStamp90kHz_next, MP4E_SAMPLE_CONTINUATION);
                 if (err) return err;
-                continue;
             }
-            if (t >= 35 && t <= 40)
-                continue;
-            ERR(mp4_h265_write_nal(h, nal, sizeof_nal, timeStamp90kHz_next));
-            if (t <= 31)
-                vcl_written = 1;
+            else if (t < 35 || t > 40)
+            {
+                ERR(mp4_h265_write_nal(h, nal, sizeof_nal, timeStamp90kHz_next));
+                if (t <= 31)
+                    vcl_written = 1;
+            }
+            /* fpvOS: on from this NAL's end - from its start, the picture was
+               looked through a second time for the start code after it. */
+            if (sizeof_nal > 0)
+                nal += sizeof_nal - 1;
             continue;
         }
         payload_type = nal[0] & 31;

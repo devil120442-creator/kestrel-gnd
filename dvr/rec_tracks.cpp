@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "base/annexb.h"
 #include "system/recorded_telemetry.hpp"
 #include "third_party/nlohmann/json.hpp"
 
@@ -102,9 +103,11 @@ bool parse_imu_sei(const uint8_t* nal, size_t len, std::vector<ImuMsg>& out) {
 
 bool strip_imu_sei(const uint8_t* au, size_t n, std::vector<uint8_t>& out, std::vector<ImuMsg>& msgs) {
     out.clear();
-    // Most pictures carry none: the UUID's bytes are not there at all (no
-    // emulation prevention can fall inside its ASCII).
-    if (n < 16 || !memmem(au, n, kImuUuid, 16)) return false;
+    // Most pictures carry none: no suffix SEI at all.
+    bool any = false;
+    for (size_t i = annexb_start_code(au, n, 0); i + 3 < n && !any; i = annexb_start_code(au, n, i + 3))
+        any = ((au[i + 3] >> 1) & 0x3f) == 40;
+    if (!any) return false;
     // The NAL units, between start codes.
     std::vector<std::pair<size_t, size_t>> nals;   // [begin, end) of each, start code excluded
     size_t i = 0, cur = SIZE_MAX;
@@ -148,10 +151,7 @@ bool strip_trailing_imu_sei(const uint8_t* au, size_t& n, std::vector<ImuMsg>& m
         // recorder takes none past 4 KB).
         const size_t floor = end > 8192 ? end - 8192 : 0;
         size_t sc = SIZE_MAX;
-        for (size_t i = end >= 3 ? end - 3 : 0; i + 3 <= end && i >= floor; --i) {
-            if (au[i] == 0 && au[i + 1] == 0 && au[i + 2] == 1) { sc = i; break; }
-            if (i == 0) break;
-        }
+        for (size_t i = annexb_start_code(au, end, floor); i < end; i = annexb_start_code(au, end, i + 3)) sc = i;
         if (sc == SIZE_MAX || sc == 0) break;
         const uint8_t* nal = au + sc + 3;
         size_t len = end - (sc + 3);
