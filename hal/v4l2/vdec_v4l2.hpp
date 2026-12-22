@@ -30,6 +30,7 @@ class VdecV4l2 final : public Vdec {
     bool failed() const override { return failed_.load(); }
     // Resuming restamps what waited: a pause is not age (the stale rule).
     void pause_input(bool on) override;
+    void file_input() override { file_ = true; }
     // Picture Size, % (60..100): the decoder's own scaler (Wave521C, fpvOS
     // wave5 controls) writes each picture this much smaller in a black
     // full-size buffer, where the UI is on a screen_w x screen_h screen (the
@@ -86,7 +87,7 @@ class VdecV4l2 final : public Vdec {
     void wake();
     std::array<std::vector<uint8_t>, 3> parameters_;
     std::atomic<bool> ready_{false}, failed_{false}, quit_{false};
-    std::atomic<bool> paused_{false};
+    std::atomic<bool> paused_{false}, file_{false};
     std::atomic<int> picture_scale_{100};
     std::atomic<unsigned> screen_w_{0}, screen_h_{0};
     std::atomic<bool> screen_scales_down_{true};

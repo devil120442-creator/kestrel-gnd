@@ -237,7 +237,7 @@ void VdecV4l2::enqueue(const uint8_t *data, int len, const bus::PictureRef *pic,
     size_t bytes = p.size();
     for (const auto& queued : packets_) bytes += queued.size();
     const uint64_t age = packets_.empty() ? 0 : now_us() - packets_.front().timing.decode_start_us;
-    if (packets_.size() >= pending_frames || bytes > pending_bytes || age > pending_age_us) {
+    if (packets_.size() >= pending_frames || bytes > pending_bytes || (!file_ && age > pending_age_us)) {
         const auto overflows = ++overflows_;
         if (overflows == 1 || overflows % 10 == 0)
             fprintf(stderr, "v4l2: queue overflow=%llu pending=%zu bytes=%zu oldest=%.1fms; waiting for keyframe\n",
@@ -344,7 +344,7 @@ void VdecV4l2::decode() {
                     // queue goes, as enqueue() does it, and decoding starts
                     // again at a keyframe - never a picture seconds late.
                     const uint64_t age = now_us() - packets_.front().timing.decode_start_us;
-                    if (!offline_ && !paused_ && age > pending_age_us) {
+                    if (!offline_ && !file_ && !paused_ && age > pending_age_us) {
                         const auto overflows = ++overflows_;
                         if (overflows == 1 || overflows % 10 == 0)
                             fprintf(stderr, "v4l2: queue stale=%llu pending=%zu oldest=%.1fms; waiting for keyframe\n",

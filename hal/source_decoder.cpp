@@ -93,6 +93,7 @@ void SourceDecoder::run_frame() {
              if(quit_ || *stop_)break;
              if(session_generation!=generation_ || (live_held_ && !session_playback))continue;
              active_=next;playing_=session_playback;active_generation_=session_generation;
+             if(playing_)next->file_input();
              next->pause_input(playing_ && paused_);
              if(!playing_) for(size_t i=0;i<live_parameters_.size();++i) {
                  auto& p=live_parameters_[i];if(!p.empty()) next->feed_packet_to_decoder(p.data(),int(p.size()),0,0,uint8_t(32+i),0,0);

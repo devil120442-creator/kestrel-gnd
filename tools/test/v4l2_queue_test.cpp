@@ -46,6 +46,16 @@ int main() {
         feed(19);
         check(decoder.keyframe_in(), "Age limit did not recover on a keyframe");
 
+        // A recording's pictures wait for a decoder slow to open: the player
+        // has sent all it will until one comes out, so none may be dropped.
+        VdecV4l2 file(VideoCodec::H265, "", {}, &stop);
+        file.file_input();
+        for (uint8_t type : {32, 33, 34, 19})
+            file.feed_packet_to_decoder(data, sizeof(data), 1, 0, type, 0, 0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(180));
+        file.feed_packet_to_decoder(data, sizeof(data), 1, 0, 1, 0, 0);
+        check(file.keyframe_in() && file.dropped() == 0, "A slow start dropped a recording's pictures");
+
         // Pictures by reference: held in the radio's pool while it keeps 8
         // buffers free, copied below that, all given back when the queue
         // overflows. No decode thread, so the queue only fills.

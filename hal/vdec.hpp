@@ -96,6 +96,10 @@ class Vdec {
         virtual uint64_t last_frame_us() const { return 0; }
         // An intentionally paused file source is not a stalled live decoder.
         virtual void pause_input(bool) {}
+        // Before anything is fed: the pictures come from a file, by a player
+        // that waits for them (dvr::StreamPlayer). None is ever too old, so
+        // no live age limit: one dropped would leave the player waiting.
+        virtual void file_input() {}
 
         // While another decoder runs on the same hardware (a gallery clip, the
         // background video), live pictures go whole: a streamed one holds the

@@ -8,7 +8,7 @@ namespace {
 void check(bool v,const char* s) {if(!v)throw std::runtime_error(s);}
 template<class F> void wait(F f) {for(int i=0;i<2000;++i) {if(f())return;std::this_thread::sleep_for(std::chrono::milliseconds(1));}throw std::runtime_error("Decoder timeout");}
 struct Fake : Vdec {
-    std::atomic<bool> quit{false},error{false},paused{false};
+    std::atomic<bool> quit{false},error{false},paused{false},file{false};
     std::atomic<unsigned> packets{0};
     std::atomic<uint64_t> frame_stamp{0};
     void feed_packet_to_decoder(void*,int,int64_t,uint64_t,uint8_t,uint32_t,uint32_t,bool) override {++packets;}
@@ -17,6 +17,7 @@ struct Fake : Vdec {
     bool failed() const override {return error;}
     uint64_t last_frame_us() const override {return frame_stamp;}
     void pause_input(bool on) override {paused=on;}
+    void file_input() override {check(packets==0,"Told after a picture was fed");file=true;}
 };
 }
 int main() {
@@ -38,11 +39,13 @@ int main() {
     wait([&]{return count()==1 && session(0)->packets==3;});
     decoder.playback(true);wait([&]{return decoder.playback_ready();});
     check(count()==2,"Playback creates one new decoder");
+    check(session(1)->file && !session(0)->file,"Only a recording's decoder keeps old pictures");
     decoder.feed_packet_to_decoder(packet,6,1,1,1,0,0);
     check(session(1)->packets==0,"Live stream must not enter playback decoder");
     decoder.feed_playback(packet,6,1,1,1);check(session(1)->packets==1,"Playback reaches its decoder");
     decoder.pause_input(true);check(session(1)->paused,"Playback pause suspends its watchdog");
     decoder.restart_playback();wait([&]{return decoder.playback_ready() && count()==3;});
+    check(session(2)->file,"A seek's decoder keeps old pictures too");
     check(session(1)->quit && session(2)->paused,"Seek replaces the decoder and preserves pause without switching live");
     decoder.feed_packet_to_decoder(packet,6,1,1,1,0,0);
     check(session(2)->packets==0,"Live packets remain excluded during seek");
@@ -50,6 +53,7 @@ int main() {
     check(session(2)->packets==1,"Seek keyframe reaches the replacement decoder");
     decoder.playback(false);wait([&]{return count()==4 && session(3)->packets==3;});
     decoder.feed_playback(packet,6,1,1,1);check(session(3)->packets==3,"Playback must not enter live decoder");
+    check(!session(3)->file,"Live pictures still age");
     check(!session(3)->paused,"Returning live restores the watchdog");
     decoder.feed_packet_to_decoder(packet,6,1,1,1,0,0);check(session(3)->packets==4,"Live resumes with cached parameter sets");
     decoder.playback(true);wait([&]{return decoder.playback_ready();});session(4)->error=true;
