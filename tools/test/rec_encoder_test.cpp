@@ -33,6 +33,8 @@ struct Driver {
     std::mutex m;
     bool hints = true, no_cached_memory = false;   // the kernel's side
     int fail = 0;                                  // the next pictures that fail
+    int slow_ms = 0;                               // how long its memory takes to be had
+    bool refuse = false;                           // no memory at all
     int opens = 0, closes = 0, encodes = 0;
     int cleaned = 0, not_cleaned = 0;              // coded buffers given back
     bool cached = false, coded = false, back = false;
@@ -40,6 +42,11 @@ struct Driver {
 } drv;
 
 int driver(unsigned long op, void* arg) {
+    if (op == VIDIOC_REQBUFS) {
+        int ms;
+        { std::lock_guard<std::mutex> lk(drv.m); ms = drv.slow_ms; }
+        std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+    }
     std::lock_guard<std::mutex> lk(drv.m);
     auto err = [](int e) { errno = e; return -1; };
     switch (op) {
@@ -53,6 +60,7 @@ int driver(unsigned long op, void* arg) {
     case VIDIOC_REQBUFS: {
         auto& r = *static_cast<v4l2_requestbuffers*>(arg);
         if (r.type != V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) return 0;
+        if (drv.refuse) return err(ENOMEM);
         const bool ask = r.flags & V4L2_MEMORY_FLAG_NON_COHERENT;
         if (ask && drv.hints && drv.no_cached_memory) return err(ENOMEM);
         r.capabilities = drv.hints ? V4L2_BUF_CAP_SUPPORTS_MMAP_CACHE_HINTS : 0;
@@ -142,6 +150,49 @@ int main() {
         check(offer() && wait([&] { return out == 1; }), "a picture coded");
         check(drv.cached && drv.cleaned == 2 && drv.not_cleaned == 1,
               "cached output: each buffer cleaned as it is made, not again");
+
+        // Slow to open: no picture held meanwhile, the first recorded is the
+        // first it took; opened ahead, the very first is.
+        {
+            auto slow = [&](int ms) { std::lock_guard<std::mutex> lk(drv.m); drv.slow_ms = ms; };
+            enc.new_stream();
+            wait([&] { return !open_now(); });
+            slow(100);
+            auto du = picture();
+            std::weak_ptr<DecodedUnit> held = du;
+            const bool took = enc.offer(du, 1, 60);
+            du.reset();
+            check(!took && held.expired(), "REC while it is closed: the picture not held while it opens");
+            out = 0;
+            check(offer() && wait([&] { return out == 1; }), "and the first one after that recorded");
+            enc.new_stream();
+            wait([&] { return !open_now(); });
+            enc.prepare(*picture(), 60);
+            const auto t = std::chrono::steady_clock::now();
+            enc.release();
+            check(std::chrono::steady_clock::now() - t < std::chrono::milliseconds(50), "a flush does not wait for one opening");
+            wait([&] { return open_now(); });
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            check(enc.offer(picture(), 1, 60) && wait([&] { return out == 2; }), "opened ahead: REC's very first picture recorded");
+            // Ended while it opens: closed after all.
+            enc.new_stream();
+            wait([&] { return !open_now(); });
+            enc.prepare(*picture(), 60);
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            enc.new_stream();
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            check(!open_now(), "given back while it was opening: closed");
+            slow(0);
+            // No memory ahead of REC says nothing about REC itself.
+            { std::lock_guard<std::mutex> lk(drv.m); drv.refuse = true; }
+            enc.prepare(*picture(), 60);
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            check(!enc.failed(), "could not be opened ahead: not failed");
+            enc.offer(picture(), 1, 60);
+            check(wait([&] { return enc.failed(); }), "could not be opened for REC: failed");
+            { std::lock_guard<std::mutex> lk(drv.m); drv.refuse = false; }
+            enc.new_stream();
+        }
 
         // A flush right behind an offer, before the thread has woken for it.
         int stuck = 0;

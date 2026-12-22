@@ -1375,6 +1375,14 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             // A recording stopped with no picture after it (the link gone):
             // its encoder closed all the same.
             decoded_rec->ended();
+            // And opened ahead of the next, while nothing else needs the
+            // codec's memory: the gallery (playback has its decoder), the
+            // card given away or being formatted, Calibrate Screen.
+            decoded_rec->allow_ahead(recorder.state().storage_ready && !playback.busy &&
+                                     model.scene!=kestrel_ui::SceneMode::GalleryBrowse &&
+                                     model.scene!=kestrel_ui::SceneMode::GalleryPlayback &&
+                                     !usb_storage.active() && !format_card.formatting() &&
+                                     cal.phase==display::AscentCalibration::Phase::Off);
             input.poll(controller, now);
             // The trial's question answered: Enter keeps the mode, Back goes
             // back to the kept one now (the session starts again in it).

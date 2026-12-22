@@ -29,6 +29,7 @@
 // for whole pictures while recording, as before.
 #include <atomic>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -65,10 +66,12 @@ public:
         const bool rec = target_.is_recording();
         const uint64_t session = target_.session();
         if (!rec) {
-            close_encoder();
+            if (open_) close_encoder();
+            get_ready(*mine);
             return;
         }
         if (open_ && session != session_.load()) enc_->new_stream();   // a new recording: a new keyframe
+        if (!open_ && ready_ && !fits(*mine)) enc_->new_stream();
         session_ = session;
         open_ = true;
         const uint64_t air_cap = mine->slices ? mine->slices->air_cap_us : 0;
@@ -84,7 +87,11 @@ public:
     void request_flush() override {
         // The encoder lets go of the picture but stays open (open_): it is
         // closed when the recording ends, as ever.
-        if (enc_) enc_->release();
+        if (!enc_) { screen_->request_flush(); return; }
+        // One opened ahead gives its memory back: the decoder may be about to
+        // ask for more. It is opened again once pictures have settled.
+        if (!target_.is_recording()) keep_closed();
+        enc_->release();
         ended();
         screen_->request_flush();
     }
@@ -96,8 +103,23 @@ public:
     void ended() {
         if (!enc_) return;
         std::lock_guard<std::mutex> ek(enc_m_);
-        if (!target_.is_recording()) close_encoder();
+        if (open_ && !target_.is_recording()) close_encoder();
     }
+
+    // Whether the encoder may be open ahead of a recording: the app's loop
+    // says, each time round (not without a card, nor while something else
+    // needs the codec's memory). Opened so once pictures have come steadily
+    // for kSettled of them: REC then records from its first picture on, and
+    // makes no room in memory just as the flight starts. Not before the first
+    // call.
+    void allow_ahead(bool on) {
+        if (!enc_ || on == ahead_ok_.load()) return;
+        std::lock_guard<std::mutex> ek(enc_m_);
+        ahead_ok_ = on;
+        settled_ = 0;
+        if (!on && !open_ && ready_) close_encoder();
+    }
+    static constexpr int kSettled = 120;
 
     // The air unit's suffix SEI that came with picture pic (its IMU samples),
     // no start code - from the radio thread.
@@ -140,8 +162,29 @@ public:
 private:
     // enc_m_ held.
     void close_encoder() {
-        if (open_) enc_->new_stream();
-        open_ = false;
+        enc_->new_stream();
+        open_ = ready_ = false;
+        settled_ = 0;
+    }
+    void keep_closed() {
+        std::lock_guard<std::mutex> ek(enc_m_);
+        if (!open_ && ready_) close_encoder();
+        settled_ = 0;
+    }
+    // Opened ahead for pictures such as du (their rate learnt within a
+    // picture or two: the encoder's rate control is given it once).
+    bool fits(const DecodedUnit& du) const {
+        return du.width == ready_w_ && du.height == ready_h_ && std::abs(fps_ - ready_fps_) <= 2;
+    }
+    // Not recording, picture du come: the encoder opened ahead when it is time.
+    void get_ready(const DecodedUnit& du) {
+        if (ready_ && !fits(du)) close_encoder();   // another camera mode
+        if (ready_ || !ahead_ok_ || ++settled_ < kSettled) return;
+        ready_ = true;   // (or it could not be opened: REC tries again)
+        ready_w_ = du.width;
+        ready_h_ = du.height;
+        ready_fps_ = fps_;
+        enc_->prepare(du, fps_);
     }
 
     // From the encoder's thread: into the recording it was made for.
@@ -230,6 +273,11 @@ private:
     std::unique_ptr<PictureEncoder> enc_;
     std::mutex enc_m_;                    // open_, and what the encoder is told with it
     bool open_ = false;                   // offered pictures since it was last closed
+    bool ready_ = false;                  // opened ahead since then
+    uint32_t ready_w_ = 0, ready_h_ = 0;
+    int ready_fps_ = 0;
+    int settled_ = 0;                     // pictures since it could have been
+    std::atomic<bool> ahead_ok_{false};
     std::atomic<uint64_t> session_{0};    // the recording the encoder works for
     std::vector<std::vector<uint8_t>> last_ps_;   // the encoder's thread...
     uint64_t ps_session_ = 0;                     // ...and the recording they went to

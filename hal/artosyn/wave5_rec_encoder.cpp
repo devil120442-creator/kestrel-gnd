@@ -92,19 +92,38 @@ bool Wave5RecEncoder::offer(const std::shared_ptr<DecodedUnit>& du, uint64_t us,
     {
         std::lock_guard<std::mutex> lk(m_);
         if (busy_ || quit_) return false;
-        busy_ = true;
-        next_ = du;
-        next_us_ = us;
-        next_fps_ = fps;
+        wanted_ = true;
+        if (ready_) {
+            busy_ = true;
+            next_ = du;
+            next_us_ = us;
+        } else if (!open_req_) {
+            // The recording starts with the first picture it can take, not
+            // with one held (a buffer the live picture needs) until it can.
+            open_req_ = true;
+            open_for_ = Layout(*du, fps);
+        }
+        if (!busy_) { cv_.notify_all(); return false; }
     }
     cv_.notify_all();
     return true;
+}
+
+void Wave5RecEncoder::prepare(const DecodedUnit& du, int fps) {
+    {
+        std::lock_guard<std::mutex> lk(m_);
+        if (no_device_ || ready_ || open_req_ || quit_) return;
+        open_req_ = true;
+        open_for_ = Layout(du, fps);
+    }
+    cv_.notify_all();
 }
 
 void Wave5RecEncoder::new_stream() {
     {
         std::lock_guard<std::mutex> lk(m_);
         close_req_ = true;
+        ready_ = open_req_ = wanted_ = false;
         // A picture not started yet is the stream's that ends here: encoding
         // it would open the encoder again after the last recording.
         drop_next();
@@ -130,7 +149,11 @@ void Wave5RecEncoder::release() {
     std::unique_lock<std::mutex> lk(m_);
     drop_next();
     // The picture being encoded: its buffer read until the encoder is done.
-    cv_.wait_for(lk, std::chrono::milliseconds(200), [this] { return !busy_ || quit_; });
+    // And one being closed: its memory may be what the decoder needs next.
+    // (Not one being opened: it holds no picture.)
+    cv_.wait_for(lk, std::chrono::milliseconds(200), [this] {
+        return (!busy_ && !closing_ && (!close_req_ || opening_)) || quit_;
+    });
 }
 
 void Wave5RecEncoder::run() {
@@ -140,42 +163,60 @@ void Wave5RecEncoder::run() {
     setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
     std::unique_lock<std::mutex> lk(m_);
     for (;;) {
-        cv_.wait(lk, [this] { return quit_ || close_req_ || next_; });
+        cv_.wait(lk, [this] { return quit_ || close_req_ || open_req_ || next_; });
         if (quit_) break;
-        if (close_req_ && !next_) {
+        if (close_req_) {   // (no picture waits: new_stream let it go, and none is taken until it is open)
             close_req_ = false;
+            closing_ = true;
             lk.unlock();
             close_dev();
             failures_ = 0;
             lk.lock();
-            continue;   // (busy_ left alone: a picture may have been offered meanwhile)
+            closing_ = false;
+            cv_.notify_all();
+            continue;
+        }
+        if (open_req_) {
+            const Layout l = open_for_;
+            const bool ahead = !wanted_;
+            opening_ = true;
+            lk.unlock();
+            const bool ok = open_dev(l, ahead);
+            lk.lock();
+            opening_ = false;
+            if (close_req_) continue;   // ended meanwhile: closed, and any later wish seen to after it
+            open_req_ = false;
+            ready_ = ok;
+            if (!ok && wanted_) failed_ = true;
+            continue;
         }
         std::shared_ptr<DecodedUnit> du = std::move(next_);
         next_.reset();
         const uint64_t us = next_us_;
-        const int fps = next_fps_;
-        const bool reopen = close_req_;
-        close_req_ = false;
+        const int fps = fps_;
         lk.unlock();
-        if (reopen) { close_dev(); failures_ = 0; }
-        bool ok = fd_ >= 0 || open_dev(*du, fps);
-        if (ok && (du->width != w_ || du->height != h_ || du->pitches[0] != pitch_[0] ||
-                   du->pitches[1] != pitch_[1] || du->pitches[2] != pitch_[2])) {
+        bool ok = true;
+        if (du->width != w_ || du->height != h_ || du->pitches[0] != pitch_[0] ||
+            du->pitches[1] != pitch_[1] || du->pitches[2] != pitch_[2]) {
             close_dev();   // another layout: a new stream, on a keyframe
-            ok = open_dev(*du, fps);
+            ok = open_dev(Layout(*du, fps), false);
+            if (!ok) failed_ = true;
         }
-        if (ok && !encode(du, us)) {
-            errors_++;
-            close_dev();   // opened again at the next picture
-            if (++failures_ >= kMaxFailures && !failed_.exchange(true))
-                fprintf(stderr, "rec encoder: %d pictures failed in a row - the stream recorded as it comes again\n",
-                        failures_);
-        } else if (ok) {
-            failures_ = 0;
+        if (ok) {
+            if (encode(du, us)) failures_ = 0;
+            else {
+                ok = false;
+                errors_++;
+                close_dev();   // opened again at the next picture
+                if (++failures_ >= kMaxFailures && !failed_.exchange(true))
+                    fprintf(stderr, "rec encoder: %d pictures failed in a row - the stream recorded as it comes again\n",
+                            failures_);
+            }
         }
         du.reset();
         log_stats(get_time_us());
         lk.lock();
+        if (!ok) ready_ = false;
         busy_ = false;
         cv_.notify_all();
     }
@@ -183,22 +224,22 @@ void Wave5RecEncoder::run() {
     close_dev();
 }
 
-bool Wave5RecEncoder::open_dev(const DecodedUnit& du, int fps) {
+// The callers say what a failure means (one ahead of a recording: nothing).
+bool Wave5RecEncoder::open_dev(const Layout& l, bool ahead) {
+    const int fps = fps_ = l.fps;
     const uint64_t t0 = get_time_us();
     fd_ = open(device_.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
     if (fd_ < 0) {
         perror("rec encoder: open");
-        failed_ = true;
         return false;
     }
-    w_ = du.width;
-    h_ = du.height;
-    for (int j = 0; j < 3; j++) pitch_[j] = du.pitches[j];
+    w_ = l.w;
+    h_ = l.h;
+    for (int j = 0; j < 3; j++) pitch_[j] = l.pitch[j];
     auto fail = [&](const char* what) {
-        fprintf(stderr, "rec encoder: %s: %s - the stream recorded as it comes again\n", what,
-                strerror(errno));
+        fprintf(stderr, "rec encoder: %s: %s - %s\n", what, strerror(errno),
+                ahead ? "not opened ahead, REC tries again" : "the stream recorded as it comes again");
         close_dev();
-        failed_ = true;
         return false;
     };
     // The picture: three planes, I420, at its buffer's offsets.
@@ -209,19 +250,19 @@ bool Wave5RecEncoder::open_dev(const DecodedUnit& du, int fps) {
     f.fmt.pix_mp.pixelformat = V4L2_PIX_FMT_YUV420M;
     f.fmt.pix_mp.num_planes = 3;
     f.fmt.pix_mp.field = V4L2_FIELD_NONE;
-    f.fmt.pix_mp.plane_fmt[0].bytesperline = du.pitches[0];
-    f.fmt.pix_mp.plane_fmt[1].bytesperline = du.pitches[1];
-    f.fmt.pix_mp.plane_fmt[2].bytesperline = du.pitches[2];
+    f.fmt.pix_mp.plane_fmt[0].bytesperline = l.pitch[0];
+    f.fmt.pix_mp.plane_fmt[1].bytesperline = l.pitch[1];
+    f.fmt.pix_mp.plane_fmt[2].bytesperline = l.pitch[2];
     if (xioctl(fd_, VIDIOC_S_FMT, &f)) return fail("source format");
     // Its rows rounded up to 16 (1080 -> 1088: read past the picture's last
     // row, inside the joiner's taller planes; the stream is cropped back to
     // h_ by the coded format below, as the air unit's own encoder does).
     if (f.fmt.pix_mp.width != w_ || f.fmt.pix_mp.height < h_ || f.fmt.pix_mp.height > ((h_ + 15) & ~15u) ||
         f.fmt.pix_mp.num_planes != 3 ||
-        f.fmt.pix_mp.plane_fmt[0].bytesperline != du.pitches[0] ||
-        f.fmt.pix_mp.plane_fmt[1].bytesperline != du.pitches[1]) {
+        f.fmt.pix_mp.plane_fmt[0].bytesperline != l.pitch[0] ||
+        f.fmt.pix_mp.plane_fmt[1].bytesperline != l.pitch[1]) {
         fprintf(stderr, "rec encoder: source %ux%u bpl %u/%u/%u asked, %ux%u bpl %u/%u given\n", w_, h_,
-                du.pitches[0], du.pitches[1], du.pitches[2], f.fmt.pix_mp.width, f.fmt.pix_mp.height,
+                l.pitch[0], l.pitch[1], l.pitch[2], f.fmt.pix_mp.width, f.fmt.pix_mp.height,
                 f.fmt.pix_mp.plane_fmt[0].bytesperline, f.fmt.pix_mp.plane_fmt[1].bytesperline);
         errno = EINVAL;
         return fail("source format substituted");
@@ -296,8 +337,10 @@ bool Wave5RecEncoder::open_dev(const DecodedUnit& du, int fps) {
     t = kDst;
     if (xioctl(fd_, VIDIOC_STREAMON, &t)) return fail("coded STREAMON");
     printf("rec encoder: %ux%u HEVC at %d/s, %d kbit/s, a keyframe a second - the decoded pictures recorded "
-               "(%s output, opened in %.1f ms)\n",
-           w_, h_, fps, kbps_, cached_ ? "cached" : "uncached", (get_time_us() - t0) / 1000.0);
+               "(%s output, %s %.1f ms)\n",
+           w_, h_, fps, kbps_, cached_ ? "cached" : "uncached", ahead ? "ready ahead of REC, after" : "opened in",
+           (get_time_us() - t0) / 1000.0);
+    ahead_ = ahead;
     log_us_ = get_time_us();
     return true;
 }
@@ -320,6 +363,11 @@ void Wave5RecEncoder::close_dev() {
 
 bool Wave5RecEncoder::encode(const std::shared_ptr<DecodedUnit>& du, uint64_t us) {
     const uint64_t t0 = get_time_us();
+    if (ahead_) {
+        ahead_ = false;
+        printf("rec encoder: REC takes the one opened in advance\n");   // (tools/bench/flight_replay.sh waits for "opened in")
+        log_us_ = t0;
+    }
     v4l2_plane p[3]{};
     v4l2_buffer b{};
     b.type = kSrc;

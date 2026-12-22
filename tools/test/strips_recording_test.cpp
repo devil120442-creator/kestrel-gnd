@@ -41,7 +41,8 @@ struct FakeEncoder : dvr::PictureEncoder {
     Output out;
     Screen* screen = nullptr;
     bool busy = false, failed_ = false;
-    int closes = 0, releases = 0;
+    int closes = 0, releases = 0, prepares = 0, prepared_fps = 0;
+    void prepare(const DecodedUnit&, int fps) override { prepares++; prepared_fps = fps; }
     std::vector<int64_t> offered;
     size_t shown_at_offer = 0;
     bool offer(const std::shared_ptr<DecodedUnit>& du, uint64_t, int) override {
@@ -229,6 +230,59 @@ int main() {
         rec.queue_frame(whole(22, 950000));
         enc->emit(22, false, 8);
         check(!contains(target.fed.back(), imu_annexb), "a picture with no SEI of its own gets none");
+    }
+
+    // The encoder opened ahead of REC: once pictures have settled, given back
+    // when told, at a flush or for another camera mode, and used by REC.
+    {
+        target.rec = false;
+        auto some = [&](int n, uint32_t w = 0, uint64_t step = 16667) {
+            for (int i = 0; i < n; i++, us += step) { auto du = picture(100, us); du->width = w; rec.queue_frame(du); }
+        };
+        const int N = dvr::StripsRecording::kSettled;
+        some(3 * N);
+        check(enc->prepares == 0, "not opened ahead unless allowed");
+        rec.allow_ahead(true);
+        some(N - 1);
+        check(enc->prepares == 0, "nor before the pictures have settled");
+        some(N);
+        check(enc->prepares == 1 && enc->prepared_fps == 60, "settled: opened ahead, once, at their rate");
+        int c = enc->closes;
+        const size_t before = enc->offered.size();
+        target.rec = true;
+        target.sess = 50;
+        some(3);
+        check(enc->closes == c && enc->offered.size() == before + 3, "REC: used as it is, from the first picture");
+        target.rec = false;
+        some(1);
+        check(enc->closes == c + 1, "REC off: closed, so the next starts on a keyframe");
+        some(N);
+        check(enc->prepares == 2, "and opened ahead again");
+        rec.ended();
+        check(enc->closes == c + 1, "ended() leaves one opened ahead alone");
+        rec.allow_ahead(false);
+        check(enc->closes == c + 2, "no longer allowed: its memory given back");
+        some(2 * N);
+        check(enc->prepares == 2 && enc->closes == c + 2, "and left closed");
+        rec.allow_ahead(true);
+        some(N);
+        rec.request_flush();
+        check(enc->prepares == 3 && enc->closes == c + 3, "a flush: given back");
+        some(N);
+        check(enc->prepares == 4, "and opened again once settled");
+        some(1, 1280);
+        check(enc->closes == c + 4, "another camera mode: closed");
+        some(N, 1280);
+        check(enc->prepares == 5, "and opened for that one");
+        target.rec = true;
+        target.sess = 51;
+        some(1, 1920);
+        check(enc->closes == c + 5, "REC with another mode's pictures: opened anew");
+        target.rec = false;
+        some(1, 1920);
+        some(N + 60, 1920, 10000);
+        check(enc->prepared_fps == 100, "another rate: opened for it");
+        rec.allow_ahead(false);
     }
 
     // A failed encoder: recordings switch the air unit again.

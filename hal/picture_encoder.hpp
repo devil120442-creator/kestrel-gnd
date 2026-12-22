@@ -21,9 +21,14 @@ public:
     };
     using Output = std::function<void(Coded&&)>;   // from the encoder's thread
     virtual ~PictureEncoder() = default;
-    // du taken if the encoder has no picture in hand; false: busy or failed -
-    // left out. Never waits.
+    // du taken if the encoder has no picture in hand; false: busy, failed or
+    // not open yet (it then opens, holding no picture) - left out. Never waits.
     virtual bool offer(const std::shared_ptr<DecodedUnit>& du, uint64_t us, int fps) = 0;
+    // Opened ahead of a recording, for pictures as du's (nothing of du is
+    // kept): opening takes the time a full memory needs to make room, and
+    // that at REC start left the first pictures out. Never waits; failing
+    // costs nothing, the recording then opens it.
+    virtual void prepare(const DecodedUnit& du, int fps) { (void)du; (void)fps; }
     // A recording ended, or another starts: the next picture offered is a
     // keyframe, its parameter sets first. Never waits.
     virtual void new_stream() = 0;
