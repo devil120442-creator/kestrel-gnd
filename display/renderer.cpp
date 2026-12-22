@@ -7,6 +7,7 @@ extern "C"{
 #include <iomanip>
 
 #include "display/renderer.hpp"
+#include "display/race_next.hpp"
 #include "display/rows_race.hpp"
 #include "display/settings.hpp"
 #include "hal/plane_rules.hpp"
@@ -458,7 +459,7 @@ void Renderer::queue_frame(std::shared_ptr<DecodedUnit> du) {
         // hears only of the whole field, as without LOW DELAY.
         bool note = true;
         if (du->row_us > 0) {
-            const bool fits = rows_fit(du.get());
+            const bool fits = rows_fit(du.get()) && !dev->tap().recording();   // (recorded: whole fields, early_safe)
             if (du->early && fits && du->bottom_eta_us) {
                 const int h = (int)du->height;
                 const double bottom = dev->row_time_us(dev->screen_row_of(h - 1, h));
@@ -480,6 +481,7 @@ void Renderer::run(){
     SchedulingHelper::configure_thread(SchedulingHelper::ThreadRole::Renderer);
     
     std::shared_ptr<DecodedUnit> latest_frame = nullptr;
+    display::RaceNext<std::shared_ptr<DecodedUnit>> race_next;   // an analog field coming in beside it
 
     // Deadline commit. A picture is not committed the moment it is decoded but
     // just before the next vblank, with whatever is newest by then. The flip
@@ -538,6 +540,7 @@ void Renderer::run(){
             // Drain any queued frames with stale prime_fds
             while (decoded_unit_queue->size() > 0) decoded_unit_queue->tryGet();
             latest_frame = nullptr;
+            race_next.reset();
             keyframe_pending_ = false;
             dev->set_flip_picture(nullptr);
             split_bottom_.reset();
@@ -563,6 +566,7 @@ void Renderer::run(){
                     halves_reset();          // nothing from before the classic stretch
                     if (latest_frame) halves_take(latest_frame);
                     latest_frame = nullptr;
+                    race_next.reset();
                 } else {
                     // The newest picture there is goes up whole, as before.
                     for (auto it = pics_.rbegin(); it != pics_.rend() && !latest_frame; ++it)
@@ -597,15 +601,9 @@ void Renderer::run(){
                 if (!du->early && adopt_early(du)) continue;
                 // An early picture never replaces a whole one still waiting to be
                 // shown: that one goes first, and the early one's whole follows.
-                // Not an analog field whose rows race the scan-out (row_us,
-                // rows_fit): the older whole field is done only just before
-                // the next one's first row, and would wait for the same refresh
-                // - kept, it would hold every early field back, so the next
-                // field goes up as its rows come and the older one is passed
-                // over (AnalogAscention's LOW DELAY shows the newest rows so).
-                if (du->early && latest_frame && !latest_frame->early && !(du->row_us > 0 && rows_fit(du.get()))) {
-                    continue;
-                }
+                // An analog field's is kept beside it until the commit
+                // (race_next.hpp).
+                if (race_next.offer(latest_frame, du)) continue;
                 if (latest_frame && !latest_frame->early) {
                     // Replaced before it was shown: not sampled (the next one shown
                     // counts it as never shown). A keyframe takes the longest to decode, so the next picture
@@ -666,6 +664,14 @@ void Renderer::run(){
                     nanosleep(&ts, nullptr);
                     continue;
                 }
+                // A finished analog field about to go up: the next one instead,
+                // if its rows can race the scan-out at this vblank.
+                const bool key = latest_frame->is_keyframe;
+                if (race_next.commit(latest_frame, [&](const std::shared_ptr<DecodedUnit> &n) {
+                        return early_safe(n.get(), to_next, t);
+                    }) && key) {
+                    keyframe_pending_ = true;   // (as above: the finished one is passed over)
+                }
             } else if (latest_frame->early) {
                 latest_frame = nullptr;
                 continue;
@@ -717,6 +723,7 @@ void Renderer::run(){
                 early_flips_++;
             }
             latest_frame = nullptr; 
+            race_next.reset();
         }
     }
 }

@@ -67,6 +67,7 @@ public:
     void on_line(int row, const uint8_t* px, int pal);
 
 private:
+    friend struct ReceiverTest;   // tools/test/analog_receiver_test.cpp: fields without an engine or a screen
     struct Buffer {
         uint8_t* map = nullptr;
         size_t size = 0;
@@ -84,6 +85,11 @@ private:
     // DELAY), its whole one following with the same pts; rows_in_us: when
     // its last row was written (0: now).
     uint64_t queue(int b, int vis, bool complete, uint64_t pts = 0, bool early = false, uint64_t rows_in_us = 0);
+    // Display LOW DELAY applies: not with Flip, nor where the renderer copies
+    // into the buffer scanned out (lowest_delay).
+    bool rows_wanted() const {
+        return !lowest_delay_ && low_delay_.load(std::memory_order_relaxed) && !flip_.load(std::memory_order_relaxed);
+    }
     void rows_line(int r, int row, const uint8_t* px, int pal);
     void apply_settings();
     void publish(const std::function<void(gnd::AnalogState&)>& f);

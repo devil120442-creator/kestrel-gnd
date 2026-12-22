@@ -29,6 +29,7 @@
 //   Picture take it too. Display starts LOW DELAY; WHOLE FIELDS is kept, and
 //   neither Reset Picture nor a preset touches it.
 //   cmake -DKESTREL_TESTS=ON ... && ctest
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -37,12 +38,61 @@
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
+#include <cstring>
 #include <string>
+#include <vector>
 
 #include "analog/analog_system.hpp"
 #include "analog/receiver.hpp"
 #include "analog/settings.hpp"
 #include "base/settings.hpp"
+
+// The engine's colour, ours here (the linker's --wrap, CMakeLists.txt).
+static uint8_t g_chroma[312 * 720];
+extern "C" const uint8_t* __wrap_aa_field_chroma(void) { return g_chroma; }
+
+namespace analog {
+// Fields given to a Receiver with no engine and no screen: its buffers in
+// ordinary memory.
+struct ReceiverTest {
+    struct Sink : hal::FrameSink {
+        std::vector<std::shared_ptr<DecodedUnit>> got;
+        void queue_frame(std::shared_ptr<DecodedUnit> du) override { got.push_back(du); }
+        void request_flush() override {}
+    };
+    std::shared_ptr<Sink> sink = std::make_shared<Sink>();
+    explicit ReceiverTest(Receiver& r) : r_(r) {
+        for (auto& b : r.bufs_) {
+            b.size = 720 * 288 * 3 / 2;
+            b.map = (uint8_t*)mmap(nullptr, b.size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            b.token = std::make_shared<int>(0);
+        }
+        r.unlocked_since_us_ = 0;   // a picture
+        r.set_sink(sink);
+    }
+    bool rows_wanted() const { return r_.rows_wanted(); }
+    // came rows as lines, then the field with lines of them: the luma rows
+    // and the chroma rows of its whole picture that are not the engine's.
+    std::pair<int, int> wrong(int came, int lines) {
+        static uint8_t l[312 * 720];
+        for (int i = 0; i < 312; i++) {
+            memset(l + i * 720, 20 + i % 200, 720);
+            memset(g_chroma + i * 720, 30 + i % 90, 720);
+        }
+        sink->got.clear();
+        for (int i = 0; i < came; i++) r_.on_line(22 + i, l + (22 + i) * 720, 1);
+        r_.on_field(l, lines, 1, 64);
+        int y = 0, c = 0;
+        const auto du = sink->got.back();
+        for (int i = 0; i < 286; i++) y += du->data[0][(size_t)i * 720 + 5] != l[(size_t)(22 + i) * 720];
+        for (int i = 0; i < 143; i++) c += du->data[1][(size_t)i * 720 + 5] != g_chroma[(size_t)(22 + 2 * i) * 720];
+        const bool whole = !du->early;
+        sink->got.clear();
+        return whole ? std::make_pair(y, c) : std::make_pair(-1, -1);
+    }
+    Receiver& r_;
+};
+}  // namespace analog
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { fails++; std::printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -460,6 +510,34 @@ int main() {
         r.set_option(gnd::kOptLevelFix, 0);
         CHECK(r.preset_load(1));                        // a preset from before it leaves the row as it is
         CHECK(r.state().opt[gnd::kOptLevelFix] == 0 && r.state().opt[gnd::kOptTint] == 5);
+    }
+
+    // ---- LOW DELAY's rows: a field handed over before its last row (a weak
+    // signal) is filled from the engine's buffer, as with WHOLE FIELDS; black
+    // only past the lines it has. And where LOW DELAY applies at all.
+    {
+        Settings s;
+        s.load(d + "/rows.yaml");
+        analog::SystemPaths none;
+        none.firmware_dir = d + "/none";
+        const std::pair<int, int> right(0, 0);
+        for (int low : {1, 0}) {
+            analog::Receiver r(s, nullptr, false, none);
+            analog::ReceiverTest t(r);
+            r.set_option(gnd::kOptDisplay, low);
+            CHECK(t.rows_wanted() == (low == 1));
+            CHECK(t.wrong(286, 312) == right);
+            CHECK(t.wrong(150, 312) == right);
+            CHECK(t.wrong(151, 312) == right);
+            CHECK(t.wrong(1, 312) == right);
+            CHECK(t.wrong(150, 212) == std::make_pair(96, 48));   // rows 190 on: past its lines
+            r.set_option(gnd::kOptFlip, 1);
+            CHECK(!t.rows_wanted());
+            r.set_option(gnd::kOptFlip, 0);
+        }
+        analog::Receiver front(s, nullptr, true, none);           // FrontBuffer
+        front.set_option(gnd::kOptDisplay, 1);
+        CHECK(!analog::ReceiverTest(front).rows_wanted());
     }
 
     std::system(("rm -rf '" + d + "'").c_str());

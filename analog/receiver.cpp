@@ -550,14 +550,26 @@ void Receiver::on_field(const uint8_t* l, int lines, int pal, double line_us) {
     const int fa = first_active(pal), vis = visible(pal);
     if (line_us > 50 && line_us < 80) line_us_ = line_us;
     if (rows_buf_ >= 0) {
-        // LOW DELAY: its rows are in already (rows_line); rows that never came
-        // black, as the copy below makes them.
+        // LOW DELAY: its rows are in already (rows_line). Those that never
+        // came (a field handed over early, on a weak signal) from the engine's
+        // buffer - the previous field's there - as the copy below takes them;
+        // black only past the lines it has.
         const int b = rows_buf_;
         rows_buf_ = -1;
         uint8_t* y = bufs_[b].map;
         uint8_t* uv = y + (size_t)pitch_ * kRows;
-        for (int r = rows_last_ + 1; r < vis; r++) memset(y + (size_t)r * pitch_, 16, kCols);
-        for (int j = (rows_last_ + 2) / 2; j < vis / 2; j++) memset(uv + (size_t)j * pitch_, 128, kCols);
+        for (int r = rows_last_ + 1; r < vis; r++) {
+            uint8_t* d = y + (size_t)r * pitch_;
+            if (fa + r < lines) memcpy(d, l + (size_t)(fa + r) * kCols, kCols);
+            else memset(d, 16, kCols);
+        }
+        const uint8_t* ch = aa_field_chroma();
+        for (int j = (rows_last_ + 2) / 2; j < vis / 2; j++) {
+            const int s0 = fa + 2 * j;
+            uint8_t* d = uv + (size_t)j * pitch_;
+            if (s0 < lines) memcpy(d, ch + (size_t)(s0 & ~1) * kCols, kCols);
+            else memset(d, 128, kCols);
+        }
         queue(b, shown(pal), true, rows_pts_, false, rows_last_us_ ? rows_last_us_ : get_time_us());
         return;
     }
@@ -628,8 +640,7 @@ void Receiver::rows_line(int r, int row, const uint8_t* px, int pal) {
     const uint64_t now = get_time_us();
     if (r == 0) {
         rows_buf_ = -1;
-        if (!low_delay_.load(std::memory_order_relaxed) || flip_.load(std::memory_order_relaxed) || withhold())
-            return;
+        if (!rows_wanted() || withhold()) return;
         rows_buf_ = free_buffer();
         if (rows_buf_ < 0) return;   // every buffer still on its way: copied at its end, or dropped there
         rows_last_ = -1;
@@ -676,7 +687,7 @@ void Receiver::poll_engine() {
     // The display lock and the screen mode follow the camera's rate.
     if (s.locked) {
         g_camera_lines.store(visible(s.pal), std::memory_order_relaxed);
-        g_camera_rows_race.store(low_delay_.load(std::memory_order_relaxed) ? 1 : 0, std::memory_order_relaxed);
+        g_camera_rows_race.store(rows_wanted() ? 1 : 0, std::memory_order_relaxed);
         g_camera_fps.store(s.pal ? 50 : 60, std::memory_order_release);
     }
     // The state as it is now; published only when something the HUD shows

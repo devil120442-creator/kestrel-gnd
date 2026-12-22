@@ -356,6 +356,7 @@ if(KESTREL_TESTS)
     kestrel_test(edid_caps_test)      # display/kms/edid_caps.h: header only
     kestrel_test(sync_verified_test)  # display/sync_verified.hpp: header only
     kestrel_test(rows_race_test)      # display/rows_race.hpp: header only
+    kestrel_test(race_next_test)      # display/race_next.hpp: header only
     kestrel_test(calibration_test)  # display/calibration.hpp: header only
     kestrel_test(refresh_sync_menu_test)  # screen/refresh_sync_menu.hpp: header only
     kestrel_test(ascent_board_test)     # bsp/ascent_board.hpp: header only
@@ -370,6 +371,7 @@ if(KESTREL_TESTS)
     kestrel_test(analog_rows_test hud)
     kestrel_test(analog_channels_test)
     kestrel_test(analog_receiver_test analog)
+    target_link_options(analog_receiver_test PRIVATE -Wl,--wrap=aa_field_chroma)   # the fields' colour, the test's
     kestrel_test(power_test)   # system/air/power.hpp: header only
     kestrel_test(uplink_power_test)   # system/gnd/uplink_power.hpp: header only
     kestrel_test(ar8030_policy_test base)   # the saved RF policy both launchers load
