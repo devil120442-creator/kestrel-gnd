@@ -233,5 +233,43 @@ int main() {
     check(g401::decode(0) == K::None, "Gnd401 idle");
     for (unsigned word = 0; word < 65536; ++word)
         check(g401::decode(uint16_t(word)) != K::OkBack, "no Gnd401 reading is the tap/hold key");
-    puts("panel debounce, recovery, repeats, LINK, OkBack and per-board key map tests passed");
+    // Back held 8 s: Screen, once a hold (display/screen_rescue.hpp).
+    for (const K back : {K::Back, K::OkBack}) {
+        Samples hold;
+        hold.sample(K::None, 3);
+        hold.sample(back, 399);   // held samples at 0..7960 ms
+        for (const auto& e : hold.events) check(e.key != K::Screen, "Back under 8 s leaves the screen mode alone");
+        hold.sample(back, 2);
+        check(hold.events.back().key == K::Screen && !hold.events.back().repeat, "Back held 8 s is Screen");
+        const size_t n = hold.events.size();
+        hold.sample(back, 1000);
+        check(hold.events.size() == n, "nothing more until it is let go");
+        hold.sample(K::None, 5);
+        check(hold.events.size() == n, "its release is not OK");
+        hold.sample(back, 401);
+        check(hold.events.size() > n && hold.events.back().key == K::Screen, "held again: Screen again");
+    }
+    {
+        // A stall while Back is held (what its press did, on the keys' own
+        // thread) does not end the hold; a long one does, and so does a
+        // release seen after it.
+        Samples stall;
+        stall.sample(K::None, 3);
+        stall.sample(K::Back, 5);
+        stall.now += 700;
+        stall.sample(K::Back, 400);
+        check(stall.events.size() == 2 && stall.events.back().key == K::Screen, "a 700 ms stall keeps the hold");
+        stall.sample(K::None, 5);
+        stall.sample(K::Back, 5);
+        stall.now += 3000;
+        stall.sample(K::Back, 500);
+        check(stall.events.size() == 3, "a 3 s one ends it");
+    }
+    {
+        Samples ok;
+        ok.sample(K::None, 3);
+        ok.sample(K::Ok, 600);
+        check(ok.events.size() == 1, "no other key has the hold");
+    }
+    puts("panel debounce, recovery, repeats, LINK, OkBack, the 8 s Back and per-board key map tests passed");
 }

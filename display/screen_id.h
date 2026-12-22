@@ -25,6 +25,17 @@ int screen_id(char *out, size_t n);
 // session reads the ID at boot. For a session's start, not a poll.
 int screen_id_probe(char *out, size_t n);
 
+// Whether a display is connected on that connector, as last known (no probe).
+int screen_connected(void);
+
+// That connector probed whatever is held for it - the EDID read again over
+// HDMI: after a hot-plug the kernel may still hold the last screen's.
+void screen_reprobe(void);
+
+// The EDID the kernel holds for that display (no probe), at most n bytes of
+// it; how many, 0 for none. For display/kms/edid_caps.h.
+size_t screen_edid(unsigned char *edid, size_t n);
+
 #ifdef __cplusplus
 }
 #endif

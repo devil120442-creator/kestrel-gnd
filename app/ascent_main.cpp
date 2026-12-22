@@ -10,6 +10,9 @@
 #include "display/mode_trial.hpp"
 #include "display/ascent_calibration.hpp"
 #include "display/screen_id.h"
+#include "display/screen_watch.hpp"
+#include "display/kms/edid_caps.h"
+#include "display/ascent_kms_mode.hpp"
 #include "screen/refresh_sync_menu.hpp"
 #include "screen/calibration_panel.hpp"
 #include "base/camera_lead.hpp"
@@ -312,6 +315,8 @@ Options options(int argc, char **argv) {
     return o;
 }
 
+constexpr useconds_t kRescueBeepUs = 500000;   // two beeps heard before a mode change
+
 display::SessionResult run_session(Options o, Settings& settings, display::ModeTrial& mode, display::AscentCalibration& cal) {
     try {
         platform::StatusLed status_led;
@@ -331,6 +336,8 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             if (::screen_id_probe(id, sizeof(id))) screen = id;
             printf("display: screen %s\n", screen.empty() ? "(no EDID ID)" : screen.c_str());
         }
+        if (screen.empty()) screen = mode.arrived;   // seen by the last session's watch, not by this read
+        mode.arrived.clear();
         if (screen.empty()) screen = board.fixed_screen_id;
         // DISPLAY > Screen Mode belongs to the screen, as on the VRX Pro:
         // screen_mode_<ID> ("1280x720@60"), unset for Auto - so a screen not
@@ -341,24 +348,33 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         // keep the mode they asked for.
         if (!o.explicit_mode && cal.phase != display::AscentCalibration::Phase::Run) {
             std::optional<display::AscentMode> saved;
-            if (screen.empty())
+            bool rescued = false;   // by Back held 8 s (display/screen_rescue.hpp)
+            if (screen.empty()) {
                 saved = display::AscentMode{settings.get(display::setting::ascent_screen_height),
                                             settings.get(display::setting::ascent_screen_hz)};
-            else if (const std::string s = settings.get(display::setting::screen_mode(screen)); !s.empty()) {
-                try { saved = display::parse_ascent_mode(s); }
-                catch (const std::exception&) { fprintf(stderr, "screen: saved mode %s not one of this receiver's: Auto\n", s.c_str()); }
+                rescued = settings.get(display::setting::ascent_screen_rescued);
+            } else if (const std::string s = settings.get(display::setting::screen_mode(screen)); !s.empty()) {
+                saved = display::ascent_mode_of_key(s);
+                rescued = display::is_screen_rescue_key(s);
+                if (!saved) fprintf(stderr, "screen: saved mode %s not one of this receiver's: Auto\n", s.c_str());
             }
-            if (mode.for_screen(screen, saved))
-                printf("screen: mode for this screen %s\n", mode.automatic ? "Auto" : mode.current.label().c_str());
+            if (mode.for_screen(screen, saved)) {
+                if (rescued && !mode.automatic) mode.rescued = mode.current;
+                printf("screen: mode for this screen %s%s\n", mode.automatic ? "Auto" : mode.current.label().c_str(),
+                       mode.rescued ? " (Back held)" : "");
+            }
         }
         // Kept in DISPLAY > Screen Mode or by arming: the screen's own.
         auto save_mode = [&] {
             mode.automatic = false;
+            const bool rescued = mode.rescued && *mode.rescued == mode.current;
             if (screen.empty()) {
                 settings.set(display::setting::ascent_screen_height, mode.current.height);
                 settings.set(display::setting::ascent_screen_hz, mode.current.hz);
+                settings.set(display::setting::ascent_screen_rescued, rescued);
             } else
-                settings.set(display::setting::screen_mode(screen), mode.current.name());
+                settings.set(display::setting::screen_mode(screen),
+                             rescued ? display::screen_rescue_key(mode.current) : mode.current.name());
             settings.flush();
         };
         display::ScreenProfile screen_profile = display::ScreenProfile::load(settings, screen);
@@ -455,16 +471,46 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         const auto has_assets = [&](display::AscentMode m) {
             return std::filesystem::is_directory(assets_root / (m.height == 720 ? "1280x720" : "1920x1080"));
         };
+        // What the screen's EDID says it takes (display/kms/edid_caps.h), as on
+        // the VRX Pro: a mode past its clock, line rate or refresh is not
+        // Auto's, listed or not, while another one is there.
+        kms_edid_caps edid_caps;
+        {
+            unsigned char edid[512];
+            kms_edid_parse(edid, ::screen_edid(edid, sizeof(edid)), &edid_caps);
+        }
+        const auto edid_allows = [&](display::AscentMode m) {
+            const auto t = display::ascent_kms_mode(m);
+            return kms_edid_allows(&edid_caps, t.clock, t.htotal, t.vtotal) != 0;
+        };
         const auto auto_listed = [&](display::AscentMode m) {
             return receiver.screen->lists_mode(m) && receiver.screen->supports_mode(m) && has_assets(m) &&
                    screen_profile.usable(display::ascent_cal_key(m, true));
         };
+        // Not listed by its standard timing, but the screen lists the same by
+        // others, or calibration saw it.
+        const auto near = [&](display::AscentMode m) {
+            const std::string key = display::ascent_cal_key(m, receiver.screen->lists_mode(m));
+            return screen_profile.seen(key) || (receiver.screen->lists_near(m) && !screen_profile.said_no(key));
+        };
+        const auto auto_pick = [&]() -> std::optional<display::AscentMode> {
+            if (auto m = display::screen_auto_mode([&](display::AscentMode x) { return auto_listed(x) && edid_allows(x); }))
+                return m;
+            if (auto m = display::screen_auto_mode(auto_listed)) return m;
+            if (!edid_caps.read) return std::nullopt;   // no EDID to go by: as it is
+            return display::screen_auto_guess(near, [&](display::AscentMode m) {
+                return receiver.screen->can_drive(m) && has_assets(m) && edid_allows(m) &&
+                       !screen_profile.said_no(display::ascent_cal_key(m, receiver.screen->lists_mode(m)));
+            });
+        };
+        const auto rescued = [&](display::AscentMode m) { return mode.rescued && *mode.rescued == m; };
         if (!o.explicit_mode && !mode.pending && !mode.recovered && cal.phase != display::AscentCalibration::Phase::Run) {
             const auto usable = [&](display::AscentMode m) {
                 return receiver.screen->supports_mode(m) && has_assets(m) &&
-                       screen_profile.usable(display::ascent_cal_key(m, receiver.screen->lists_mode(m)));
+                       (rescued(m) || near(m) ||
+                        screen_profile.usable(display::ascent_cal_key(m, receiver.screen->lists_mode(m))));
             };
-            const auto start = mode.automatic ? display::screen_auto_mode(auto_listed)
+            const auto start = mode.automatic ? auto_pick()
                                               : display::screen_start_fallback(mode.current, usable);
             if (start && *start != mode.current) {
                 const char* id = screen.empty() ? "(no EDID ID)" : screen.c_str();
@@ -679,7 +725,7 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             return std::filesystem::is_directory(assets_root/(m.height==720?"1280x720":"1920x1080"));
         };
         for(const auto candidate:display::ascent_modes) if(receiver.screen->supports_mode(candidate) && assets_for(candidate) &&
-            (candidate==mode.current || screen_profile.usable(display::ascent_cal_key(candidate,receiver.screen->lists_mode(candidate)))))
+            (candidate==mode.current || near(candidate) || screen_profile.usable(display::ascent_cal_key(candidate,receiver.screen->lists_mode(candidate)))))
             screen_choices.push_back({candidate.id(),candidate.label()});
         // DISPLAY > Refresh Sync, as on the VRX Pro (screen/refresh_sync_menu.hpp):
         // FOLLOW is the screen's clock trimmed to the camera, offered once
@@ -799,8 +845,8 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                     // so no trial. A restart only if that is another mode.
                     settings.remove(display::setting::screen_mode(screen));
                     settings.flush();
-                    mode.automatic=true; mode.recovered=false;
-                    const auto pick=display::screen_auto_mode(auto_listed);
+                    mode.automatic=true; mode.recovered=false; mode.rescued.reset();
+                    const auto pick=auto_pick();
                     printf("menu: screen mode Auto%s\n",pick?(" - "+pick->label()).c_str():"");
                     if(pick && *pick!=mode.current) {mode.current=mode.confirmed=*pick; mode.restart=true; model.quit=true;}
                     else model.screen_mode="Auto";
@@ -939,6 +985,17 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             controller.open_menu();
         const auto start = kestrel_ui::monotonic_us();
         mode.started(start);
+        // A built-in panel (the goggles') takes one mode and stays what it is.
+        const bool built_in = *board.fixed_screen_id || !receiver.screen->can_drive({720, 60});
+        std::unique_ptr<display::ScreenWatcher> screen_watch;
+        if (!o.explicit_mode && !built_in)
+            screen_watch = std::make_unique<display::ScreenWatcher>(screen, [](std::string& id, bool probe) {
+                char text[64];
+                id.clear();
+                if (probe) ::screen_reprobe();
+                if (::screen_id(text, sizeof(text))) id = text;
+                return ::screen_connected() != 0;
+            });
         // A calibration step's answer window opens with the session that shows it.
         // A step's session with the screen's EDID ID gone or another's: the
         // screen stuck (or swapped) - the run ends, nothing saved.
@@ -1015,6 +1072,17 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             }
             if(mode.pending && mode.deadline && now>=mode.deadline && controller.armed(now)) mode.deadline=now+1000000;
             if(mode.tick(now)) break;
+            // Another screen plugged in, or its EDID there at last: the session
+            // again, in that screen's own mode - not in flight, nor over
+            // something that a restart would cut short.
+            if(screen_watch && screen_watch->changed() && !controller.armed(now) && !mode.pending &&
+               cal.phase==display::AscentCalibration::Phase::Off && !recorder.is_recording() && !recorder.state().finishing &&
+               !player.state().busy && !player.state().deleting && !format_card.formatting() && !usb_storage.active()) {
+                mode.arrived=screen_watch->changed_id();
+                printf("screen: now %s, was %s - starting again to set it up\n",mode.arrived.c_str(),screen.empty()?"none read":screen.c_str());
+                mode.restart=true;
+                break;
+            }
             // Calibrate Screen: armed, it stops (the picture is needed); a
             // step not answered in time is a no; the result goes by itself.
             // FOLLOW's step: the screen's clock moved once its own mode has
@@ -1486,6 +1554,30 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                     try {const bool was=recorder.is_recording();model.feedback=controller.apply_receiver("record",0);
                          beep(kestrel_ui::kBeepRecording,was?platform::PanelTone::RecordStop:platform::PanelTone::RecordStart);}
                     catch(const std::exception& e) {notice(e.what());beep(kestrel_ui::kBeepRecording,platform::PanelTone::Failure);}
+                } else if (event.key == platform::PanelKey::Screen) {
+                    // Back held 8 s: 720p60 and 1080p60 in turn, for a screen
+                    // that shows nothing (display/screen_rescue.hpp). A beep
+                    // for 720p60, two for 1080p60, whatever ALERTS says: all
+                    // there is to go by. Not in flight, nor where the panel is
+                    // built in and takes one mode only.
+                    const auto next = display::screen_rescue_mode(mode.current.height, mode.current.hz);
+                    const char* no = controller.armed(kestrel_ui::monotonic_us()) ? "armed" :
+                        built_in || !receiver.screen->can_drive(next) || !has_assets(next) ? "this display has one mode" :
+                        cal.phase == display::AscentCalibration::Phase::Run ? "Calibrate Screen is running" :
+                        format_card.formatting() ? "the card is being formatted" : nullptr;
+                    if (no) {
+                        printf("panel: Back held - screen mode left alone (%s)\n", no);
+                        panel->beep(platform::PanelTone::Failure);
+                    } else {
+                        cal.close();   // its intro or its result
+                        mode.rescue();
+                        save_mode();
+                        printf("panel: Back held - screen mode %s\n", mode.current.label().c_str());
+                        panel->beep(next.height == 720 ? platform::PanelTone::RecordStart : platform::PanelTone::RecordStop);
+                        usleep(kRescueBeepUs);   // the session takes the beeper with it
+                        model.quit = true;
+                    }
+                    break;
                 } else if (event.key == platform::PanelKey::Upgrade) {
                     notice("Button-triggered upgrade is not available yet");
                     beep(kestrel_ui::kBeepKeys, platform::PanelTone::Failure);

@@ -103,7 +103,8 @@ picture on an incompatible sink. Switching recreates the display and receiver
 session; stop recording/playback first. Select KEEP within 15 seconds to save
 both resolution and refresh rate. An unconfirmed or failed trial restores the
 previous complete mode. A saved mode that fails on startup falls back to
-1080p60. Existing resolution-only settings retain 60 Hz.
+1080p60. With nothing on the screen, hold Back for 8 s: 720p60, and held again
+1080p60 (docs/screen-calibration.md). Existing resolution-only settings retain 60 Hz.
 `--screen-mode 1280x720@120`, for example, overrides the saved startup choice.
 The other accepted rates are 50, 60 and 100 at 720p, and 50 or 60 at 1080p.
 

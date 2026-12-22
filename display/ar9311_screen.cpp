@@ -269,7 +269,7 @@ class Ar9311Screen final : public PlaneScreen {
     std::array<base::DamageRows, 3> ui_damage_;
     unsigned ui_x_ = 0, ui_y_ = 0, ui_w_ = 0, ui_h_ = 0;   // place_ui(); 0 x 0: the whole screen
     bool first_overlay_ = true;
-    std::vector<AscentMode> supported_modes_, drivable_modes_, listed_modes_;
+    std::vector<AscentMode> supported_modes_, drivable_modes_, listed_modes_, near_modes_;
     Properties connector_, crtc_, primary_, overlay_;
     uint32_t mode_ = 0;
     bool active_ = false;
@@ -1070,14 +1070,19 @@ class Ar9311Screen final : public PlaneScreen {
             // EDID alone does not prove that installed firmware can drive a
             // mode. TEST_ONLY also checks the fixed 1080p-to-720p video path.
             // Every mode is probed (Calibrate Screen tries the ones the EDID
-            // leaves out); one is offered if the EDID lists it, calibration
+            // leaves out); one is offered if the EDID lists it, or that size
+            // at about that rate by other timings, calibration
             // saw it shown or is trying it (extra_modes), or --force-display.
             for(const auto mode:ascent_modes) {
                 auto candidate=ascent_kms_mode(mode);
                 const bool advertised=std::any_of(modes.begin(),modes.begin()+c.count_modes,[&](const auto& edid) {
                     return same_ascent_timing(edid,candidate);
                 });
-                const bool allowed=force || advertised ||
+                const bool near=!advertised && std::any_of(modes.begin(),modes.begin()+c.count_modes,[&](const auto& edid) {
+                    return near_ascent_timing(edid,candidate);
+                });
+                if(near) near_modes_.push_back(mode);
+                const bool allowed=force || advertised || near ||
                     std::find(extra_modes.begin(),extra_modes.end(),mode.id())!=extra_modes.end();
                 if(advertised) listed_modes_.push_back(mode);
                 drm_mode_create_blob probe{};
@@ -1096,7 +1101,7 @@ class Ar9311Screen final : public PlaneScreen {
                     drivable_modes_.push_back(mode);
                     if(allowed) supported_modes_.push_back(mode);
                     printf("display: supported HDMI mode %s%s\n",mode.name().c_str(),
-                           advertised?"":allowed?(force?" (forced)":" (calibrated)"):" (not listed)");
+                           advertised?"":near?" (listed by other timings)":allowed?(force?" (forced)":" (asked for)"):" (not listed)");
                 } else {
                     fprintf(stderr,"display: firmware rejected %s: %s\n",mode.name().c_str(),strerror(errno));
                 }
@@ -1254,6 +1259,9 @@ class Ar9311Screen final : public PlaneScreen {
     }
     bool lists_mode(AscentMode mode) const override {
         return std::find(listed_modes_.begin(),listed_modes_.end(),mode)!=listed_modes_.end();
+    }
+    bool lists_near(AscentMode mode) const override {
+        return std::find(near_modes_.begin(),near_modes_.end(),mode)!=near_modes_.end();
     }
     VideoStats video_stats() const override {
         std::lock_guard<std::mutex> lock(mutex_); return video_stats_;

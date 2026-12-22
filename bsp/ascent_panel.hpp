@@ -11,7 +11,8 @@ namespace bsp::ascent_panel {
 // board facts, not Linux device enumeration.
 // OkBack is a raw key only, never an event: a tap is OK, a hold is Back. Only
 // a board whose map names it has that behaviour (the SteadyDigital's back key).
-enum class Key { None, Up, Down, Left, Right, Ok, Back, Rec, Link, Upgrade, OkBack };
+// Screen: Back held 8 s (platform/panel_logic.hpp), 720p60 <-> 1080p60.
+enum class Key { None, Up, Down, Left, Right, Ok, Back, Rec, Link, Upgrade, OkBack, Screen };
 
 // A polled evdev board's key map: one entry per key, an evdev key code to a
 // panel key. The first held in table order wins - a polled GPIO device gives
@@ -165,6 +166,8 @@ inline const char *name(Key key) {
         return "link";
     case Key::Upgrade:
         return "upgrade";
+    case Key::Screen:
+        return "screen";
     default:
         return "none";
     }

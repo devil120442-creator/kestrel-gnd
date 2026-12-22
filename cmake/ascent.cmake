@@ -72,6 +72,7 @@ if(TARGET lvgl_overlay_test)
     target_compile_definitions(lvgl_overlay_test PRIVATE KESTREL_OVERLAY_FLIGHT=1)
 endif()
 add_executable(kestrel-gnd app/ascent_main.cpp app/ascent_stats.cpp app/ascent_controls.cpp radio/bb_sdk_shim.cpp)
+target_include_directories(kestrel-gnd PRIVATE "${DRM_UAPI_INCLUDE_DIR}")   # display/ascent_kms_mode.hpp
 target_link_libraries(kestrel-gnd PRIVATE kg_platform kg_radio kg_lvgl_view kg_dvr kg_httpd kg_msp kg_version)
 # The native ar_libre API is intentionally linked, including optional fast-path
 # symbols when packaged as a static archive; no SDK runtime interposition needed.

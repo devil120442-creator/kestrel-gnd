@@ -17,6 +17,8 @@ struct PanelEvent {
 // at 500 ms held - and Back again while it stays held, after another 500 ms
 // and then every 400 ms, to walk back out of nested pages without letting go. Only a board whose key map names OkBack gets that
 // (bsp/ascent_panel.hpp: the SteadyDigital); every other key acts on the press.
+// Either Back key held 8 s is Screen, once (display/screen_rescue.hpp): the Back
+// its press or its hold already gave costs nothing on a screen gone black.
 class PanelDebouncer {
   public:
     std::optional<PanelEvent> sample(PanelKey raw, bool valid, uint64_t now) {
@@ -24,7 +26,11 @@ class PanelDebouncer {
             reset();
             return {};
         }
-        if (have_ && now - last_sample_ > 100)
+        // A stall lets go of the key - but a Back still held after one goes on
+        // being held: what its own press did (the gallery opened, on the VRX
+        // Pro by the thread that reads the keys) must not end the 8 s.
+        const bool back_on = raw == held_ && (raw == PanelKey::Back || raw == PanelKey::OkBack);
+        if (have_ && now - last_sample_ > (back_on ? 2000 : 100))
             reset();
         if (!have_ || raw != pending_) {
             pending_ = raw;
@@ -50,11 +56,17 @@ class PanelDebouncer {
         if (armed_) {
             armed_ = false;
             held_ = raw;
-            held_fired_ = false;
+            held_fired_ = screen_fired_ = false;
             pressed_ = since_;
             next_ = now + 450;
             if (raw != PanelKey::Link && raw != PanelKey::OkBack)
                 return PanelEvent{raw, false, now};
+        } else if (raw == held_ && (raw == PanelKey::Back || raw == PanelKey::OkBack) &&
+                   now - pressed_ >= screen_ms) {
+            if (!screen_fired_) {
+                screen_fired_ = true;
+                return PanelEvent{PanelKey::Screen, false, now};
+            }
         } else if (raw == held_ && raw == PanelKey::OkBack && now - pressed_ >= hold_ms) {
             // Each a Back of its own (not a repeat: the UI repeats arrows only).
             if (!held_fired_) {
@@ -78,9 +90,9 @@ class PanelDebouncer {
     }
 
   private:
-    static constexpr uint64_t hold_ms = 500, back_again_ms = 500, back_every_ms = 400;
+    static constexpr uint64_t hold_ms = 500, back_again_ms = 500, back_every_ms = 400, screen_ms = 8000;
     uint64_t next_back_ = 0;
-    bool held_fired_ = false;
+    bool held_fired_ = false, screen_fired_ = false;
     PanelKey pending_ = PanelKey::None, held_ = PanelKey::None;
     bool have_ = false, armed_ = false;
     uint64_t since_ = 0, pressed_ = 0, next_ = 0, last_sample_ = 0;

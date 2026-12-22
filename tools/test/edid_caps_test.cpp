@@ -66,8 +66,9 @@ int main() {
     std::memset(e, 0, sizeof e);
     kms_edid_parse(e, 128, &c);
     CHECK(!c.range_said && !c.max_tmds_khz && !c.scdc && kms_edid_allows(&c, 297000, 2640, 1125));
+    CHECK(c.read);
     kms_edid_parse(nullptr, 0, &c);
-    CHECK(!c.range_said);
+    CHECK(!c.range_said && !c.read);
     std::printf(fails ? "edid_caps_test: %d FAILED\n" : "edid_caps_test: all passed\n", fails);
     return fails != 0;
 }

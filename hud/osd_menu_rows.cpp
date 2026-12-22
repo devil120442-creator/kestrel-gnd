@@ -7,10 +7,12 @@
 #include "ui/receiver_rows.hpp"
 #include "ui/menu_rows.hpp"
 #include "ui/channel_controls.hpp"
+#include "ui/bind_guard.hpp"
 #include "hud/analog_rows.hpp"
 #include "display/sync_verified.hpp"
 #include "display/mode_key.h"
 #include "display/screen_profile.hpp"
+#include "display/screen_rescue.hpp"
 #include "base/camera_lead.hpp"
 
 #include <algorithm>
@@ -84,6 +86,16 @@ void OSD::refill_screen_modes() {
         const ScreenModeOpt o{m.w, m.h, m.hz, true, m.fast, m.scan_ms, m.fast_base};
         if (verified(o)) screen_modes_.push_back(o);
     }
+    // Back held 8 s left it in one it does not list (display/screen_rescue.hpp):
+    // shown as what it is, not as Auto.
+    if (const std::string saved = settings_.get(display::setting::screen_mode(screen_id_));
+        display::is_screen_rescue_key(saved)) {
+        struct kms_mode_key k;
+        kms_parse_mode_key(saved.c_str(), &k);
+        if (std::none_of(screen_modes_.begin(), screen_modes_.end(), [&](const ScreenModeOpt& x) {
+                return x.w == (int)k.w && x.h == (int)k.h && x.hz == (int)k.hz && !x.fast; }))
+            screen_modes_.push_back({(int)k.w, (int)k.h, (int)k.hz, true});
+    }
     std::sort(screen_modes_.begin(), screen_modes_.end(), [](const ScreenModeOpt& a, const ScreenModeOpt& b) {
         if (a.w * a.h != b.w * b.h) return a.w * a.h > b.w * b.h;
         if (a.hz != b.hz) return a.hz > b.hz;
@@ -117,6 +129,28 @@ int OSD::screen_mode_saved() {
                 modes[i].hz == (int)dev->mode().hz)
                 return (int)i + 1;
     return 0;
+}
+
+int OSD::screen_rescue() {
+    const bool armed = kestrel_ui::bind_refused(msp_osd.get_telem(), kestrel_ui::monotonic_us(), false);
+    pthread_mutex_lock(&osd_mutex);
+    const char* no = armed ? "armed" : cal_run_ ? "Calibrate Screen is running"
+                     : format_card_.formatting() ? "the card is being formatted"
+                     : !dev || !dev->has_output() ? "no screen" : nullptr;
+    if (no) {
+        pthread_mutex_unlock(&osd_mutex);
+        printf("panel: Back held - screen mode left alone (%s)\n", no);
+        return 0;
+    }
+    const display::AscentMode next = display::screen_rescue_mode(dev->mode().h, dev->mode().hz);
+    screen_confirm_ = false;   // a trial it is held in: this one instead
+    settings_.remove(display::setting::screen_mode_try);
+    settings_.set(display::setting::screen_mode(screen_id_), display::screen_rescue_key(next));
+    pthread_mutex_unlock(&osd_mutex);
+    settings_.flush();
+    printf("panel: Back held - screen mode %s for %s\n", next.label().c_str(),
+           screen_id_.empty() ? "this screen" : screen_id_.c_str());
+    return next.height;
 }
 
 void OSD::begin_screen_mode_confirm(const std::string& mode) {

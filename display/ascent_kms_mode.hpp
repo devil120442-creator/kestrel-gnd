@@ -19,6 +19,16 @@ inline drm_mode_modeinfo ascent_kms_mode(AscentMode mode) {
     snprintf(m.name,sizeof(m.name),"%dx%d",mode.width(),mode.height);
     return m;
 }
+// The screen lists that size at that rate, within 1%, by other timings: 59.94
+// for 60, reduced blanking (many small monitors' only 1080p60), a detailed
+// timing of its own (the HDZero goggles' 720p60.3). The standard timing this
+// receiver sends is then a good guess, though not one the screen promised.
+inline bool near_ascent_timing(const drm_mode_modeinfo& edid, const drm_mode_modeinfo& candidate) {
+    if (edid.hdisplay!=candidate.hdisplay || edid.vdisplay!=candidate.vdisplay || !edid.htotal || !edid.vtotal ||
+        (edid.flags & DRM_MODE_FLAG_INTERLACE)) return false;
+    const double hz=edid.clock*1000.0/edid.htotal/edid.vtotal;
+    return hz>candidate.vrefresh*0.99 && hz<candidate.vrefresh*1.01;
+}
 inline bool same_ascent_timing(const drm_mode_modeinfo& edid, const drm_mode_modeinfo& candidate) {
     // Atomic clients receive picture-aspect metadata in flags. It is not a
     // timing difference; rejecting it hides CEA-only modes such as 720p50.

@@ -16,6 +16,7 @@
 #include "display/settings.hpp"
 #include "display/mode_key.h"
 #include "display/screen_profile.hpp"
+#include "display/screen_rescue.hpp"
 #include "display/sync_verified.hpp"
 #include "dvr/settings.hpp"
 #include "platform/platform.hpp"
@@ -198,7 +199,9 @@ int read_start_options(int argc, char** argv, Settings& settings, StartOptions& 
 	// Only a mode this screen was seen to show (sync_verified.hpp): a saved
 	// one it was not - set before calibration, or seen black - is Auto.
 	if (!screen_mode_str.empty()) {
-		if (!display::ScreenProfile::load(settings, screen_id_str).usable(screen_mode_str)) {
+		// (But the two Back held 8 s gives, display/screen_rescue.hpp.)
+		if (!display::is_screen_rescue_key(screen_mode_str) &&
+		    !display::ScreenProfile::load(settings, screen_id_str).usable(screen_mode_str)) {
 			printf("display: Screen Mode %s not seen on this screen in calibration - Auto\n", screen_mode_str.c_str());
 			screen_mode_str.clear();
 			screen_mode_trial.clear();

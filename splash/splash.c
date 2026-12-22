@@ -120,8 +120,9 @@ static void page_flip_handler(int fd, unsigned int frame, unsigned int sec,
 // Falls back to {0,0,0} (caller keeps its own default) if the setting is
 // missing or unparsable - matching main.cpp's own fallback to "whatever the
 // connector prefers" when screen_mode is unset.
-static void read_gnd_screen_mode(uint16_t* w, uint16_t* h, uint32_t* vr) {
-    *w = 0; *h = 0; *vr = 0;
+// *std: "@60!", its standard timing whether the screen lists it or not.
+static void read_gnd_screen_mode(uint16_t* w, uint16_t* h, uint32_t* vr, int* std) {
+    *w = 0; *h = 0; *vr = 0; *std = 0;
     // The screen's own entry, screen_mode_<ID>, as main.cpp reads it: unset
     // is auto. screen_mode is only for a screen with no ID. A mode on trial
     // (screen_mode_try) is not the splash's business: kestrel-gnd drops it at
@@ -139,7 +140,8 @@ static void read_gnd_screen_mode(uint16_t* w, uint16_t* h, uint32_t* vr) {
         char* p = line + strlen(key);
         while (*p == ' ' || *p == '"') p++;
         unsigned pw, ph, pr;
-        if (sscanf(p, "%ux%u@%u", &pw, &ph, &pr) == 3) { *w = pw; *h = ph; *vr = pr; }
+        char mark = 0;
+        if (sscanf(p, "%ux%u@%u%c", &pw, &ph, &pr, &mark) >= 3) { *w = pw; *h = ph; *vr = pr; *std = mark == '!'; }
     }
     fclose(f);
 }
@@ -306,7 +308,7 @@ int main(int argc, char** argv) {
     drmModeConnector* conn = NULL;
     for (int i = 0; i < res->count_connectors; i++) {
         drmModeConnector* c = drmModeGetConnector(fd, res->connectors[i]);
-        if (c && c->connection == DRM_MODE_CONNECTED && c->count_modes > 0 &&
+        if (c && c->connection == DRM_MODE_CONNECTED &&
             c->connector_type != DRM_MODE_CONNECTOR_WRITEBACK) {
             conn = c; break;
         }
@@ -316,9 +318,19 @@ int main(int argc, char** argv) {
     struct kms_edid_caps caps;
     modeset_connector_caps(fd, conn->connector_id, &caps);
 
-    uint16_t want_w, want_h; uint32_t want_vr;
-    read_gnd_screen_mode(&want_w, &want_h, &want_vr);
-    drmModeModeInfo mode = conn->modes[pick_mode_index(conn, &caps, want_w, want_h, want_vr)];
+    uint16_t want_w, want_h; uint32_t want_vr; int want_std;
+    read_gnd_screen_mode(&want_w, &want_h, &want_vr, &want_std);
+    drmModeModeInfo mode;
+    if (want_std && kms_std_mode(want_w, want_h, want_vr, &mode)) {
+        // the standard timing, as drm.c drives it
+    } else if ((conn->count_modes == 0 || !want_w) && modeset_blind_mode(conn, &caps, &mode)) {
+        // no EDID: 1080p60, as drm.c's Auto
+    } else if (conn->count_modes > 0) {
+        mode = conn->modes[pick_mode_index(conn, &caps, want_w, want_h, want_vr)];
+    } else {
+        fprintf(stderr, "kestrel-splash: no mode on the connected display\n");
+        return 1;
+    }
     int W = mode.hdisplay, H = mode.vdisplay;
 
     // Resolve a usable CRTC for this connector.

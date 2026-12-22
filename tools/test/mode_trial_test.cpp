@@ -1,5 +1,6 @@
 #include "display/mode_trial.hpp"
 #include "display/ascent_kms_mode.hpp"
+#include "display/screen_watch.hpp"
 #include <stdexcept>
 #include <cstdio>
 static void check(bool ok,const char* message) {if(!ok)throw std::runtime_error(message);}
@@ -65,6 +66,64 @@ int main() {try {
             a=display::screen_auto_mode(lists({{720,100},{1080,60},{720,120}}));
             check(a && *a==display::AscentMode(720,120), "720p above 60 Hz first, the fastest");
             check(!display::screen_auto_mode(lists({})), "No listed mode: no pick");
+
+            // An EDID that lists none of them by the standard timing.
+            const auto any=[](display::AscentMode){return true;};
+            auto g=display::screen_auto_guess(lists({{720,60},{720,120}}),any);
+            check(g && *g==display::AscentMode(720,60), "Listed by other timings: 60 Hz before the fast ones");
+            g=display::screen_auto_guess(lists({{720,60},{1080,60}}),any);
+            check(g && *g==display::AscentMode(1080,60), "1080p60 where both are listed by other timings");
+            g=display::screen_auto_guess(lists({}),any);
+            check(g && *g==display::AscentMode(1080,60), "Nothing near either: 1080p60");
+            g=display::screen_auto_guess(lists({{1080,60}}),lists({{720,60},{720,50}}));
+            check(g && *g==display::AscentMode(720,60), "1080p60 past the EDID's limits: 720p60");
+            check(!display::screen_auto_guess(lists({}),lists({})), "Nothing allowed: as it is");
+        }
+        {
+            // Back held 8 s: 720p60 first, then 1080p60, in turn.
+            using M=display::AscentMode;
+            display::ModeTrial m(M{1080,60});
+            m.for_screen("CPO1F41",std::nullopt);
+            m.rescue();
+            check(m.current==M(720,60) && m.confirmed==m.current && m.restart && !m.automatic && !m.pending &&
+                  m.rescued && *m.rescued==m.current, "1080p60: to 720p60, kept with no trial");
+            m.restart=false;
+            check(!m.for_screen("CPO1F41",M{1080,60}) && m.current==M(720,60), "The same screen's next session keeps it");
+            m.rescue();
+            check(m.current==M(1080,60) && *m.rescued==m.current, "720p60: back to 1080p60");
+            m.select(M{720,120}); m.started(1); m.rescue();
+            check(m.current==M(720,60) && !m.pending && !m.tick(~uint64_t(0)), "Over a trial, which does not come back");
+            check(m.for_screen("OTHER01",std::nullopt) && !m.rescued, "Another screen: not its");
+            for(const M x:{M{720,50},M{720,100},M{720,120},M{1080,50},M{1080,60}})
+                check(display::screen_rescue_mode(x.height,x.hz)==M(720,60), "720p60 from any other mode");
+            check(display::screen_rescue_key(M{720,60})=="1280x720@60!" && display::is_screen_rescue_key("1920x1080@60!") &&
+                  !display::is_screen_rescue_key("1920x1080@60") && !display::is_screen_rescue_key("1280x720@100!"),
+                  "Its two keys and no other");
+        }
+        {
+            // The screen changing under a session.
+            using W=display::ScreenWatch; using D=W::Do;
+            W same("AAA0001",0);
+            for(uint64_t t=1000;t<60000;t+=1000) check(same.poll(true,"AAA0001",t)==D::Nothing, "The same screen: nothing");
+            check(same.poll(true,"",60000)==D::Nothing, "Its EDID gone for a poll: nothing");
+            check(same.poll(false,"AAA0001",61000)==D::Nothing && same.poll(false,"",62000)==D::Nothing, "Unplugged: wait");
+            check(same.poll(true,"AAA0001",63000)==D::Probe, "Plugged in: what is held may be the last one's");
+            check(same.poll(true,"BBB0002",64000)==D::Nothing && same.poll(true,"BBB0002",65000)==D::Changed,
+                  "Another ID, twice: changed");
+            check(same.poll(true,"BBB0002",66000)==D::Changed, "Said until it is acted on");
+            W back("AAA0001",0);
+            back.poll(false,"",1000);
+            check(back.poll(true,"AAA0001",2000)==D::Probe && back.poll(true,"AAA0001",3000)==D::Nothing,
+                  "The same one back: nothing to do");
+            W late("",0);
+            int probes=0;
+            for(uint64_t t=1000;t<120000;t+=1000) probes+=late.poll(true,"",t)==D::Probe;
+            check(probes==4, "No EDID at the start: asked for four times, then left alone");
+            check(late.poll(true,"CCC0003",121000)==D::Nothing && late.poll(true,"CCC0003",122000)==D::Changed,
+                  "And there at last: changed");
+            W once("AAA0001",0);
+            check(once.poll(true,"XYZ9999",1000)==D::Nothing && once.poll(true,"AAA0001",2000)==D::Nothing &&
+                  once.poll(true,"XYZ9999",3000)==D::Nothing, "One odd read is not a change");
         }
         {
             // A screen that lists 720p60 and 720p50 only (a 720p goggle).
@@ -102,8 +161,27 @@ int main() {try {
                   "Atomic EDID aspect metadata must not hide supported modes");
             advertised.flags|=DRM_MODE_FLAG_INTERLACE;
             check(!display::same_ascent_timing(advertised,timing),"Interlaced timings must not match");
+            advertised=timing; advertised.clock=uint32_t(timing.clock/1.001+0.5);
+            check(!display::same_ascent_timing(advertised,timing) && display::near_ascent_timing(advertised,timing),
+                  "59.94 for 60 is near, not the same");
+            advertised.flags|=DRM_MODE_FLAG_INTERLACE;
+            check(!display::near_ascent_timing(advertised,timing),"Interlaced is not near");
+            advertised=timing; advertised.clock=timing.clock*98/100;
+            check(!display::near_ascent_timing(advertised,timing),"2% off is not near");
             advertised=timing; advertised.clock-=100;
             check(!display::same_ascent_timing(advertised,timing),"Fractional/other clocks must not match");
+        }
+        {
+            // Reduced blanking, as small monitors list their only 1080p60; and
+            // the HDZero goggles' own 720p60.3.
+            drm_mode_modeinfo rb=display::ascent_kms_mode({1080,60});
+            rb.clock=138500; rb.htotal=2080; rb.vtotal=1111;
+            check(display::near_ascent_timing(rb,display::ascent_kms_mode({1080,60})) &&
+                  !display::near_ascent_timing(rb,display::ascent_kms_mode({1080,50})) &&
+                  !display::near_ascent_timing(rb,display::ascent_kms_mode({720,60})),"CVT reduced blanking 1080p60");
+            drm_mode_modeinfo hdz=display::ascent_kms_mode({720,60});
+            hdz.clock=74650;
+            check(display::near_ascent_timing(hdz,display::ascent_kms_mode({720,60})),"720p60.3");
         }
         check(!display::AscentMode{1080,120}.valid() && !display::AscentMode{720,59}.valid(),
               "Unsupported refresh rates are rejected");

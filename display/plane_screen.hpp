@@ -89,6 +89,9 @@ class PlaneScreen : public hal::FrameSink {
     virtual bool can_drive(AscentMode mode) const { return supports_mode(mode); }
     // The screen's EDID lists it.
     virtual bool lists_mode(AscentMode mode) const { return supports_mode(mode); }
+    // It lists that size at about that rate, by other timings than the ones
+    // sent (near_ascent_timing), and not lists_mode's.
+    virtual bool lists_near(AscentMode mode) const { (void)mode; return false; }
     // DISPLAY > Refresh Sync, as saved (display/sync_verified.hpp): 0 OFF,
     // 2 FOLLOW, 3 LEAD, 4 AUTO; follow_ok: calibration saw this screen take
     // FOLLOW (without it FOLLOW never runs, AUTO runs LEAD). Set before run()

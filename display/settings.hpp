@@ -10,6 +10,9 @@ namespace display::setting {
 // Native Ascent HDMI profile; written only after the user confirms a trial.
 inline constexpr Setting<int> ascent_screen_height{"ascent_screen_height", 1080};
 inline constexpr Setting<int> ascent_screen_hz{"ascent_screen_hz", 60};
+// That mode came from Back held 8 s (display/screen_rescue.hpp): kept though
+// the screen, one with no EDID ID, does not list it.
+inline constexpr Setting<bool> ascent_screen_rescued{"ascent_screen_rescued", false};
 
 // DISPLAY > Screen Mode, the screen's own (by the ID in its EDID; "" for a
 // screen with none): "WxH@Hz", unset for Auto. A mode picked in the menu is

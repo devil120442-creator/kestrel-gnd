@@ -27,12 +27,14 @@ struct kms_edid_caps {
 	uint32_t vrr_min_hz, vrr_max_hz;
 	int scdc;              /* the sink answers SCDC: its link lock can be read */
 	int range_said;        /* a Range Limits descriptor was there */
+	int read;              /* there was an EDID at all */
 };
 
 static inline void kms_edid_parse(const uint8_t *e, size_t n, struct kms_edid_caps *c)
 {
 	memset(c, 0, sizeof(*c));
 	if (!e || n < 128) return;
+	c->read = 1;
 	for (int i = 0; i < 4; i++) {
 		const uint8_t *d = e + 54 + 18 * i;
 		if (d[0] || d[1] || d[3] != 0xFD) continue;

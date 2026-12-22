@@ -71,6 +71,7 @@ Last updated 2026-12-08 on `arena-ar9311`, after 45fa19f9.
 | Screen recording | ✓ | ✗ | ✗ | ✗ | Not checked whether the AR9311 has an encoder |
 | WiFi phone view | ✓ | ✗ | ✗ | ✗ | Not checked whether the AR9311 boards have WiFi |
 | Screen modes | *many, VRR, Auto* | *1080p50/60, 720p50–120* | same | *fixed panel (Nano VRX: HDMI)* | Fixed panel is hardware; more modes is driver work |
+| Back held 8 s: 720p60 and 1080p60 in turn | ✓ | ✓ | ✓ | *refused on the fixed panel (Nano VRX: ✓)* | Shared hold (`platform/panel_logic.hpp`) and modes (`display/screen_rescue.hpp`). Both holds seen on a VRX Pro and a P1 Nano VRX; the others not yet tried |
 | Analog receiver | ✓ | ✗ | ✗ | ✗ | Hardware |
 | Beeper, supply reading | ✓ | ✓ | ✗ | ✓ | Hardware |
 

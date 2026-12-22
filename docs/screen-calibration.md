@@ -98,6 +98,40 @@ Mode then offers every mode seen, the unlisted ones included (the screen is
 allowed them at start), and hides listed ones that were not seen; Screen Mode
 itself stays as it was. Arming stops it, nothing saved.
 
+## Back held 8 s: a screen that shows nothing
+
+On every receiver with an HDMI output, Back held 8 s on the front panel sends
+720p60, and held again 1080p60, in turn (display/screen_rescue.hpp). One beep
+says 720p60, two say 1080p60, whatever ALERTS has off; the failure tone, that
+it was refused. On the SteadyDigital, which has one OK/Back key and no beeper,
+it is that key.
+
+- The standard HDMI timing goes out whether the screen lists it or not: what
+  the screen lists, or was picked from it, is what left it black.
+- Kept at once as that screen's Screen Mode ("1280x720@60!"), with no trial:
+  nobody can answer a prompt on a black screen. Screen Mode > Auto undoes it.
+- Refused while armed, while Calibrate Screen runs, while the card is being
+  formatted, and on a built-in panel, which takes one mode only.
+- From the front panel only: a radio's keys send presses, not holds.
+
+## Finding a mode on a new screen
+
+Screen Mode Auto starts from what the screen's EDID lists
+(display/kms/mode_follow.h; display/mode_trial.hpp on the AR9311s). Where that
+is not enough:
+
+- A mode past the EDID's own limits (pixel clock, line rate, refresh) comes
+  last, on every receiver.
+- AR9311s: a size and rate listed only by other timings (59.94 Hz, reduced
+  blanking, a detailed timing) counts after the exact ones, 60 Hz first. An
+  EDID that lists none of the receiver's modes gets 1080p60, or 720p60 where
+  its limits rule 1080p60 out.
+- AR9311s: another screen plugged in, or an EDID that was not there at the
+  start, is noticed (display/screen_watch.hpp) and the display set up again
+  for it, not while armed, recording or playing. The VRX Pro did this already.
+- VRX Pro: an HDMI screen with no readable EDID gets 1080p60 where the kernel's
+  made-up list has no 1080p or 720p.
+
 ## Refresh Sync
 
 - NUDGE is removed: LEAD does the same job by moving the camera instead of the

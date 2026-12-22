@@ -194,6 +194,28 @@ int main() {
         expect(__LINE__, s.name(modeset_pick_auto(&s.c, &none)), "1920x1080@99");
     }
 
+    // An HDMI screen whose EDID could not be read: 1080p60's standard timing
+    // rather than the 1024x768 the kernel makes up; its own list where that
+    // has a 1080p or 720p; never with an EDID, nor on a built-in panel.
+    {
+        kms_edid_caps none, some;
+        kms_edid_parse(nullptr, 0, &none);
+        kms_edid_parse(hdzero_edid, sizeof hdzero_edid, &some);
+        Screen vga(V({{1024, 768, 60, 0}, {800, 600, 60, 0}})), hd(V({{1280, 720, 60, 0}, {1024, 768, 60, 0}})), empty(V{});
+        for (Screen* s : {&vga, &hd, &empty}) s->c.connector_type = DRM_MODE_CONNECTOR_HDMIA;
+        drmModeModeInfo m;
+        auto blind = [&](Screen& s, const kms_edid_caps& c) {
+            return modeset_blind_mode(&s.c, &c, &m) ? std::to_string(m.hdisplay) + "x" + std::to_string(m.vdisplay) + " " +
+                                                          std::to_string(m.clock) : std::string("no");
+        };
+        expect(__LINE__, blind(vga, none), "1920x1080 148500");
+        expect(__LINE__, blind(empty, none), "1920x1080 148500");
+        expect(__LINE__, blind(hd, none), "no");
+        expect(__LINE__, blind(vga, some), "no");
+        vga.c.connector_type = DRM_MODE_CONNECTOR_DSI;
+        expect(__LINE__, blind(vga, none), "no");
+    }
+
     std::printf(fails ? "mode_pick_test: %d failed\n" : "mode_pick_test: all passed\n", fails);
     return fails ? 1 : 0;
 }

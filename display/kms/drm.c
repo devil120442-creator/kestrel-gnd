@@ -738,7 +738,10 @@ struct modeset_output *modeset_output_create(int fd, drmModeRes *res, drmModeCon
 		goto out_error;
 	}
 
-	if (conn->count_modes == 0) {
+	/* No EDID and nothing usable listed: 1080p60 all the same (mode_follow.h). */
+	drmModeModeInfo blind;
+	const int have_blind = modeset_blind_mode(conn, &caps, &blind);
+	if (conn->count_modes == 0 && !have_blind) {
 		fprintf(stderr, "no valid mode for connector %u\n",
 			conn->connector_id);
 		goto out_error;
@@ -829,14 +832,25 @@ struct modeset_output *modeset_output_create(int fd, drmModeRes *res, drmModeCon
                     best = i; best_rate = conn->modes[i].vrefresh;
                 }
             }
-            if (best < 0) best = modeset_pick_auto(conn, &caps);
-            if (best < 0) best = 0;
-            printf("display: %dx%d@%d not advertised - using %dx%d@%d instead\n",
-                   mode_width, mode_height, mode_vrefresh,
-                   conn->modes[best].hdisplay, conn->modes[best].vdisplay,
-                   conn->modes[best].vrefresh);
+            if (best < 0 && have_blind) {
+                out->mode = blind;
+                out->mode_unlisted = 1;
+                printf("display: %dx%d@%d not advertised, no EDID read - using 1920x1080@60 instead\n",
+                       mode_width, mode_height, mode_vrefresh);
+            } else {
+                if (best < 0) best = modeset_pick_auto(conn, &caps);
+                if (best < 0) best = 0;
+                printf("display: %dx%d@%d not advertised - using %dx%d@%d instead\n",
+                       mode_width, mode_height, mode_vrefresh,
+                       conn->modes[best].hdisplay, conn->modes[best].vdisplay,
+                       conn->modes[best].vrefresh);
+            }
             fc = best;
 		} 
+    } else if (have_blind) {
+        out->mode = blind;
+        out->mode_unlisted = 1;
+        printf("Auto: no EDID read from this screen - 1920x1080@60, its standard timing\n");
     } else {
         // Auto (mode_follow.h): 1080p above 60 Hz, 720p above 60 Hz, 1080p60,
         // 720p60, the fastest first; the camera plays no part.

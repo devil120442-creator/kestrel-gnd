@@ -12,6 +12,7 @@
 #include "app/signals.hpp"
 #include "app/term.h"
 #include "base/prof.hpp"
+#include "base/restart.hpp"
 #include "base/scheduling_helper.hpp"
 #include "base/time_util.h"
 #include "bsp/bsp.hpp"
@@ -96,6 +97,7 @@ void toggle_recording(platform::NativePanel& panel, const char* who, OSD* osd, b
 //   back                 on the live picture, open the gallery; in the menu, back out
 //   rec                  starts or stops a recording (DvrRecorder), not a key
 //   link (BIND)          opens the radio's pairing window, menu or not
+//   back held 8 s        the HDMI output to 720p60, or 1080p60 from there
 // Each press clicks on the beeper; a held direction's repeats do not. The
 // low-battery alarm plays on it too.
 //
@@ -130,6 +132,19 @@ void* vrx_button_thread_func(void* arg) {
 			if (request_bind(osd, who)) beep(*panel, osd, kestrel_ui::kBeepKeys);
 			else beep(*panel, osd, kestrel_ui::kBeepPairing, platform::PanelTone::Failure);
 			if (osd) osd->signal_render(prof::kWakeInput);
+			return;
+		}
+		if (e.key == platform::PanelKey::Screen) {
+			// Back held 8 s: 720p60 and 1080p60 in turn, for a screen that
+			// shows nothing (display/screen_rescue.hpp). A beep for 720p60,
+			// two for 1080p60, whatever ALERTS says: all there is to go by.
+			const int lines = osd ? osd->screen_rescue() : 0;
+			panel->beep(!lines ? platform::PanelTone::Failure
+			                   : lines == 720 ? platform::PanelTone::RecordStart : platform::PanelTone::RecordStop);
+			if (lines) {
+				usleep(500000);   // heard before the restart takes the beeper
+				kestrel_request_restart();
+			}
 			return;
 		}
 		kestrel_ui::Key key;

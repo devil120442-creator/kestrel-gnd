@@ -31,6 +31,7 @@
 #include <xf86drmMode.h>
 
 #include "display/kms/edid_caps.h"
+#include "display/kms/std_modes.h"
 
 /* What the connector's EDID says the screen takes (edid_caps.h); all zero,
  * ruling nothing out, without one. */
@@ -140,6 +141,25 @@ static inline int modeset_pick_auto(const drmModeConnector *conn, const struct k
 {
 	int first;
 	return modeset_auto_order(conn, caps, &first, 1) ? first : -1;
+}
+
+/* Auto on an HDMI screen whose EDID could not be read: the kernel then makes a
+ * list up, on some of nothing but 1024x768 and smaller, which few goggles or
+ * monitors made for video show. 1080p60 by its standard timing into *m, as the
+ * AR9311 receivers start on; 0 where there is an EDID, or the list holds a
+ * 1080p or 720p of its own. */
+static inline int modeset_blind_mode(const drmModeConnector *conn, const struct kms_edid_caps *caps,
+                                     drmModeModeInfo *m)
+{
+	if (caps->read || (conn->connector_type != DRM_MODE_CONNECTOR_HDMIA &&
+	                   conn->connector_type != DRM_MODE_CONNECTOR_HDMIB))
+		return 0;
+	for (int i = 0; i < conn->count_modes; i++)
+		if (modeset_mode_usable(&conn->modes[i]) &&
+		    ((conn->modes[i].hdisplay == 1920 && conn->modes[i].vdisplay == 1080) ||
+		     (conn->modes[i].hdisplay == 1280 && conn->modes[i].vdisplay == 720)))
+			return 0;
+	return kms_std_mode(1920, 1080, 60, m);
 }
 
 /* The w x h mode whose refresh is the highest whole multiple of fps, to 0.05%

@@ -1114,6 +1114,11 @@ class OSD : public display::VideoListener {
         // The pairing window is not opened now: the quad is armed
         // (ui/bind_guard.hpp). The bind button's threads ask (app/input.cpp).
         bool bind_refused();
+        // Back held 8 s (display/screen_rescue.hpp): the other of 720p60 and
+        // 1080p60 saved as the screen's Screen Mode, for the restart the caller
+        // then asks for. Its lines, 0 where it is refused: armed, the card
+        // being formatted, Calibrate Screen running.
+        int screen_rescue();
         // ALERTS > Startup Tone (UiPreferences::startup_beep).
         bool startup_beep();
         // DVR > Record on Arm's ask of the recorder, taken by the front
