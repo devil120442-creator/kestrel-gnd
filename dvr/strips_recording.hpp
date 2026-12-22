@@ -59,10 +59,13 @@ public:
         screen_->queue_frame(std::move(du));   // the screen first
         if (!mine || !enc_) return;
         learn_fps(us);
+        // Under the lock with ended(), from another thread: a picture offered
+        // as the recording stops would open the encoder again after it closed.
+        std::lock_guard<std::mutex> ek(enc_m_);
         const bool rec = target_.is_recording();
         const uint64_t session = target_.session();
         if (!rec) {
-            if (open_) { enc_->new_stream(); open_ = false; }
+            close_encoder();
             return;
         }
         if (open_ && session != session_.load()) enc_->new_stream();   // a new recording: a new keyframe
@@ -79,9 +82,21 @@ public:
         } else skipped_++;
     }
     void request_flush() override {
+        // The encoder lets go of the picture but stays open (open_): it is
+        // closed when the recording ends, as ever.
         if (enc_) enc_->release();
-        open_ = false;
+        ended();
         screen_->request_flush();
+    }
+
+    // The encoder closed (its codec memory given back) if the recording it was
+    // open for has ended. Pictures see to it as they come; the app's loop
+    // calls this too, for a recording stopped with no picture after it (the
+    // link gone). Any thread; never waits for the encoder.
+    void ended() {
+        if (!enc_) return;
+        std::lock_guard<std::mutex> ek(enc_m_);
+        if (!target_.is_recording()) close_encoder();
     }
 
     // The air unit's suffix SEI that came with picture pic (its IMU samples),
@@ -123,6 +138,12 @@ public:
     unsigned long skipped() const { return skipped_; }
 
 private:
+    // enc_m_ held.
+    void close_encoder() {
+        if (open_) enc_->new_stream();
+        open_ = false;
+    }
+
     // From the encoder's thread: into the recording it was made for.
     void coded(PictureEncoder::Coded&& c) {
         if (!c.au || c.au->empty()) return;
@@ -207,7 +228,8 @@ private:
     std::shared_ptr<hal::FrameSink> screen_;
     RecordingTarget& target_;
     std::unique_ptr<PictureEncoder> enc_;
-    bool open_ = false;                   // the joiner's thread
+    std::mutex enc_m_;                    // open_, and what the encoder is told with it
+    bool open_ = false;                   // offered pictures since it was last closed
     std::atomic<uint64_t> session_{0};    // the recording the encoder works for
     std::vector<std::vector<uint8_t>> last_ps_;   // the encoder's thread...
     uint64_t ps_session_ = 0;                     // ...and the recording they went to

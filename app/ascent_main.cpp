@@ -1372,6 +1372,9 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                 }
                 usb_storage.control(model.backend);
             }
+            // A recording stopped with no picture after it (the link gone):
+            // its encoder closed all the same.
+            decoded_rec->ended();
             input.poll(controller, now);
             // The trial's question answered: Enter keeps the mode, Back goes
             // back to the kept one now (the session starts again in it).

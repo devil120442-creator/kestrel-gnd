@@ -169,6 +169,37 @@ int main() {
     rec.request_flush();
     check(enc->releases == 1 && screen->flushes == 1, "a flush: the encoder lets go, then the screen");
 
+    // A flush leaves the encoder open: the recording's end still closes it.
+    const int closed = enc->closes;
+    rec.queue_frame(picture(12, us));
+    us += 16667;
+    check(enc->closes == closed, "a flush while recording: the same stream goes on");
+    rec.request_flush();
+    target.rec = false;
+    rec.queue_frame(picture(13, us));
+    us += 16667;
+    check(enc->closes == closed + 1, "REC off after a flush: the encoder closed");
+    // Stopped with no picture after it (the link gone): the app's loop says so.
+    target.rec = true;
+    target.sess = 31;
+    rec.queue_frame(picture(14, us));
+    us += 16667;
+    rec.ended();
+    check(enc->closes == closed + 1, "still recording: ended() leaves the encoder open");
+    target.rec = false;
+    rec.ended();
+    rec.ended();
+    check(enc->closes == closed + 2, "REC off with no picture after it: closed, once");
+    // Stopped, then a flush (playback): closed too.
+    target.rec = true;
+    target.sess = 32;
+    rec.queue_frame(picture(15, us));
+    us += 16667;
+    target.rec = false;
+    rec.request_flush();
+    check(enc->closes == closed + 3, "REC off, then a flush with no picture between: closed");
+    target.rec = true;
+
     // Whole pictures (the decoder's): their IMU SEI come by the air unit's
     // capture stamp (SeiTap on the radio's video), not a picture number.
     {

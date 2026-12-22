@@ -28,6 +28,10 @@ constexpr uint32_t kCodedBytes = 1024 * 1024;
 // What the recording appends to a coded picture: the air unit's IMU SEI
 // (~17 gyro samples at 60 fps) and its capture stamps, well under this.
 constexpr size_t kSeiRoom = 4096;
+// Pictures in a row it may fail before it counts as failed: each costs up to
+// 200 ms and an open, and a recording of none of them says nothing. The stream
+// is then recorded as it comes; the next recording tries the encoder again.
+constexpr int kMaxFailures = 5;
 
 int xioctl(int fd, unsigned long op, void* arg) {
     int r;
@@ -101,6 +105,9 @@ void Wave5RecEncoder::new_stream() {
     {
         std::lock_guard<std::mutex> lk(m_);
         close_req_ = true;
+        // A picture not started yet is the stream's that ends here: encoding
+        // it would open the encoder again after the last recording.
+        drop_next();
     }
     // The next recording tries again where opening failed (codec memory may
     // be free by then), recording the stream as it comes only if it fails
@@ -109,9 +116,19 @@ void Wave5RecEncoder::new_stream() {
     cv_.notify_all();
 }
 
+// m_ held. The picture offered and not started yet let go, the encoder idle
+// again: its thread has nothing to wake for and would never say so itself
+// (every later picture was then refused as busy).
+void Wave5RecEncoder::drop_next() {
+    if (!next_) return;
+    next_.reset();
+    busy_ = false;
+    cv_.notify_all();
+}
+
 void Wave5RecEncoder::release() {
     std::unique_lock<std::mutex> lk(m_);
-    next_.reset();
+    drop_next();
     // The picture being encoded: its buffer read until the encoder is done.
     cv_.wait_for(lk, std::chrono::milliseconds(200), [this] { return !busy_ || quit_; });
 }
@@ -129,10 +146,9 @@ void Wave5RecEncoder::run() {
             close_req_ = false;
             lk.unlock();
             close_dev();
+            failures_ = 0;
             lk.lock();
-            busy_ = false;
-            cv_.notify_all();
-            continue;
+            continue;   // (busy_ left alone: a picture may have been offered meanwhile)
         }
         std::shared_ptr<DecodedUnit> du = std::move(next_);
         next_.reset();
@@ -141,7 +157,7 @@ void Wave5RecEncoder::run() {
         const bool reopen = close_req_;
         close_req_ = false;
         lk.unlock();
-        if (reopen) close_dev();
+        if (reopen) { close_dev(); failures_ = 0; }
         bool ok = fd_ >= 0 || open_dev(*du, fps);
         if (ok && (du->width != w_ || du->height != h_ || du->pitches[0] != pitch_[0] ||
                    du->pitches[1] != pitch_[1] || du->pitches[2] != pitch_[2])) {
@@ -151,6 +167,11 @@ void Wave5RecEncoder::run() {
         if (ok && !encode(du, us)) {
             errors_++;
             close_dev();   // opened again at the next picture
+            if (++failures_ >= kMaxFailures && !failed_.exchange(true))
+                fprintf(stderr, "rec encoder: %d pictures failed in a row - the stream recorded as it comes again\n",
+                        failures_);
+        } else if (ok) {
+            failures_ = 0;
         }
         du.reset();
         log_stats(get_time_us());
@@ -242,7 +263,20 @@ bool Wave5RecEncoder::open_dev(const DecodedUnit& du, int fps) {
     r.type = kDst;
     r.memory = V4L2_MEMORY_MMAP;
     r.count = kCoded;
-    if (xioctl(fd_, VIDIOC_REQBUFS, &r) || r.count < (unsigned)kCoded) return fail("coded buffers");
+    // Cached where the driver has it (fpvOS kernel patch 0050): the copy out
+    // of uncached memory was over half of this thread's CPU. A driver without
+    // it clears the flag, or refuses the memory: uncached, as before.
+    r.flags = V4L2_MEMORY_FLAG_NON_COHERENT;
+    int rq = xioctl(fd_, VIDIOC_REQBUFS, &r);
+    if (rq || r.count < (unsigned)kCoded) {
+        r = {};
+        r.type = kDst;
+        r.memory = V4L2_MEMORY_MMAP;
+        r.count = kCoded;
+        rq = xioctl(fd_, VIDIOC_REQBUFS, &r);
+    }
+    if (rq || r.count < (unsigned)kCoded) return fail("coded buffers");
+    cached_ = (r.capabilities & V4L2_BUF_CAP_SUPPORTS_MMAP_CACHE_HINTS) && (r.flags & V4L2_MEMORY_FLAG_NON_COHERENT);
     for (int i = 0; i < kCoded; i++) {
         v4l2_plane p{};
         v4l2_buffer b{};
@@ -262,8 +296,8 @@ bool Wave5RecEncoder::open_dev(const DecodedUnit& du, int fps) {
     t = kDst;
     if (xioctl(fd_, VIDIOC_STREAMON, &t)) return fail("coded STREAMON");
     printf("rec encoder: %ux%u HEVC at %d/s, %d kbit/s, a keyframe a second - the decoded pictures recorded "
-               "(opened in %.1f ms)\n",
-           w_, h_, fps, kbps_, (get_time_us() - t0) / 1000.0);
+               "(%s output, opened in %.1f ms)\n",
+           w_, h_, fps, kbps_, cached_ ? "cached" : "uncached", (get_time_us() - t0) / 1000.0);
     log_us_ = get_time_us();
     return true;
 }
@@ -325,7 +359,8 @@ bool Wave5RecEncoder::encode(const std::shared_ptr<DecodedUnit>& du, uint64_t us
     PictureEncoder::Coded out;
     while (!coded || !back) {
         pollfd pf{fd_, POLLIN | POLLOUT, 0};
-        const int pr = poll(&pf, 1, 200);
+        int pr;
+        do pr = poll(&pf, 1, 200); while (pr < 0 && errno == EINTR);
         if (pr <= 0) {
             fprintf(stderr, "rec encoder: no picture out in 200 ms\n");
             return false;
@@ -354,6 +389,9 @@ bool Wave5RecEncoder::encode(const std::shared_ptr<DecodedUnit>& du, uint64_t us
                 out.au->reserve(n + kSeiRoom);
                 out.au->assign(m + cp.data_offset, m + cp.data_offset + n);
                 out.key = (cb.flags & V4L2_BUF_FLAG_KEYFRAME) != 0;
+                // Never written here (mapped read-only): nothing to clean out
+                // of the cache, which would go over the whole buffer.
+                cb.flags = cached_ ? V4L2_BUF_FLAG_NO_CACHE_CLEAN : 0;
                 if (xioctl(fd_, VIDIOC_QBUF, &cb)) {
                     perror("rec encoder: coded QBUF");
                     return false;

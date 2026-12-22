@@ -36,6 +36,7 @@ public:
 
 private:
     void run();
+    void drop_next();
     bool open_dev(const DecodedUnit& du, int fps);
     void close_dev();
     bool encode(const std::shared_ptr<DecodedUnit>& du, uint64_t us);
@@ -58,6 +59,8 @@ private:
     // The thread's.
     std::thread thread_;
     int fd_ = -1;
+    int failures_ = 0;                    // pictures failed in a row
+    bool cached_ = false;                 // the coded buffers are in cached memory
     uint32_t w_ = 0, h_ = 0, pitch_[3] = {};
     uint32_t sizeimage_[3] = {};
     struct CodedBuf { void* map = nullptr; size_t size = 0; };
