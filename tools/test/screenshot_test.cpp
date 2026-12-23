@@ -80,6 +80,17 @@ struct Picture {
     }
 };
 
+// The decoder's pictures, one after another until one is taken: give_video()
+// passes one over rather than wait for the worker, and the next one does. One
+// alone was now and then never taken, the test's clock standing still.
+static void play(shot::Shots& s, const Picture& p) {
+    for (int i = 0; i < 2000 && s.wants_video(); i++) {
+        s.give_video(p.unit);
+        if (s.wants_video()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    check(!s.wants_video(), "a decoded picture is taken");
+}
+
 int main() {
     try {
         // ---- the pixels ----
@@ -150,9 +161,10 @@ int main() {
             for (int y = 40; y < 48; y++) for (int x = 56; x < 64; x++) hud[y * 64 + x] = 0x80ff0000u;
             s.give_hud(hud.data(), 64, 48);
             check(!s.wanted() && s.wants_video(), "the HUD given: the video is wanted");
-            s.give_video(grey.unit);
+            play(s, grey);
             r = wait_for(s, "one");
             check(r.kind == shot::Reply::ready && r.jpeg, "the picture is made");
+            if (!r.jpeg) throw std::runtime_error("no picture to look at");
             const Image im = decode(*r.jpeg);
             check(im.w == 64 && im.h == 48, "the screen's size");
             check(near(at(im, 2, 2)[0], 255, 6) && near(at(im, 2, 2)[1], 255, 6) && near(at(im, 2, 2)[2], 255, 6), "the HUD is on it");
@@ -210,7 +222,7 @@ int main() {
             std::vector<uint32_t> hud(64 * 48, 0xff00ff00u);
             s.give_hud(hud.data(), 64, 48);
             Picture grey(64, 48, 126, 128, 128);
-            s.give_video(grey.unit);
+            play(s, grey);
             shot::Reply r = wait_for(s, "small");
             const Image im = r.kind == shot::Reply::ready ? decode(*r.jpeg) : Image{};
             check(im.w == 32 && im.h == 24 && near(at(im, 5, 5)[1], 255, 6), "half size, short of memory");
