@@ -12,9 +12,7 @@ namespace kestrel_ui {
 // Depends on shared receiver interfaces, not an AR8030 transport or display.
 class ReceiverControls {
 public:
-    // A video mode the air unit can be asked for, at its index in the
-    // radio's own table: `need` is the air feature bits it takes (0: any).
-    struct VideoMode { std::string name; uint32_t need = 0; };
+    using VideoMode = air::VideoMode;
     // The radio's table is handed in (the app does): the menu is not built on
     // the radio.
     ReceiverControls(air::Camera& c, air::Encoder& e, air::Radio& a, air::Unit& u, gnd::Radio& g,
@@ -26,6 +24,10 @@ public:
     void update(BackendState& state, uint64_t now);
     std::string apply(const std::string& id, int value, uint64_t now);
 private:
+    // Whether the air unit runs the list's mode i.
+    bool offered(const air::UnitState& u, int i) const {
+        return air::video_mode_offered(u.modes_said, u.video_modes, u.features, i, video_modes_[i].need);
+    }
     air::Camera& camera_; air::Encoder& encoder_; air::Radio& air_; air::Unit& unit_; gnd::Radio& ground_;
     std::vector<VideoMode> video_modes_;
     std::array<uint32_t,5> versions_{};

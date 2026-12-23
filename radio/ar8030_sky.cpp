@@ -27,6 +27,17 @@ const VideoMode kFpvModes[] = {
     { "1080p60",  1920, 1080,  60 },
     { "1080p100", 1920, 1080, 120 },
     { "1080p120", 1856, 1044, 120, 0x20000 },   // Ar8030Link::kAirFeat1080p120
+    // 4:3 (VIDEO > Aspect Ratio), those a kestrel-air's info lists (4x3=): the
+    // middle of the camera's picture, at the rate asked for. 1056 rows are the
+    // menu's 1080p.
+    { "4:3 720p60",   960,  720,  60, air::kFeat4x3 },
+    { "4:3 720p90",   960,  720,  90, air::kFeat4x3 },
+    { "4:3 720p100",  960,  720, 100, air::kFeat4x3 },
+    { "4:3 720p120",  960,  720, 120, air::kFeat4x3 },
+    { "4:3 864p120",  1152, 864, 120, air::kFeat4x3 },
+    { "4:3 1056p60",  1408, 1056, 60, air::kFeat4x3 },
+    { "4:3 1056p100", 1408, 1056, 100, air::kFeat4x3 },
+    { "4:3 1056p120", 1408, 1056, 120, air::kFeat4x3 },
 };
 const int kFpvModeCount = (int)(sizeof(kFpvModes) / sizeof(kFpvModes[0]));
 
@@ -35,6 +46,14 @@ int default_fpv_mode_index() {
         if (kFpvModes[i].w == 1920 && kFpvModes[i].h == 1080 && kFpvModes[i].fps == 120)
             return i;
     return 0;
+}
+
+std::vector<air::VideoMode> menu_modes() {
+    std::vector<air::VideoMode> out;
+    for (const VideoMode& m : kFpvModes)   // stock's 120 on the wire is 100 (above)
+        out.push_back({m.name, m.need, !m.need && m.fps == 120 ? 100 : m.fps,
+                       m.h >= 1000 ? "1080p" : m.h >= 800 ? "864p" : "720p"});
+    return out;
 }
 
 uint32_t modes_of(const std::string& list) {
@@ -72,7 +91,7 @@ int fallback_mode_index(uint32_t modes, unsigned w, unsigned h) {
     const int d = default_fpv_mode_index();
     if (modes >> d & 1) return d;
     for (int i = kFpvModeCount - 1; i >= 0; i--)
-        if (modes >> i & 1) return i;
+        if ((modes >> i & 1) && !(kFpvModes[i].need & air::kFeat4x3)) return i;
     return -1;
 }
 

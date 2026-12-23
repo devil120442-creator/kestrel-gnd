@@ -45,7 +45,7 @@ void RgaCompositor::deinit() {
     for (auto& d : dec_) releasebuffer_handle(d.second);
     dec_.clear();
     if (scratch_) { releasebuffer_handle(scratch_); scratch_ = 0; }
-    if (scratch_map_) { munmap(scratch_map_, (size_t)w_ * h_ * 3 / 2); scratch_map_ = nullptr; }
+    if (scratch_map_) { munmap(scratch_map_, (size_t)w_ * h_ * 3); scratch_map_ = nullptr; }
     if (scratch_fd_ >= 0) { close(scratch_fd_); scratch_fd_ = -1; }
     sx_ = sy_ = sw_ = sh_ = -1;
 }
@@ -70,7 +70,7 @@ uint32_t RgaCompositor::import_decoded(const DecodedUnit& du) {
 
 bool RgaCompositor::ensure_scratch() {
     if (scratch_) return true;
-    const size_t size = (size_t)w_ * h_ * 3 / 2;
+    const size_t size = (size_t)w_ * h_ * 3;   // RGB888
     // RGA2's MMU addresses the first 4 GB only; the goggle has 1 GB, but ask
     // for it anyway where the heap exists.
     const char* heaps[] = { "/dev/dma_heap/system-uncached-dma32", "/dev/dma_heap/system-dma32",
@@ -93,20 +93,18 @@ bool RgaCompositor::ensure_scratch() {
         munmap(p, size); scratch_map_ = nullptr;
         close(scratch_fd_); scratch_fd_ = -1;
     }
-    printf("RGA: no scratch buffer - a picture that does not fill the screen cannot be recorded\n");
+    printf("RGA: no scratch buffer - the screen cannot be recorded\n");
     return false;
 }
 
-// Black, full range (the recording's): Y 0, chroma 128 - what the screen
-// shows where no plane is. Between the two syncs, because the VRX Pro's kernel
-// has only cached heaps under the names above: a line of the black still in the
-// CPU's cache went out over a picture RGA had scaled in since, as a dash 64
-// pixels long and one row high in the recording.
+// Black: what the screen shows where no plane is. Between the two syncs, because
+// the VRX Pro's kernel has only cached heaps under the names above: black still
+// in the CPU's cache went out over a picture RGA had put in since, as short
+// black dashes in the recording.
 void RgaCompositor::clear_scratch() {
     struct dma_buf_sync sync = { DMA_BUF_SYNC_START | DMA_BUF_SYNC_WRITE };
     ioctl(scratch_fd_, DMA_BUF_IOCTL_SYNC, &sync);
-    memset(scratch_map_, 0, (size_t)w_ * h_);
-    memset(scratch_map_ + (size_t)w_ * h_, 128, (size_t)w_ * h_ / 2);
+    memset(scratch_map_, 0, (size_t)w_ * h_ * 3);
     sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_WRITE;
     ioctl(scratch_fd_, DMA_BUF_IOCTL_SYNC, &sync);
 }
@@ -120,7 +118,6 @@ bool RgaCompositor::compose(const ScreenPair& pair, int osd_fd, uint32_t osd_str
     rga_buffer_t dst = wrapbuffer_handle(enc_[enc_idx], w_, h_, RK_FORMAT_YCbCr_420_SP, w_, h_);
 
     // The video layer, as the plane showed it.
-    rga_buffer_t src;
     const DecodedUnit* du = pair.video.get();
     // The part of the picture the plane showed: all of it, unless a gallery
     // tile partly off screen showed only part (scaled whole into the cut
@@ -130,63 +127,61 @@ bool RgaCompositor::compose(const ScreenPair& pair, int osd_fd, uint32_t osd_str
                       (pair.sw != (int)du->width || pair.sh != (int)du->height);
     const bool one_to_one = du && !part && pair.vx == 0 && pair.vy == 0 && pair.vw == w_ && pair.vh == h_ &&
                             (int)du->width == w_ && (int)du->height == h_;
-    if (du && one_to_one) {
+    const bool rect_ok = du && pair.vw > 0 && pair.vh > 0;
+    rga_buffer_t none = {};
+    im_rect nr = {};
+    rga_buffer_t pic = {};
+    if (rect_ok) {
         uint32_t h = import_decoded(*du);
         if (!h) { printf("RGA: cannot import decoded picture fd %d\n", du->prime_fd); return false; }
         const int ver_stride = du->pitches[0] ? (int)(du->offsets[1] / du->pitches[0]) : (int)du->height;
-        src = wrapbuffer_handle(h, (int)du->width, (int)du->height, RK_FORMAT_YCbCr_420_SP,
+        pic = wrapbuffer_handle(h, (int)du->width, (int)du->height, RK_FORMAT_YCbCr_420_SP,
                                 (int)du->pitches[0], ver_stride);
+    }
+
+    IM_STATUS st;
+    if (one_to_one && osd_fd < 0) {
+        st = improcess(pic, dst, none, full, full, nr, IM_SYNC);   // the picture itself, no conversion
     } else {
+        // The picture into RGB, then the OSD over it and back into NV12, both
+        // full range. Blended straight from NV12 the picture makes the same
+        // trip inside RGA in limited range, which cannot be changed (librga
+        // takes no conversion mode there: "Not rgb to yuv"): black came out
+        // at 16 and everything over 235 at 235, in a file that says full range.
         if (!ensure_scratch()) return false;
-        const bool rect_ok = du && pair.vw > 0 && pair.vh > 0;
         if (!rect_ok || pair.vx != sx_ || pair.vy != sy_ || pair.vw != sw_ || pair.vh != sh_) {
             clear_scratch();
             sx_ = rect_ok ? pair.vx : -1; sy_ = rect_ok ? pair.vy : -1;
             sw_ = rect_ok ? pair.vw : -1; sh_ = rect_ok ? pair.vh : -1;
         }
-        rga_buffer_t scratch = wrapbuffer_handle(scratch_, w_, h_, RK_FORMAT_YCbCr_420_SP, w_, h_);
+        rga_buffer_t scratch = wrapbuffer_handle(scratch_, w_, h_, RK_FORMAT_RGB_888, w_, h_);
         if (rect_ok) {
-            uint32_t h = import_decoded(*du);
-            if (!h) { printf("RGA: cannot import decoded picture fd %d\n", du->prime_fd); return false; }
-            const int ver_stride = du->pitches[0] ? (int)(du->offsets[1] / du->pitches[0]) : (int)du->height;
-            rga_buffer_t pic = wrapbuffer_handle(h, (int)du->width, (int)du->height, RK_FORMAT_YCbCr_420_SP,
-                                                 (int)du->pitches[0], ver_stride);
             im_rect sr = part ? im_rect{pair.sx, pair.sy, pair.sw, pair.sh}
                               : im_rect{0, 0, (int)du->width, (int)du->height};
             im_rect dr = {pair.vx, pair.vy, pair.vw, pair.vh};
-            rga_buffer_t none = {};
-            im_rect nr = {};
-            IM_STATUS st = improcess(pic, scratch, none, sr, dr, nr, IM_SYNC);
+            rga_buffer_t to = scratch;
+            to.color_space_mode = IM_YUV_TO_RGB_BT601_FULL;
+            st = improcess(pic, to, none, sr, dr, nr, IM_SYNC);
             if (st != IM_STATUS_SUCCESS && st != IM_STATUS_NOERROR) {
                 printf("RGA: scaling the picture failed: %s\n", imStrError(st));
                 return false;
             }
         }
-        src = scratch;
-    }
-
-    IM_STATUS st;
-    if (osd_fd >= 0) {
-        auto it = osd_.find(osd_fd);
-        uint32_t oh;
-        if (it != osd_.end()) oh = it->second;
-        else {
-            oh = importbuffer_fd(osd_fd, (int)(osd_stride * h_));
-            if (!oh) { printf("RGA: cannot import OSD buffer fd %d\n", osd_fd); return false; }
-            osd_[osd_fd] = oh;
+        dst.color_space_mode = IM_RGB_TO_YUV_BT601_FULL;
+        if (osd_fd >= 0) {
+            auto it = osd_.find(osd_fd);
+            uint32_t oh;
+            if (it != osd_.end()) oh = it->second;
+            else {
+                oh = importbuffer_fd(osd_fd, (int)(osd_stride * h_));
+                if (!oh) { printf("RGA: cannot import OSD buffer fd %d\n", osd_fd); return false; }
+                osd_[osd_fd] = oh;
+            }
+            rga_buffer_t pat = wrapbuffer_handle(oh, w_, h_, RK_FORMAT_BGRA_8888, (int)(osd_stride / 4), h_);
+            st = improcess(scratch, dst, pat, full, full, full, IM_ALPHA_BLEND_DST_OVER | IM_SYNC);
+        } else {
+            st = improcess(scratch, dst, none, full, full, nr, IM_SYNC);
         }
-        rga_buffer_t pat = wrapbuffer_handle(oh, w_, h_, RK_FORMAT_BGRA_8888, (int)(osd_stride / 4), h_);
-        // The picture is blended as it is (YUV, its 0..255: full-range
-        // BT.601, the air unit's VUI), and the recording says full range.
-        // Only the OSD is converted, into limited range: RGA takes no
-        // conversion mode with a YUV source ("Not rgb to yuv"), so the HUD
-        // plays back a little softer (white at 235) - the picture, which
-        // was clipped at 16..235 under the old limited label, is right.
-        st = improcess(src, dst, pat, full, full, full, IM_ALPHA_BLEND_DST_OVER | IM_SYNC);
-    } else {
-        rga_buffer_t none = {};
-        im_rect nr = {};
-        st = improcess(src, dst, none, full, full, nr, IM_SYNC);
     }
     if (st != IM_STATUS_SUCCESS && st != IM_STATUS_NOERROR) {
         printf("RGA: composite failed: %s\n", imStrError(st));

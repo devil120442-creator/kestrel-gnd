@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "system/air/unit.hpp"
+
 // The "sky" (air-unit / camera) control protocol.
 //
 // It rides inside the port-2 BB socket as a byte stream of FE A5 frames. The
@@ -112,6 +114,8 @@ struct VideoMode {
 };
 extern const VideoMode kFpvModes[];
 extern const int       kFpvModeCount;
+// The list as the menus take it (air::VideoMode).
+std::vector<air::VideoMode> menu_modes();
 
 // Index of the mode stock boots into (1080p100, sent as 120), used as the menu
 // default.

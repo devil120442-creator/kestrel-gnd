@@ -250,20 +250,8 @@ int main(int argc, char **argv)
 
     if (osd) {
         // Show the camera's own modes in the VIDEO tab instead of the
-        // ArtLynk air unit's, and start on whatever --ar8030-mode asked for
-        // (falling back to the mode stock boots into).
-        std::vector<std::string> names;
-        std::vector<uint32_t> needs;
-        int cur = sky::default_fpv_mode_index();
-        for (int i = 0; i < sky::kFpvModeCount; i++) {
-            names.push_back(sky::kFpvModes[i].name);
-            needs.push_back(sky::kFpvModes[i].need);
-            if (ar_cfg.mode_w == sky::kFpvModes[i].w &&
-                ar_cfg.mode_h == sky::kFpvModes[i].h &&
-                ar_cfg.mode_fps == sky::kFpvModes[i].fps)
-                cur = i;
-        }
-        osd->set_video_mode_names(names, cur, needs);
+        // ArtLynk air unit's.
+        osd->set_video_modes(sky::menu_modes());
     }
 
     pthread_t tid_dvr;

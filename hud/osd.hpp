@@ -359,8 +359,7 @@ class OSD : public display::VideoListener {
         // When the video source supplies its own mode list (the AR8030 camera
         // has a different one from the ArtLynk air unit), the VIDEO tab shows
         // these labels and cycles over them instead of the built-in four.
-        std::vector<std::string> video_mode_names;
-        std::vector<uint32_t> video_mode_needs;  // per mode: the air features it takes
+        std::vector<air::VideoMode> video_modes_;
         std::atomic<uint32_t> air_feat_{0};
         // The modes the air unit lists (air::UnitState::modes_said, video_modes).
         std::atomic<bool> air_modes_said_{false};
@@ -1140,15 +1139,11 @@ class OSD : public display::VideoListener {
         std::atomic<bool> air_max_bw_{false};
         kestrel_ui::RadioCaps radio_caps() const;
 
-        void set_video_mode_names(const std::vector<std::string>& n, int current,
-                                  const std::vector<uint32_t>& needs = {}) {
-            video_mode_names = n;
-            video_mode_needs = needs;
-        }
+        void set_video_modes(std::vector<air::VideoMode> modes) { video_modes_ = std::move(modes); }
         // A mode the air unit runs: one its info lists, or its features give.
         bool video_mode_ok(int i) const {
             if (i < 0) return true;
-            const uint32_t need = i < (int)video_mode_needs.size() ? video_mode_needs[i] : 0;
+            const uint32_t need = i < (int)video_modes_.size() ? video_modes_[i].need : 0;
             return air::video_mode_offered(air_modes_said_.load(), air_modes_.load(), air_feat_.load(), i, need);
         }
         int get_drift_request() { int d = drift_request; drift_request = 0; return d; }

@@ -48,8 +48,9 @@ int main() {
     try {
         Camera camera; Encoder encoder; Air air; Unit unit; Ground ground;
         ReceiverControls controls(camera,encoder,air,unit,ground,
-                                  {{"720p50",0x40000},{"720p60",0},{"720p90",0x4000},{"720p100",0},{"864p120",0x40},{"864p144",0x100},
-                                   {"1080p50",0x40000},{"1080p60",0},{"1080p100",0},{"1080p120",0x20000}});
+                                  {{"720p50",0x40000,50,"720p"},{"720p60",0,60,"720p"},{"720p90",0x4000,90,"720p"},{"720p100",0,100,"720p"},
+                                   {"864p120",0x40,120,"864p"},{"864p144",0x100,144,"864p"},
+                                   {"1080p50",0x40000,50,"1080p"},{"1080p60",0,60,"1080p"},{"1080p100",0,100,"1080p"},{"1080p120",0x20000,120,"1080p"}});
         Model model; Controller controller(model); auto& state=model.backend;
         const auto now=monotonic_us();
         state.service.connected=true;
@@ -69,29 +70,44 @@ int main() {
               "HUD consumes calibrated native units and actual standby without fabricating temperature");
         check(!state.controls.at("EV").enabled,"P1 settings echoes must not enable missing ISP controls");
         {
-            // Video Mode: the modes any air unit has, those its feature bits
-            // add, and always the one it runs (the bits arrive after it).
+            // Video Mode: the sizes, each at the fastest rate the air unit has
+            // it, and always the one it runs (its feature bits arrive after).
             auto offered=[&]{ std::string s; for(const auto& m:state.controls.at("Video Mode").choices) s+=m.label+" "; return s; };
+            auto stands=[&]{ std::string s; for(const auto& m:state.controls.at("Video Mode").choices) s+=std::to_string(m.value)+" "; return s; };
             auto changed=[&]{ ++camera.revision; ++unit.revision; controls.update(state,now); };
-            camera.value.mode_n=1; camera.value.video_mode=1; unit.value.features=0; changed();
-            check(offered()=="720p60 720p100 1080p60 1080p100 ","Video Mode offers only what any air unit has without feature bits");
-            unit.value.features=0x40; changed();
-            check(offered()=="720p60 720p100 864p120 1080p60 1080p100 ","Video Mode adds the modes the air unit's features give");
+            camera.value.mode_n=1; camera.value.video_mode=3; unit.value.features=0; changed();
+            check(offered()=="1080p100 720p100 " && stands()=="8 3 ","Video Mode offers any air unit 1080p100 and 720p100, by size");
+            unit.value.features=0x40|0x100; changed();
+            check(offered()=="1080p100 864p120 720p100 " && stands()=="8 4 3 ","Video Mode's 864p is 864p120, not 864p144");
             unit.value.features=0x4000; changed();
-            check(offered()=="720p60 720p90 720p100 1080p60 1080p100 ","Video Mode adds 720p90 where the air unit says it has it");
-            unit.value.features=0x20040; unit.value.mode_fov[9]=97; changed();
-            check(offered()=="720p60 720p100 864p120 1080p60 1080p100 1080p120 (97%) ",
-                  "Video Mode adds 1080p120 and its field of view on a Lite+");
+            check(offered()=="1080p100 720p100 " && stands()=="8 3 ","Video Mode's 720p is the fastest, not 720p90");
+            unit.value.features=0x20040; unit.value.mode_fov[9]=97; camera.value.video_mode=9; changed();
+            check(offered()=="1080p120 864p120 720p100 " && stands()=="9 4 3 " && state.controls.at("Field of View").text=="97%",
+                  "Video Mode's 1080p is 1080p120 on a Lite+, its field of view under it");
+            camera.value.video_mode=8; changed();
+            check(offered()=="1080p120 1080p100 864p120 720p100 ","A Lite+ that runs 1080p100 has both");
             std::memset(unit.value.mode_fov,0,sizeof(unit.value.mode_fov));
-            unit.value.features=0x40000; changed();
-            check(offered()=="720p50 720p60 720p100 1080p50 1080p60 1080p100 ","Video Mode adds 720p50 and 1080p50 where the air unit says it has them");
             unit.value.features=0; camera.value.video_mode=5; changed();
-            check(offered()=="720p60 720p100 864p144 1080p60 1080p100 ","Video Mode names the running mode before its feature bit arrives");
+            check(offered()=="1080p100 864p144 720p100 " && state.controls.at("Video Mode").value==5,
+                  "Video Mode names the running size before its feature bit arrives");
+            camera.value.video_mode=7; changed();
+            check(offered()=="1080p100 1080p60 720p100 " && state.controls.at("Video Mode").value==7,"A slower mode running is named as it is, beside its size's fastest");
+            // 50 fps beside a size's fastest, where the air unit has it: picked,
+            // it is there once, and so is another mode that runs.
+            unit.value.features=0x40040; camera.value.video_mode=8; changed();
+            check(offered()=="1080p100 1080p50 864p120 720p100 720p50 " && stands()=="8 6 4 3 0 ","Video Mode lists 50 fps beside each size's fastest");
+            camera.value.video_mode=6; changed();
+            check(offered()=="1080p100 1080p50 864p120 720p100 720p50 " && state.controls.at("Video Mode").value==6,"1080p50 running is listed once");
+            camera.value.video_mode=7; changed();
+            check(offered()=="1080p100 1080p60 1080p50 864p120 720p100 720p50 ","1080p60 running is listed between them");
+            unit.value.modes_said=true; unit.value.video_modes=1u<<0|1u<<1|1u<<2|1u<<3|1u<<6|1u<<7; changed();
+            check(offered()=="1080p60 1080p50 720p100 720p50 ","A P1 Air's list with 50 fps");
+            unit.value.modes_said=false; unit.value.video_modes=0;
             // An air unit that lists its modes (modes=) is offered those, and
             // no other its feature bits would give.
             unit.value.modes_said=true; unit.value.video_modes=1u<<1|1u<<7; unit.value.features=0x40;
             camera.value.video_mode=7; changed();
-            check(offered()=="720p60 1080p60 ","Video Mode offers only the modes the air unit lists");
+            check(offered()=="1080p60 720p60 " && stands()=="7 1 ","Video Mode offers only the modes the air unit lists");
             check(state.controls.at("Video Mode").enabled,"Video Mode is a choice where it lists two");
             auto refused=[&](int mode){
                 try { controls.apply("Video Mode",mode,now); } catch(const std::invalid_argument&) { return camera.calls==0; }
@@ -102,7 +118,7 @@ int main() {
             // 720p60, 720p100 or 1080p100, which it would run as 1080p60, at
             // 90 and at 60.
             unit.value.video_modes=1u<<2|1u<<7; unit.value.features=0x4000; changed();
-            check(offered()=="720p90 1080p60 " && state.controls.at("Video Mode").enabled,
+            check(offered()=="1080p60 720p90 " && stands()=="7 2 " && state.controls.at("Video Mode").enabled,
                   "Video Mode offers a P1 Air its two modes");
             check(refused(1) && refused(3) && refused(8),"A P1 Air is not asked for 720p60, 720p100 or 1080p100");
             check(refused(0) && refused(6),"A P1 Air is not asked for 50 fps");
@@ -110,11 +126,14 @@ int main() {
             // where it says it (fov=): the 720p modes are its centre 1280 columns.
             unit.value.video_modes=1u<<2|1u<<3|1u<<7; unit.value.mode_fov[2]=67; unit.value.mode_fov[3]=67;
             unit.value.mode_fov[7]=100; changed();
-            check(offered()=="720p90 (67%) 720p100 (67%) 1080p60 (100%) ",
-                  "Video Mode names each mode's field of view where the air unit says it");
+            check(offered()=="1080p60 720p100 " && stands()=="7 3 " && state.controls.at("Field of View").text=="100%" &&
+                  !state.controls.at("Field of View").enabled,"Field of View reads the running mode's, where the air unit says it");
+            camera.value.video_mode=3; changed();
+            check(state.controls.at("Field of View").text=="67%","A P1 Air's 720p100 is its centre: 67%");
+            camera.value.video_mode=7;
             std::memset(unit.value.mode_fov,0,sizeof(unit.value.mode_fov));
             unit.value.video_modes=1u<<2|1u<<7; changed();
-            check(offered()=="720p90 1080p60 ","Video Mode names no field of view where none is said");
+            check(offered()=="1080p60 720p90 " && !state.controls.count("Field of View"),"No Field of View where none is said");
             // A P1 Air whose sensor driver has no 720p modes: 1080p60 alone,
             // named, with nothing to pick.
             unit.value.video_modes=1u<<7; unit.value.features=0; changed();
@@ -128,6 +147,39 @@ int main() {
                   "Video Mode names the running mode an unknown list leaves out, and offers no other");
             camera.value.mode_n=0; camera.value.video_mode=0; unit.value.features=0;
             unit.value.modes_said=false; unit.value.video_modes=0; changed();
+        }
+        {
+            // Aspect Ratio: only with an air unit that has 4:3; Video Mode then
+            // lists that shape's sizes, and the row keeps the size where it can.
+            using VM=ReceiverControls::VideoMode;
+            ReceiverControls both(camera,encoder,air,unit,ground,
+                {VM{"1080p60",0,60,"1080p"},VM{"1080p100",0,100,"1080p"},VM{"864p120",0x40,120,"864p"},
+                 VM{"1056p100",air::kFeat4x3,100,"1080p"},VM{"1056p120",air::kFeat4x3,120,"1080p"}});
+            BackendState st=state;
+            auto look=[&]{ ++camera.revision; ++unit.revision; both.update(st,now); };
+            auto modes=[&]{ std::string s; for(const auto& m:st.controls.at("Video Mode").choices) s+=m.label+" "; return s; };
+            unit.value.modes_said=false; unit.value.video_modes=0;
+            camera.value.mode_n=1; camera.value.video_mode=1; unit.value.features=0x40; look();
+            check(!st.controls.count("Aspect Ratio") && modes()=="1080p100 864p120 ","No Aspect Ratio for an air unit without 4:3");
+            unit.value.features=0x40|air::kFeat4x3; unit.value.video_modes=1u<<3|1u<<4; look();
+            check(st.controls.at("Aspect Ratio").value==0 && st.controls.at("Aspect Ratio").enabled &&
+                  modes()=="1080p100 864p120 ","16:9: its own sizes only");
+            const auto calls=camera.calls;
+            both.apply("Aspect Ratio",0,now);
+            check(camera.calls==calls,"The aspect it has: nothing asked");
+            both.apply("Aspect Ratio",1,now);
+            check(camera.calls==calls+1 && camera.last==4,"1080p -> 4:3 at its fastest");
+            camera.value.video_mode=2; look(); both.apply("Aspect Ratio",1,now);
+            check(camera.last==4,"864p, which 4:3 has not here -> its largest");
+            camera.value.video_mode=4; look();
+            unit.value.mode_fov[4]=73; look();
+            check(st.controls.at("Field of View").text=="98%","4:3: the sides it leaves out are not counted");
+            std::memset(unit.value.mode_fov,0,sizeof(unit.value.mode_fov)); look();
+            check(st.controls.at("Aspect Ratio").value==1 && modes()=="1080p120 " && !st.controls.at("Video Mode").enabled,
+                  "4:3 in one size: named, nothing to pick");
+            both.apply("Aspect Ratio",0,now);
+            check(camera.last==1,"4:3 1080p -> 1080p100");
+            camera.value.mode_n=0; camera.value.video_mode=0; unit.value.features=0; unit.value.video_modes=0; controls.update(state,now);
         }
         {
             // Strips: listed only where both ends can (the feature bit), after

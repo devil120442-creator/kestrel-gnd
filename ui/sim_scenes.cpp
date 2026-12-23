@@ -180,7 +180,7 @@ std::vector<Scene> make() {
     }
     {
         // A P1 Air in 720p100, saying each mode's field of view (fov=):
-        // Video Mode, the tab's first row, reads "720p100 (67%)".
+        // Video Mode, the tab's first row, reads "720p100", Field of View under it.
         Scene s = linked("menu_video_fov", "Menu: AIR UNIT > VIDEO, a P1 Air in 720p100 with its field of view");
         s.menu_tab = 0;
         s.p1_fov = true;
@@ -196,6 +196,14 @@ std::vector<Scene> make() {
         Scene s = linked("menu_video_1080p50", "Menu: AIR UNIT > VIDEO, an Ascent Lite+ in 1080p50");
         s.menu_tab = 0;
         s.lite_1080p50 = true;
+        v.push_back(s);
+    }
+    {
+        // The same in 4:3: Aspect Ratio under Video Mode.
+        Scene s = linked("menu_video_4x3", "Menu: AIR UNIT > VIDEO, an Ascent Lite+ in 4:3 at 120, on Aspect Ratio");
+        s.menu_tab = 0;
+        s.menu_row = 1;
+        s.aspect_4x3 = true;
         v.push_back(s);
     }
     {
