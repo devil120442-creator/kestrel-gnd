@@ -71,6 +71,7 @@ void Ar8030Link::clear_air_info() {
         air_modes_said_ = false;
         air_modes_ = 0;
         air_fov_said_ = false;
+        std::memset(air_fov_, 0, sizeof(air_fov_));   // the same list, said again, is news
         model_.update_unit([&](air::UnitState &a) {
             a.modes_said = false; a.video_modes = 0; std::memset(a.mode_fov, 0, sizeof(a.mode_fov));
         });
