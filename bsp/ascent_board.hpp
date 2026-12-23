@@ -1,8 +1,10 @@
 #pragma once
 // Which AR9311 receiver this is, in one place. One runtime serves the
-// Ascent VRX (Gnd485), the Ascent Goggles CX10 (Gnd401) and the
-// SteadyDigital and the HGLRC Draco, and their wiring differs, so the device tree names the
-// board and this is the only code that reads that name: the panel, the
+// Ascent VRX (Gnd485), the Ascent Goggles CX10 (Gnd401), the
+// SteadyDigital and the HGLRC Draco, another the P1 ground units (the
+// VR04 HD and HD Pro goggles, the Nano VRX), and their wiring differs, so
+// the device tree names the board and this is the only code that reads
+// that name: the panel, the
 // screen and the sync code ask here instead of each checking the
 // compatible list (or the model string) for itself. A board with no row
 // here is Unknown, and code reading the facts treats it as it treated a
@@ -15,7 +17,7 @@
 
 namespace bsp {
 
-enum class AscentBoard { Unknown, Gnd485, Gnd401, SteadyDigital, Draco };
+enum class AscentBoard { Unknown, Gnd485, Gnd401, SteadyDigital, Draco, P1Goggle, P1GogglePro };
 
 struct AscentBoardFacts {
     AscentBoard board;
@@ -34,12 +36,18 @@ struct AscentBoardFacts {
 // through a bridge) and sends no EDID ID, so it keeps its profile under
 // a fixed ID. Trimming the VO pixel clock slewed that bridge out of
 // lock - picture gone, link alive - so its clock is never trimmed.
+// The VR04 goggles' panels are fixed the same way (1920x1080 at 60 Hz over
+// DSI, no EDID). The HD's is on the SoC's DSI itself: calibration may try
+// FOLLOW. The HD Pro's is behind a GM8773C bridge, which nobody has seen
+// take a trimmed clock: not trimmed, as the CX10's, until one has.
 inline constexpr AscentBoardFacts kAscentBoards[] = {
     {AscentBoard::Unknown, "unknown", "", "", true},
     {AscentBoard::Gnd485, "gnd485", "caddx,ascent-gnd485", "", true},
     {AscentBoard::Gnd401, "gnd401", "caddx,ascent-f401", "cx10-f401", false},
     {AscentBoard::SteadyDigital, "steadydigital", "skyzone,steadydigital", "", true},
     {AscentBoard::Draco, "draco", "hglrc,draco-vrx", "", true},
+    {AscentBoard::P1Goggle, "p1-goggle", "betafpv,p1-goggle", "vr04-hd", true},
+    {AscentBoard::P1GogglePro, "p1-goggle-pro", "betafpv,p1-goggle-pro", "vr04-hd-pro", false},
 };
 
 constexpr AscentBoardFacts ascent_board_facts(AscentBoard board) {

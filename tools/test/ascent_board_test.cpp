@@ -26,6 +26,10 @@ int main() {
     CHECK(bsp::ascent_board_of(list("caddx,ascent-f401")) == AscentBoard::Gnd401);
     CHECK(bsp::ascent_board_of(list("skyzone,steadydigital")) == AscentBoard::SteadyDigital);
     CHECK(bsp::ascent_board_of(list("hglrc,draco-vrx")) == AscentBoard::Draco);
+    // The Pro's name starts with the HD's: each its own.
+    CHECK(bsp::ascent_board_of(list("betafpv,p1-goggle", "artosyn,proxima-9311")) == AscentBoard::P1Goggle);
+    CHECK(bsp::ascent_board_of(list("betafpv,p1-goggle-pro", "artosyn,proxima-9311")) == AscentBoard::P1GogglePro);
+    CHECK(bsp::ascent_board_of(list("betafpv,p1-nano-vrx", "artosyn,proxima-9311")) == AscentBoard::Unknown);
     // The SoC's own compatibles, and boards with no row, are not a board.
     CHECK(bsp::ascent_board_of(list("artosyn,ar9311")) == AscentBoard::Unknown);
     CHECK(bsp::ascent_board_of("") == AscentBoard::Unknown);
@@ -42,7 +46,13 @@ int main() {
     // and may trim.
     CHECK(std::string(bsp::ascent_board_facts(AscentBoard::Gnd401).fixed_screen_id) == "cx10-f401");
     CHECK(!bsp::ascent_board_facts(AscentBoard::Gnd401).pixel_clock_trim);
-    for (AscentBoard board : {AscentBoard::Unknown, AscentBoard::Gnd485, AscentBoard::SteadyDigital}) {
+    // The VR04 goggles' panels too, each its own ID; only the HD's, with no
+    // bridge before it, may be trimmed.
+    CHECK(std::string(bsp::ascent_board_facts(AscentBoard::P1Goggle).fixed_screen_id) == "vr04-hd");
+    CHECK(bsp::ascent_board_facts(AscentBoard::P1Goggle).pixel_clock_trim);
+    CHECK(std::string(bsp::ascent_board_facts(AscentBoard::P1GogglePro).fixed_screen_id) == "vr04-hd-pro");
+    CHECK(!bsp::ascent_board_facts(AscentBoard::P1GogglePro).pixel_clock_trim);
+    for (AscentBoard board : {AscentBoard::Unknown, AscentBoard::Gnd485, AscentBoard::SteadyDigital, AscentBoard::Draco}) {
         CHECK(std::string(bsp::ascent_board_facts(board).fixed_screen_id).empty());
         CHECK(bsp::ascent_board_facts(board).pixel_clock_trim);
     }

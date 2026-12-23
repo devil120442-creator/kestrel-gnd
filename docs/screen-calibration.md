@@ -98,6 +98,16 @@ Mode then offers every mode seen, the unlisted ones included (the screen is
 allowed them at start), and hides listed ones that were not seen; Screen Mode
 itself stays as it was. Arming stops it, nothing saved.
 
+### Goggles with a built-in panel
+
+The Ascent Goggles CX10 and the VR04 HD and HD Pro have one fixed panel,
+1920x1080 at 60 Hz, that sends no EDID ID. The board gives it a fixed one
+(bsp/ascent_board.hpp), so its calibration and Refresh Sync choice are kept
+like any screen's; the one mode it takes is the one step. FOLLOW is tried on
+the VR04 HD, whose panel is on the DSI itself. On the CX10 and the HD Pro the
+panel is behind a bridge: the CX10's loses lock when the pixel clock moves,
+the HD Pro's is not tested, so there FOLLOW is not offered and AUTO is LEAD.
+
 ## Back held 8 s: a screen that shows nothing
 
 On every receiver with an HDMI output, Back held 8 s on the front panel sends
