@@ -10,7 +10,9 @@ namespace sky {
 // wire and what the menu matches against, but the Ascents run it at 100.
 // 720p90 is the P1 Air's (its info's 720p90=1), asked for at 90: it has no
 // 720p at 120. 864p120 is kestrel-air's (its 864p120 feature): the camera's
-// 1536x864 window at a real 120 fps. An entry is matched by its size and rate,
+// 1536x864 window at a real 120 fps. 1080p120 is the Lite+'s (its info's
+// 1080p120=1): its OS02K10's 1856x1044 window, 97% of the width, sent as it
+// is at a real 120 - 1920x1080 at 120 stays 1080p100, as stock. An entry is matched by its size and rate,
 // never stored by its place: one can go anywhere.
 const VideoMode kFpvModes[] = {
     { "720p60",   1280,  720,  60 },
@@ -20,6 +22,7 @@ const VideoMode kFpvModes[] = {
     { "864p144",  1536,  864, 144, 0x100 },   // the Lite+'s OS02K10 window, for 144 Hz screens
     { "1080p60",  1920, 1080,  60 },
     { "1080p100", 1920, 1080, 120 },
+    { "1080p120", 1856, 1044, 120, 0x20000 },   // Ar8030Link::kAirFeat1080p120
 };
 const int kFpvModeCount = (int)(sizeof(kFpvModes) / sizeof(kFpvModes[0]));
 

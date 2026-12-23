@@ -54,6 +54,10 @@ inline VtxLine vtx_line(int freq_mhz, int bw_step, const std::string& power, boo
 // (0: not known; "11.2/44.9Mbps" is the headroom); latency_ms < 0 not known,
 // or each slice's top first when there are two or more ("23|27ms"); height 0
 // no picture, fps its measured rate (snapped to a camera's).
+// A picture's height as its video mode is named: 1080p120 is 1044 lines
+// (sky::kFpvModes), and a decoder may round 1080 up to 1088.
+inline int mode_lines(int height) { return height == 1044 || height == 1048 || height == 1088 ? 1080 : height; }
+// The line itself.
 inline std::string rate_line(float video_mbps, float link_mbps, float latency_ms, const float* slice_ms, int slices,
                              int height, int fps) {
     char rate[32] = "--", lat[48] = "--", mode[24] = "--";
@@ -66,8 +70,8 @@ inline std::string rate_line(float video_mbps, float link_mbps, float latency_ms
         std::snprintf(lat + o, sizeof(lat) - size_t(o), "ms");
     } else if (latency_ms >= 0) std::snprintf(lat, sizeof(lat), "%.0fms", latency_ms);
     const int f = canopy::snapped_fps(fps);
-    if (height > 0 && f > 0) std::snprintf(mode, sizeof(mode), "%dp%d", height, f);
-    else if (height > 0) std::snprintf(mode, sizeof(mode), "%dp", height);
+    if (height > 0 && f > 0) std::snprintf(mode, sizeof(mode), "%dp%d", mode_lines(height), f);
+    else if (height > 0) std::snprintf(mode, sizeof(mode), "%dp", mode_lines(height));
     return std::string(rate) + " \xE2\x80\xA2 " + lat + " \xE2\x80\xA2 " + mode;
 }
 } // namespace kestrel_ui

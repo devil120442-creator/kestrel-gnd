@@ -242,7 +242,7 @@ void OSD::prefs_take(const kestrel_ui::UiPreferences& p) {
 // The VIDEO tab's rows (ui/menu_rows.hpp): each where both ends can have it,
 // Scene not where the air unit does not apply it (the P1 Air).
 kestrel_ui::VideoCaps OSD::video_caps() const {
-    const uint16_t feat = air_feat_.load();
+    const uint32_t feat = air_feat_.load();
     kestrel_ui::VideoCaps caps;
     caps.strips = feat & kAirStripsFeat;
     caps.max_exposure = feat & kAirMaxExpFeat;

@@ -45,6 +45,18 @@ int main() {
         for (int i = 0; i < sky::kFpvModeCount; i++) CHECK(g[i] == (i == index_of("1080p100") ? 80 : 0));
         CHECK(sky::fov_of("").size() == (size_t)sky::kFpvModeCount);
     }
+    // 1080p120: the Lite+'s 1856x1044, not stock's 1920x1080 at 120; a bit
+    // past the low sixteen, kept whole through to the row.
+    {
+        const int m = index_of("1080p120");
+        CHECK(m >= 0 && sky::kFpvModes[m].need == 0x20000);
+        CHECK(sky::modes_of("1920x1080@120") == bit("1080p100") && sky::modes_of("1856x1044@120") == bit("1080p120"));
+        CHECK(sky::fov_of("1856x1044@120:97")[m] == 97);
+        CHECK(!air::video_mode_offered(false, 0, 0xffff, m, sky::kFpvModes[m].need));
+        CHECK(air::video_mode_offered(false, 0, 0x20000, m, sky::kFpvModes[m].need));
+        CHECK(sky::kFpvModes[sky::default_fpv_mode_index()].need == 0);
+    }
+
     // 720p90 is asked for at 90, on the wire as in the list.
     const int m90 = index_of("720p90");
     CHECK(m90 >= 0 && sky::kFpvModes[m90].w == 1280 && sky::kFpvModes[m90].h == 720 &&
@@ -64,7 +76,7 @@ int main() {
     // the feature bits; the modes the features give where there is none.
     const int m864 = index_of("864p120"), m1080 = index_of("1080p60"), m100 = index_of("1080p100");
     const int m720 = index_of("720p100");
-    const uint16_t need864 = sky::kFpvModes[m864].need, need90 = sky::kFpvModes[m90].need;
+    const uint32_t need864 = sky::kFpvModes[m864].need, need90 = sky::kFpvModes[m90].need;
     CHECK(air::video_mode_offered(true, bit("1080p60"), 0, m1080, 0));
     CHECK(!air::video_mode_offered(true, bit("1080p60"), 0, m100, 0));
     CHECK(!air::video_mode_offered(true, bit("1080p60"), need864, m864, need864));

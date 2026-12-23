@@ -365,6 +365,8 @@ int main() {
                   "rate: video/link, latency, mode at the snapped rate");
             const float slices[] = {23, 27};
             check(rate_line(8, 0, 25, slices, 2, 720, 0) == "8.0Mbps" + dot + "23|27ms" + dot + "720p", "rate: each slice's latency");
+            check(rate_line(26, 44.9f, 23, nullptr, 0, 1044, 120) == "26.0/44.9Mbps" + dot + "23ms" + dot + "1080p120",
+                  "rate: 1044 lines is 1080p120, as the menu names it");
             check(rate_line(0, 0, -1, nullptr, 0, 0, 0) == "--" + dot + "--" + dot + "--", "rate: nothing known");
         }
         // The idle screen and the bind words, as every receiver says them (ui/idle_screen.hpp).

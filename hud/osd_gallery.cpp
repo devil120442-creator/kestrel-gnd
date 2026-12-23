@@ -15,6 +15,7 @@
 #include "dvr/dvr_library.hpp"
 #include "ui/hud_theme.hpp"
 #include "ui/gallery_stats.hpp"
+#include "ui/right_panel_text.hpp"
 #include "hud/osd_detail.hpp"
 #include "platform/platform.hpp"
 #include "system/gnd/radio.hpp"
@@ -1532,7 +1533,7 @@ bool OSD::render_gallery(int W, int H) {
             const uint32_t vh = osd_vars.video_height;
             if (live_pic && vh) {
                 char mode[16];
-                snprintf(mode, sizeof(mode), "%up", vh == 1088 ? 1080u : vh);
+                snprintf(mode, sizeof(mode), "%up", (unsigned)kestrel_ui::mode_lines((int)vh));
                 const float fp = 8 * m, w = text_width(mode, fp) + fp;
                 pill(mode, pip.x + pip.w * 0.5f - 4 * m - w, pip.y - pip.h * 0.5f + 4 * m, fp, quiet, 0.95f, ground, A);
             }

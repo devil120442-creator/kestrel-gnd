@@ -49,7 +49,7 @@ int main() {
         Camera camera; Encoder encoder; Air air; Unit unit; Ground ground;
         ReceiverControls controls(camera,encoder,air,unit,ground,
                                   {{"720p60",0},{"720p90",0x4000},{"720p100",0},{"864p120",0x40},{"864p144",0x100},
-                                   {"1080p60",0},{"1080p100",0}});
+                                   {"1080p60",0},{"1080p100",0},{"1080p120",0x20000}});
         Model model; Controller controller(model); auto& state=model.backend;
         const auto now=monotonic_us();
         state.service.connected=true;
@@ -79,6 +79,10 @@ int main() {
             check(offered()=="720p60 720p100 864p120 1080p60 1080p100 ","Video Mode adds the modes the air unit's features give");
             unit.value.features=0x4000; changed();
             check(offered()=="720p60 720p90 720p100 1080p60 1080p100 ","Video Mode adds 720p90 where the air unit says it has it");
+            unit.value.features=0x20040; unit.value.mode_fov[7]=97; changed();
+            check(offered()=="720p60 720p100 864p120 1080p60 1080p100 1080p120 (97%) ",
+                  "Video Mode adds 1080p120 and its field of view on a Lite+");
+            std::memset(unit.value.mode_fov,0,sizeof(unit.value.mode_fov));
             unit.value.features=0; camera.value.video_mode=4; changed();
             check(offered()=="720p60 720p100 864p144 1080p60 1080p100 ","Video Mode names the running mode before its feature bit arrives");
             // An air unit that lists its modes (modes=) is offered those, and

@@ -24,7 +24,7 @@ struct Info {
     uint8_t feat = 0;
     // What it has beyond those bits, as it shows it: kAirFeat864p144
     // (its info), kAirSaidFrameClock, kAirSaidSensorTiming.
-    uint16_t said = 0;
+    uint32_t said = 0;
     // kestrel-air's info (0x50): its "key=value" lines, as many as fit (keys
     // to 15 characters, values to 63).
     static constexpr int kMaxKv = 24;
@@ -33,7 +33,7 @@ struct Info {
     Kv kv[kMaxKv] = {};
     // What it has on, by name (Radio Clock, Frame Clock...): its feature bits
     // and what it said, as the radio names them.
-    static constexpr int kMaxCaps = 12;
+    static constexpr int kMaxCaps = 17;
     int caps_n = 0;
     char caps[kMaxCaps][24] = {};
     std::string get(const char *k) const {
@@ -77,14 +77,14 @@ inline uint16_t cam_settings_of(const std::string &list) {
 // (sky::VideoMode), is one the air unit runs: one its info lists where it lists
 // them (UnitState::modes_said, video_modes), else one its features give - stock
 // and any air unit those needing none, kestrel-air those its bits say.
-inline bool video_mode_offered(bool modes_said, uint32_t modes, uint16_t features, int i, uint16_t need) {
+inline bool video_mode_offered(bool modes_said, uint32_t modes, uint32_t features, int i, uint32_t need) {
     if (modes_said) return i >= 0 && i < 32 && (modes >> i & 1);
     return (need & ~features) == 0;
 }
 
 struct UnitState {
     Info info;
-    uint16_t features = 0;     // kestrel-air's feature bits and its info's (0: none or stock)
+    uint32_t features = 0;     // kestrel-air's feature bits and its info's (0: none or stock)
     uint16_t cam_settings = kCamAll;   // the camera rows it applies (CamSetting)
     // The Video Mode list's modes it runs, bit i for the list's mode i
     // (sky::kFpvModes), where its info lists them (modes=, the P1 Air).

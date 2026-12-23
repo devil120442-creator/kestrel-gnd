@@ -22,7 +22,7 @@ void OSD::ui_update(uint64_t now) {
     if (!ui_rc_ || ui_rc_modes_ != video_mode_names.size()) {
         std::vector<kestrel_ui::ReceiverControls::VideoMode> modes;
         for (size_t k = 0; k < video_mode_names.size(); k++)
-            modes.push_back({video_mode_names[k], k < video_mode_needs.size() ? video_mode_needs[k] : (uint16_t)0});
+            modes.push_back({video_mode_names[k], k < video_mode_needs.size() ? video_mode_needs[k] : 0u});
         ui_rc_ = std::make_unique<kestrel_ui::ReceiverControls>(parts_.camera, parts_.encoder, parts_.air_radio,
                                                                 parts_.air_unit, parts_.radio, modes);
         ui_rc_->stock_bandwidth = true;   // this radio takes 20 or 40 MHz on stock firmware

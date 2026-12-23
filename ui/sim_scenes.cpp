@@ -187,6 +187,12 @@ std::vector<Scene> make() {
         v.push_back(s);
     }
     {
+        Scene s = linked("menu_video_1080p120", "Menu: AIR UNIT > VIDEO, an Ascent Lite+ in 1080p120");
+        s.menu_tab = 0;
+        s.lite_1080p120 = true;
+        v.push_back(s);
+    }
+    {
         // The picker, before a tab: the picked blade's name in the accent.
         Scene s = linked("menu_pick_ground", "Menu: the picker, GOGGLE picked");
         s.menu_pick = 0;

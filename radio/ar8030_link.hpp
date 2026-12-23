@@ -76,6 +76,9 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
             strip_joiner_ = std::move(join);
         }
         bool strips_supported() const { return strip_decoder_ && strip_joiner_; }
+        // This receiver decodes and shows 1856x1044 at 120 fps: 1080p120 is
+        // offered where the air unit has it. Before it runs.
+        void set_shows_1080p120(bool on) { shows_1080p120_ = on; }
         // A STREAM recording made from the joined strips (dvr/strips_recording):
         // while available() says it can be, REC asks the air unit for nothing
         // and the picture goes on as it was. sei: the strips' suffix SEI (the
@@ -93,6 +96,7 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
 
     private:
         bool native_sdio_;
+        bool shows_1080p120_ = false;
         std::string pairing_file_;
         // Every air unit this receiver was paired with (radio/native_pairing.hpp):
         // a native receiver's own list, the last linked first; the VRX Pro's,
@@ -226,8 +230,8 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         void restart_with(const Setting<int>& setting, int value, const char* why);
         // kestrel-air's capabilities, named for the INFO tab, by the feature bit
         // (or AirInfo::said bit) that says the air unit has it on.
-        struct AirCap { uint16_t bit; const char *key; const char *name; };
-        static const AirCap kAirCaps[16];
+        struct AirCap { uint32_t bit; const char *key; const char *name; };
+        static const AirCap kAirCaps[17];
         // What the air unit has on, by name: its feature bits and what it said.
         static std::vector<std::string> cap_names(const AirInfo &a);
         int air_floor_us;       // fastest capture -> first slice (air_floor_ms), see air_delay_for
@@ -605,18 +609,22 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         // Video Mode row offers it (asked for at 90: sky::kFpvModes).
         static constexpr uint16_t kAirFeat720p90 = 0x4000;
         // ... and antiflicker=1: it takes VIDEO > Anti-Flicker (sky 0x45) while
-        // it runs. The last bit of the sixteen free.
+        // it runs. The last of the low sixteen bits.
         static constexpr uint16_t kAirFeatAntiFlicker = 0x8000;
-        static constexpr uint16_t kAirInfoFeats = kAirFeat864p144 | kAirFeatPwr400 | kAirFeatMaxExp |
-                                                  kAirFeatStrips | kAirFeat720p90 | kAirFeatAntiFlicker;
+        // ... and 1080p120=1: 1856x1044 at 120 fps (the Lite+), on a receiver
+        // that shows it (set_shows_1080p120). 0x10000: a 4:3 picture's.
+        static constexpr uint32_t kAirFeat1080p120 = 0x20000;
+        static constexpr uint32_t kAirInfoFeats = kAirFeat864p144 | kAirFeatPwr400 | kAirFeatMaxExp |
+                                                  kAirFeatStrips | kAirFeat720p90 | kAirFeatAntiFlicker |
+                                                  kAirFeat1080p120;
         // No feature bits, only AirInfo::said, for the INFO tab: its frame
         // (KA_MSG_FRAME) came, and its info says the sensor's readout.
         static constexpr uint16_t kAirSaidFrameClock = 0x200;
         static constexpr uint16_t kAirSaidSensorTiming = 0x400;
         // Atomic: reset with the info by the link-down event too (ar_libre's thread).
-        std::atomic<uint16_t> air_info_feat_{0};   // those bits, from its info (reset with the info)
+        std::atomic<uint32_t> air_info_feat_{0};   // those bits, from its info (reset with the info)
         // Its info says camlock=F (DISPLAY > Refresh Sync LEAD, sky 0x46): a
-        // flag of its own, the sixteen feature bits being taken.
+        // flag of its own: no mode or row is listed by it.
         std::atomic<bool> air_camlock_{false};
         std::atomic<bool> air_info_seen_{false};   // its info has come since the link came up
         uint16_t air_cam_ = air::kCamAll;           // its info's cam= (UnitState::cam_settings)

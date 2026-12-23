@@ -253,7 +253,7 @@ int main(int argc, char **argv)
         // ArtLynk air unit's, and start on whatever --ar8030-mode asked for
         // (falling back to the mode stock boots into).
         std::vector<std::string> names;
-        std::vector<uint16_t> needs;
+        std::vector<uint32_t> needs;
         int cur = sky::default_fpv_mode_index();
         for (int i = 0; i < sky::kFpvModeCount; i++) {
             names.push_back(sky::kFpvModes[i].name);

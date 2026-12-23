@@ -37,6 +37,11 @@ void run_hd(radio::Model& model, const Ar8030Config& cfg, Settings& settings,
         auto link = std::make_shared<Ar8030Link>(model, cfg, settings, codec, vdec, &hd_stop, "127.0.0.1", 50000,
                                                  slot, port);
         if (strip_decoder && strip_joiner) link->set_strips(strip_decoder, strip_joiner);
+        // Seen on the VRX Pro (2026-12-22, 10 minutes, no decode error). The
+        // AR9311 receivers (app/ascent_main.cpp) do not ask for it: their
+        // decoder at 12% more than 1080p100, and a picture whose chroma rows
+        // are not a multiple of 64 bytes, are untried.
+        link->set_shows_1080p120(true);
         // What reads it besides the HUD (which watched its parts when it was
         // made): the air unit's IMU samples, and the recording, a video sink -
         // each on a thread of its own.

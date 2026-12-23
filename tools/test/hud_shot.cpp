@@ -393,7 +393,7 @@ int main(int argc, char** argv) {
     // The camera's modes, as main() gives them (the VIDEO tab).
     {
         std::vector<std::string> names;
-        std::vector<uint16_t> needs;
+        std::vector<uint32_t> needs;
         for (int i = 0; i < sky::kFpvModeCount; i++) {
             names.push_back(sky::kFpvModes[i].name);
             needs.push_back(sky::kFpvModes[i].need);
@@ -483,8 +483,10 @@ int main(int argc, char** argv) {
                 r.air.vtx_cpu_c = s.vtx_c;
                 r.air.vtx_camera_hot = known && s.camera_hot;
                 r.air.low_power = s.standby;
-                if (!was || was->p1_fov != s.p1_fov) {
+                if (!was || was->p1_fov != s.p1_fov || was->lite_1080p120 != s.lite_1080p120) {
                     sim_p1_fov(r.camera.s, r.air, s.p1_fov);
+                    r.air.features = 0;
+                    if (s.lite_1080p120) sim_lite_1080p120(r.camera.s, r.air);
                     r.camera.publish();
                 }
                 r.video_on = pictures;
