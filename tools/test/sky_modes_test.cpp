@@ -131,6 +131,13 @@ int main() {
     // A P1 Air, which lists all of its modes.
     const uint32_t p143 = sky::modes_of("1920x1080@60,1280x720@60,1280x720@90,1280x720@120,1408x1056@60,960x720@60,960x720@90,960x720@100");
     CHECK(go(m1080, true, p143, 0) == s60 && go(m90, true, p143, 0) == u100 && go(u60, true, p143, 0) == index_of("720p100"));
+    // 50 and 60 too (a later OS02K10 driver): listed, each by its rate, and
+    // Aspect Ratio still goes to the size's fastest.
+    const uint32_t lp50 = lite_plus | sky::modes_of("1408x1056@60,960x720@60,1408x1056@50,960x720@50");
+    const int s50 = index_of("4:3 1056p50"), u50 = index_of("4:3 720p50");
+    CHECK(lp50 == (lite_plus | 1u << s60 | 1u << u60 | 1u << s50 | 1u << u50));
+    CHECK(list[s50].fps == 50 && list[s50].size == "1080p" && list[u50].size == "720p" && list[u50].is_4x3());
+    CHECK(go(m100, false, lp50, f) == s120 && go(m720, false, lp50, f) == u120);
     // A size 4:3 has not (a GT Pro asked for 864p): the largest. No 4:3: none.
     CHECK(go(m864, false, sky::modes_of("1408x1056@60,960x720@60"), f) == s60);
     CHECK(go(m100, false, 0, 0) == -1);

@@ -30,11 +30,13 @@ const VideoMode kFpvModes[] = {
     // 4:3 (VIDEO > Aspect Ratio), those a kestrel-air's info lists (4x3=): the
     // middle of the camera's picture, at the rate asked for. 1056 rows are the
     // menu's 1080p.
+    { "4:3 720p50",   960,  720,  50, air::kFeat4x3 },
     { "4:3 720p60",   960,  720,  60, air::kFeat4x3 },
     { "4:3 720p90",   960,  720,  90, air::kFeat4x3 },
     { "4:3 720p100",  960,  720, 100, air::kFeat4x3 },
     { "4:3 720p120",  960,  720, 120, air::kFeat4x3 },
     { "4:3 864p120",  1152, 864, 120, air::kFeat4x3 },
+    { "4:3 1056p50",  1408, 1056, 50, air::kFeat4x3 },
     { "4:3 1056p60",  1408, 1056, 60, air::kFeat4x3 },
     { "4:3 1056p100", 1408, 1056, 100, air::kFeat4x3 },
     { "4:3 1056p120", 1408, 1056, 120, air::kFeat4x3 },
