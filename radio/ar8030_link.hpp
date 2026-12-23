@@ -607,7 +607,7 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         // ... and antiflicker=1: it takes VIDEO > Anti-Flicker (sky 0x45) while
         // it runs. The last of the low sixteen bits.
         static constexpr uint16_t kAirFeatAntiFlicker = 0x8000;
-        // ... and 4x3=1: a 4:3 live view (VIDEO > Aspect Ratio).
+        // ... and 4x3=: its 4:3 live views (VIDEO > Aspect Ratio).
         static constexpr uint32_t kAirFeat4x3 = air::kFeat4x3;
         static constexpr uint16_t kAirInfoFeats = kAirFeat864p144 | kAirFeatPwr400 | kAirFeatMaxExp |
                                                   kAirFeatStrips | kAirFeat720p90 | kAirFeatAntiFlicker;

@@ -8,6 +8,7 @@
 // sim_<picture>.pam each (ui/sim_scenes.hpp's pictures()).
 #include "app/ascent_controls.hpp"
 #include "tools/test/fake_parts.hpp"
+#include "radio/ar8030_sky.hpp"
 #include "ui/format_card_flow.hpp"
 #include "ui/usb_storage_flow.hpp"
 #include "ui/sim_scenes.hpp"
@@ -74,10 +75,7 @@ int main(int argc, char** argv) {
         fake_parts::FakeUnit unit; fake_parts::FakeRadio radio;
         radio.s.rf_caps = gnd::RF_CAP_POWER | gnd::RF_CAP_MCS | gnd::RF_CAP_BW | gnd::RF_CAP_CHAN;
         radio.s.max_bw_mhz = 40;   // a receiver's own default (bsp.hpp), as the radio reports it
-        // The mode list as sky::kFpvModes (the VRX Pro sim's), by name and need.
-        ascent::Controls controls(camera, encoder, air_radio, unit, radio,
-                                  {{"720p60",0},{"720p90",0x4000},{"720p100",0},{"864p120",0x40},{"864p144",0x100},
-                                   {"1080p60",0},{"1080p100",0},{"1056p100",air::kFeat4x3},{"1056p120",air::kFeat4x3}});
+        ascent::Controls controls(camera, encoder, air_radio, unit, radio, sky::menu_modes());
         ascent::Controls::menu_caps(model, true);
         controller.apply_receiver = [&](const std::string& id, int value) { return controls.apply(id, value, model, now); };
         FormatCardFlow<SimCard> format_card;

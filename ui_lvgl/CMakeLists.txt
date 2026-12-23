@@ -49,6 +49,7 @@ target_link_libraries(kestrel-ui-shot PRIVATE kg_lvgl_view)
 # The UI simulator's AR9311 half (tools/ui_sim.sh): the scenes, with the
 # app's menu controls on fake radio parts.
 add_executable(kestrel-ui-sim "${PROJECT_SOURCE_DIR}/tools/test/ui_sim_lvgl.cpp"
+               "${PROJECT_SOURCE_DIR}/radio/ar8030_sky.cpp"
                               "${PROJECT_SOURCE_DIR}/app/ascent_controls.cpp")
 target_link_libraries(kestrel-ui-sim PRIVATE kg_lvgl_view)
 if(KESTREL_TESTS)

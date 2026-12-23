@@ -81,17 +81,21 @@ void Ar8030Link::check_air_modes() {
     // Not before it has said what it is (its info can come first).
     if (!air_ver_seen_) return;
     const uint32_t have = air_kestrel_ ? air_feat_ | air_info_feat_ : 0;
-    // Its header's bits, and once its info came those too; the stock app, which
-    // sends none, has no 4:3 picture.
-    const uint32_t known = air_info_seen_ ? 0xffffffff : 0x00ff | (air_kestrel_ ? 0 : kAirFeat4x3);
+    // Its header's bits, and once its info came those too.
+    const uint32_t known = air_info_seen_ ? 0xffffffff : 0x00ff;
     // The modes its info lists, where it lists them (modes=): it runs no other.
     const bool said = air_modes_said_;
     const uint32_t modes = air_modes_;
     for (int i = 0; i < sky::kFpvModeCount; i++) {
         const sky::VideoMode &m = sky::kFpvModes[i];
         if (m.w != sky_cfg.ch0_w || m.h != sky_cfg.ch0_h || m.fps != sky_cfg.ch0_fps) continue;
-        if (said ? (modes >> i & 1) : !(m.need & known & ~have)) break;
-        const int d = said ? sky::fallback_mode_index(modes, m.w, m.h) : sky::default_fpv_mode_index();
+        // A 4:3 one only where its info lists it, once that has come; the stock
+        // app, which sends none, has no 4:3 picture.
+        const bool four_three = m.need & kAirFeat4x3;
+        if (four_three ? (modes >> i & 1) || (air_kestrel_ && !air_info_seen_)
+                       : said ? (modes >> i & 1) : !(m.need & known & ~have)) break;
+        int d = said || four_three ? sky::fallback_mode_index(modes, m.w, m.h) : sky::default_fpv_mode_index();
+        if (d < 0 && !said) d = sky::default_fpv_mode_index();
         if (d < 0) break;
         printf("ar8030: the air unit has no %s: asking for %s\n", m.name, sky::kFpvModes[d].name);
         model_.update_camera([&](air::CameraState& c) { c.video_mode = d; c.mode_n++; });
@@ -1104,20 +1108,28 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
     // The modes it runs, where its info lists them (modes=, the P1 Air): the
     // Video Mode row offers only those, and a stored one it lacks is asked
     // again as one of them (check_air_modes, below).
-    bool modes_changed = false;
+    bool modes_changed = false, has_4x3 = false;
     {
         bool said = false;
         std::string list;
         for (const auto &e : kv)
             if (e.first == "modes") { said = true; list = e.second; }
-        const uint32_t modes = said ? sky::modes_of(list) : 0;
+        // Its 4:3 modes, listed apart (4x3=) whether it lists the others or not.
+        std::string list43;
+        for (const auto &e : kv)
+            if (e.first == "4x3") list43 = e.second;
+        uint32_t of43 = 0;
+        for (int i = 0; i < sky::kFpvModeCount; i++)
+            if (sky::kFpvModes[i].need & kAirFeat4x3) of43 |= 1u << i;
+        has_4x3 = sky::modes_of(list43) & of43;
+        const uint32_t modes = (said ? sky::modes_of(list) & ~of43 : 0) | (sky::modes_of(list43) & of43);
         if (said != air_modes_said_ || modes != air_modes_) {
             air_modes_said_ = said;
             air_modes_ = modes;
             modes_changed = true;
             model_.update_unit([&](air::UnitState &a) { a.modes_said = said; a.video_modes = modes; });
-            printf("ar8030: the air unit's video modes: %s\n",
-                   said ? list.c_str() : "those its features give");
+            printf("ar8030: the air unit's video modes: %s, 4:3 %s\n",
+                   said ? list.c_str() : "those its features give", has_4x3 ? list43.c_str() : "none");
         }
     }
     // Each mode's field of view (fov=): the Video Mode row shows it by the name.
@@ -1139,11 +1151,10 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
     // Mode row offers them, and a stored one it lacks goes back to the default.
     {
         static_assert(kAirFeatStrips == air::kFeatStrips, "the canopy menu lists Strips by this bit");
-        uint32_t xf = 0;
+        uint32_t xf = has_4x3 ? kAirFeat4x3 : 0;
         uint32_t camlock_mfps = 0;
         for (const auto &e : kv) {
             if (e.first == "864p144" && e.second == "1") xf |= kAirFeat864p144;
-            if (e.first == "4x3" && e.second == "1") xf |= kAirFeat4x3;
             if (e.first == "720p90" && e.second == "1") xf |= kAirFeat720p90;
             if (e.first == "pwr400" && e.second == "1") xf |= kAirFeatPwr400;
             if (e.first == "maxexp" && e.second == "1") xf |= kAirFeatMaxExp;

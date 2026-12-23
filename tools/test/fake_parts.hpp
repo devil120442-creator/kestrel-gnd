@@ -45,15 +45,16 @@ inline void sim_p1_fov(air::CameraState& c, air::UnitState& u, bool on) {
     c.mode_n = on ? 1 : 0;
     c.video_mode = on ? 2 : -1;
 }
-// An Ascent Lite+ with 4:3 (its info's 4x3=1), running 1056p120 (8).
+// An Ascent Lite+ with 4:3 (its info's 4x3=), running 1056p120 (14): 720p120
+// is 10, 864p120 11, 1056p100 13.
 inline void sim_4x3(air::CameraState& c, air::UnitState& u, bool on) {
     u.features = on ? air::kFeat4x3 | 0x40 : 0;
     u.modes_said = false;
-    u.video_modes = 0;
+    u.video_modes = on ? 1u << 10 | 1u << 11 | 1u << 13 | 1u << 14 : 0;
     std::memset(u.mode_fov, 0, sizeof(u.mode_fov));
-    if (on) { u.mode_fov[7] = u.mode_fov[8] = 73; }
+    if (on) { u.mode_fov[10] = u.mode_fov[11] = u.mode_fov[13] = u.mode_fov[14] = 73; }
     c.mode_n = on ? 1 : 0;
-    c.video_mode = on ? 8 : -1;
+    c.video_mode = on ? 14 : -1;
 }
 struct FakeCamera : Fake<air::Camera> {
     Ticket set(air::CameraField, int v) override { return ask(v); }
