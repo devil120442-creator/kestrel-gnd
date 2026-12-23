@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <linux/dma-buf.h>
 #include <linux/dma-heap.h>
 
 #include "hal/picture.hpp"
@@ -96,9 +97,16 @@ bool RgaCompositor::ensure_scratch() {
     return false;
 }
 
-// Black: what the screen shows where no plane is.
+// Black: what the screen shows where no plane is. Between the two syncs, because
+// the VRX Pro's kernel has only cached heaps under the names above: black still
+// in the CPU's cache went out over a picture RGA had put in since, as short
+// black dashes in the recording.
 void RgaCompositor::clear_scratch() {
+    struct dma_buf_sync sync = { DMA_BUF_SYNC_START | DMA_BUF_SYNC_WRITE };
+    ioctl(scratch_fd_, DMA_BUF_IOCTL_SYNC, &sync);
     memset(scratch_map_, 0, (size_t)w_ * h_ * 3);
+    sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_WRITE;
+    ioctl(scratch_fd_, DMA_BUF_IOCTL_SYNC, &sync);
 }
 
 bool RgaCompositor::compose(const ScreenPair& pair, int osd_fd, uint32_t osd_stride, int enc_idx,
