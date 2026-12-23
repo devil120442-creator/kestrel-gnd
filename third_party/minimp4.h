@@ -503,6 +503,15 @@ int MP4E_clear_parameter_sets(MP4E_mux_t *mux, int track_id);
 int MP4E_set_video_size(MP4E_mux_t *mux, int track_id, int width, int height);
 
 /**
+*   fpvOS: the size a player shows the video track at (its track header's),
+*   where that is another shape than its pictures' (their pixels not square).
+*   0, 0: the pictures' own. Before its first sample.
+*
+*   return error code MP4E_STATUS_*
+*/
+int MP4E_set_display_size(MP4E_mux_t *mux, int track_id, int width, int height);
+
+/**
 *   Set or replace ASCII test comment for the file. Set comment to NULL to remove comment.
 *
 *   return error code MP4E_STATUS_*
@@ -795,6 +804,7 @@ typedef struct
     uint64_t frag_time;     // decode time of the track's next fragment: the end of its last sample
     int frag_pending;       // pending_sample holds a sample (and continuations) not written yet
     int frag_duration, frag_kind;
+    int display_width, display_height;  // fpvOS: MP4E_set_display_size
     /* fpvOS: e_meta tracks (MP4E_add_meta_track) */
     uint32_t sample_entry;  // 'gpmd', 'mett'
     char *mime;             // mett's mime_format
@@ -1077,6 +1087,16 @@ int MP4E_set_video_size(MP4E_mux_t *mux, int track_id, int width, int height)
         return MP4E_STATUS_BAD_ARGUMENTS;
     tr->info.u.v.width = width;
     tr->info.u.v.height = height;
+    return MP4E_STATUS_OK;
+}
+
+int MP4E_set_display_size(MP4E_mux_t *mux, int track_id, int width, int height)
+{
+    track_t* tr = ((track_t*)mux->tracks.data) + track_id;
+    if (tr->info.track_media_kind != e_video || width < 0 || height < 0 || !width != !height)
+        return MP4E_STATUS_BAD_ARGUMENTS;
+    tr->display_width = width;
+    tr->display_height = height;
     return MP4E_STATUS_OK;
 }
 
@@ -1894,8 +1914,8 @@ static int mp4e_flush_index(MP4E_mux_t *mux)
                 WRITE_4(0); // height
             } else
             {
-                WRITE_4(tr->info.u.v.width*0x10000);  // width
-                WRITE_4(tr->info.u.v.height*0x10000); // height
+                WRITE_4((tr->display_width ? tr->display_width : tr->info.u.v.width)*0x10000);    // width
+                WRITE_4((tr->display_width ? tr->display_height : tr->info.u.v.height)*0x10000);  // height
             }
             END_ATOM;
 
