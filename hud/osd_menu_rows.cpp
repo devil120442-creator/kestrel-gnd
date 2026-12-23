@@ -217,6 +217,7 @@ kestrel_ui::AnalogCaps OSD::analog_caps() const {
     caps.on = analog_on();
     caps.hold_antenna = analog_.can_hold_antenna;
     caps.diversity = analog_.can_diversity;
+    caps.fusion = analog_.can_fusion;
     caps.hue = !(analog_.pal && analog_.locked);
     return caps;
 }

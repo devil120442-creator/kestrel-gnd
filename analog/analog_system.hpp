@@ -33,6 +33,12 @@ struct SystemPaths {
     // fast decoder: about a fifth of the CPU path's CPU time), in firmware_dir
     // where installed: preferred to image (radio_image).
     std::string image_dma = "analogascention-dmadiv.img";
+    // RADIO > Antennas FUSION: the DMA image with the two-antenna pair stream
+    // (STREAM mode 61; mode 59 as image_dma), in firmware_dir where installed.
+    // While it streams, the radio's bus clock is at 300 MHz, guarded by the
+    // radio itself: the engine renews it, and it goes back when the stream
+    // stops or is not renewed.
+    std::string image_fuse = "analogascention-dmafuse.img";
     std::string hd_config = "/lib/firmware/bb_config_gnd_open8030.json";
     std::string state_dir = "/run/kestrel-analog";                // the radio config made for analog
     std::string config_name = "analogascention.json";
@@ -45,6 +51,7 @@ struct SystemPaths {
     std::string cpufreq = "/sys/devices/system/cpu/cpufreq";              // policy*/scaling_governor
     std::string interrupts = "/proc/interrupts";
     std::string irq_dir = "/proc/irq";                                     // <n>/smp_affinity
+    std::string usb_devices = "/sys/bus/usb/devices";                      // the radio's bus (radio_usb_bus)
 };
 
 // The analog radio image a session loads: image_dma where it is installed,
@@ -54,6 +61,9 @@ std::string radio_image(const SystemPaths& p = SystemPaths());
 bool dma_stream(const SystemPaths& p = SystemPaths());
 // An analog image is installed and the HD config is there: analog can be offered.
 bool installed(const SystemPaths& p = SystemPaths());
+// The pair stream's image is installed, and the DMA stream's that it falls
+// back to: RADIO > Antennas can be offered.
+bool fusion_installed(const SystemPaths& p = SystemPaths());
 
 // The radio config for analog: the HD config with its one "freq" list replaced
 // by [start_khz], nothing else changed (checked), at most 16 KiB. "" = made,
@@ -63,7 +73,17 @@ std::string make_radio_config(const std::string& src, const std::string& dst, in
 // The radio on the analog image (the HD link must have closed /dev/arlink*
 // first), the governors at performance, the interrupts moved. "" = done, else
 // why not (and everything is back as it was, the radio included).
-std::string enter(SystemState& st, int start_khz, const SystemPaths& p = SystemPaths());
+// image: the one to load ("": radio_image()).
+std::string enter(SystemState& st, int start_khz, const SystemPaths& p = SystemPaths(),
+                  const std::string& image = std::string());
+// While entered (the engine stopped): the radio reloaded with another analog
+// image and the same config, no HD in between (RADIO > Antennas). "" = done,
+// else why not - the radio is then on no analog image: reload another, or
+// leave().
+std::string reload(const std::string& image, const SystemPaths& p = SystemPaths());
+// The radio's USB interrupt to the core for image (as enter() places it),
+// after a reload with another image; its saved value from before kept.
+void radio_irq_for(SystemState& st, const std::string& image, const SystemPaths& p = SystemPaths());
 // At kestrel-gnd's start: if a kestrel-gnd before it stopped in ANALOG without
 // leave(), its saved values put back (interrupts, governors, the firmware
 // path), its files in state_dir removed, and - with reload_radio, when the

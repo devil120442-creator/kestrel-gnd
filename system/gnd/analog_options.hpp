@@ -12,7 +12,8 @@
 // Temperature, Tint and the presets follow its later menu (0.1.0-beta9), with
 // the defaults it flies with, and Level Colour Fix its 0.1.0-beta10 (ON, as
 // its receiver has it from then on). Display is its Display, LOW DELAY where
-// Refresh Sync runs (its default by the screen since 0.1.0-beta10).
+// Refresh Sync runs (its default by the screen since 0.1.0-beta10), and
+// Antennas its SIGNAL > Antennas (SELECT, or FUSION's pair stream).
 // RADIO has the radio's (Fine Tune, Gain, the reception's), the air unit's
 // VIDEO tab the picture's while ANALOG, and the channel page's SCAN Search
 // Bands.
@@ -30,6 +31,7 @@ enum AnalogOpt {
     kOptNarrow,         // the narrow receive filter: 0 off, 1 AUTO (while the wide one loses the picture), 2 always
     kOptWeakAssist,     // 0 off, 1 AUTO (below about 15 dB only)
     kOptFadeHold,       // ms a fade or a lost lock shows the last picture: 0 off .. 1000
+    kOptAntennas,       // 0 SELECT (the default), 1 FUSION: the two-antenna pair stream (experimental)
     // PICTURE (decoded in the engine, so recordings have it too)
     kOptBrightness,     // -30 .. 30, steps of 5
     kOptContrast,       // 50 .. 150 %, steps of 10
@@ -74,6 +76,7 @@ inline constexpr const char* kNarrow[] = {"OFF", "AUTO", "ALWAYS"};
 inline constexpr const char* kOffAuto[] = {"OFF", "AUTO"};
 inline constexpr const char* kPreset[] = {"1", "2", "3"};
 inline constexpr const char* kDisplay[] = {"WHOLE FIELDS", "LOW DELAY"};
+inline constexpr const char* kAntennas[] = {"SELECT", "FUSION"};
 }  // namespace detail
 
 inline constexpr AnalogOptInfo kAnalogOpts[kAnalogOptCount] = {
@@ -101,6 +104,11 @@ inline constexpr AnalogOptInfo kAnalogOpts[kAnalogOptCount] = {
     {"analog_fade_hold", "Fade Hold", 1000, 0, 1000, 250, nullptr, " ms",
      "How long a short fade, or a lost lock, shows the last picture instead of the noise. OFF: the "
      "noise at once."},
+    {"analog_antennas", "Antennas", 0, 0, 1, 1, detail::kAntennas, nullptr,
+     "SELECT: the better antenna, line by line, as always. FUSION (experimental): both antennas read and "
+     "decoded together, to ride through a fade of one; about three times the CPU, and not yet shown "
+     "better than SELECT in flight. The radio restarts with another image: the picture is gone for a "
+     "few seconds. Where the pair stream does not start, SELECT."},
     {"analog_brightness", "Brightness", 0, -30, 30, 5, nullptr, nullptr,
      "Lifts (+) or darkens (-) the whole picture evenly. 0: as the camera sends it."},
     {"analog_contrast", "Contrast", 100, 50, 150, 10, nullptr, " %",

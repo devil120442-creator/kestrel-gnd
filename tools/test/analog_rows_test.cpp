@@ -99,6 +99,7 @@ int main() {
         CHECK(labels(b.controls["analog_level_fix"]) == "OFF,ON" && b.controls["analog_level_fix"].text == "ON");
         CHECK(labels(b.controls["analog_display"]) == "WHOLE FIELDS,LOW DELAY");
         CHECK(b.controls["analog_display"].text == "LOW DELAY");
+        CHECK(labels(b.controls["analog_antennas"]) == "SELECT,FUSION" && b.controls["analog_antennas"].text == "SELECT");
         CHECK(b.controls["analog_sharp"].text == "SHARP");
         CHECK(b.controls["analog_signal"].text == "18 dB  GAIN 37");
         CHECK(b.controls["analog_ant_use"].text == "A 70 %  B 30 %");
@@ -137,6 +138,10 @@ int main() {
         caps.diversity = true;
         CHECK(names(kestrel_ui::analog_rows(1, caps)) ==
               "Receiver, Channel, Frequency, Fine Tune, Antenna, Diversity, Gain" + reception);
+        caps.fusion = true;    // the pair stream's image installed: Antennas
+        CHECK(names(kestrel_ui::analog_rows(1, caps)) ==
+              "Receiver, Channel, Frequency, Fine Tune, Antenna, Diversity, Antennas, Gain" + reception);
+        caps.fusion = false;
         CHECK(names(kestrel_ui::analog_rows(6, caps)) == "Signal, Antenna Use, Drops, Colour Burst");
         const std::string video = names(kestrel_ui::analog_rows(0, caps));
         CHECK(video.find("Hue") != std::string::npos);

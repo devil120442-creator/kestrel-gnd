@@ -28,6 +28,10 @@
 //   settings file from before it (no key of its own), and a preset and Reset
 //   Picture take it too. Display starts LOW DELAY; WHOLE FIELDS is kept, and
 //   neither Reset Picture nor a preset touches it.
+// - RADIO > Antennas: offered only where the pair stream's image is installed
+//   with the DMA stream's; enter() loads the image asked for, reload() swaps
+//   the analog image with no HD in between and says when the radio did not
+//   take it; Antennas starts SELECT and FUSION is kept.
 //   cmake -DKESTREL_TESTS=ON ... && ctest
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -431,6 +435,63 @@ int main() {
             analog::Receiver r(s, nullptr, false, p);      // never set: HD
             CHECK(!r.wants_analog());
         }
+    }
+
+    // ---- RADIO > Antennas: the pair stream's image
+    {
+        p.image_dma = "analog-dma.img";
+        p.image_fuse = "analog-fuse.img";
+        CHECK(!analog::fusion_installed(p));            // neither
+        put(p.firmware_dir + "/analog-fuse.img", "image");
+        CHECK(!analog::fusion_installed(p));            // not without the DMA stream's to fall back to
+        put(p.firmware_dir + "/analog-dma.img", "image");
+        CHECK(analog::fusion_installed(p));
+        CHECK(analog::radio_image(p) == p.image_dma);   // never by itself
+        unlink(calls.c_str());
+        analog::SystemState st;
+        CHECK(analog::enter(st, 5740000, p, p.image_fuse).empty());
+        CHECK(trimmed(p.fw_name) == p.image_fuse);
+        CHECK(aff("23") == "1" && aff("45") == "2");     // the pair stream: the radio's USB on core 0
+        CHECK(analog::reload(p.image_dma, p).empty());   // SELECT: the same config, no HD in between
+        CHECK(trimmed(p.fw_name) == p.image_dma);
+        analog::radio_irq_for(st, p.image_dma, p);
+        CHECK(aff("23") == "4" && aff("45") == "2");     // the DMA stream: core 2
+        CHECK(slurp(calls) == "fw=" + p.image_fuse + " cfg=analog.json path=" + p.state_dir + "\n"
+                              "fw=" + p.image_dma + " cfg=analog.json path=" + p.state_dir + "\n");
+        put(fail, "");
+        CHECK(analog::reload(p.image_fuse, p).find("did not come up with " + p.image_fuse) != std::string::npos);
+        unlink(fail.c_str());
+        CHECK(analog::reload(p.image_dma, p).empty());
+        CHECK(analog::leave(st, p).empty());
+        CHECK(trimmed(p.fw_name) == "normal.img" && !exists(saved));
+        CHECK(aff("23") == "f" && aff("45") == "f");     // as before
+        // the row: SELECT by default, FUSION kept; offered with the image only
+        const std::string file = d + "/antennas.yaml";
+        put(file, "");
+        {
+            Settings s;
+            s.load(file);
+            analog::Receiver r(s, nullptr, false, p);
+            CHECK(r.state().can_fusion && !r.state().fusion);
+            CHECK(r.state().opt[gnd::kOptAntennas] == 0);   // SELECT
+            r.set_option(gnd::kOptAntennas, 1);
+            s.flush();
+        }
+        {
+            Settings s;
+            s.load(file);
+            analog::Receiver r(s, nullptr, false, p);
+            CHECK(r.state().opt[gnd::kOptAntennas] == 1);   // FUSION, kept
+            CHECK(s.all_text().find("analog_antennas: 1\n") != std::string::npos);
+        }
+        unlink((p.firmware_dir + "/analog-fuse.img").c_str());
+        {
+            Settings s;
+            s.load(file);
+            analog::Receiver r(s, nullptr, false, p);
+            CHECK(!r.state().can_fusion);                   // the image gone: not offered
+        }
+        unlink((p.firmware_dir + "/analog-dma.img").c_str());
     }
 
     // ---- the reception's rows, the newer picture rows and the presets

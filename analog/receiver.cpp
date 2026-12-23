@@ -24,6 +24,7 @@
 #include <cmath>
 #include <functional>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <vector>
@@ -146,6 +147,11 @@ void ordinary_scheduling() {
 Receiver::Receiver(Settings& settings, const hal::Scanout* scanout, bool lowest_delay, SystemPaths paths)
     : settings_(settings), scanout_(scanout), lowest_delay_(lowest_delay), paths_(std::move(paths)) {
     st_.installed = installed(paths_);
+    st_.can_fusion = fusion_installed(paths_);
+    // The pair stream's quiet units (the radio's options, AA_FUSION_OPT=1), as
+    // AnalogAscention's ctl sets them and every bench of it ran; a value given
+    // in the environment wins. (Before any thread of the engine reads it.)
+    setenv("AA_FUSION_OPT", "1", 0);
     st_.freq_mhz = settings_.get(setting::analog_freq_mhz);
     st_.ant_mode = settings_.get(setting::analog_antenna);
     st_.standard = settings_.get(setting::analog_standard);
@@ -278,6 +284,7 @@ void Receiver::apply_option(int id) {
     switch (id) {
     case gnd::kOptFlip: flip_ = v != 0; return;
     case gnd::kOptDisplay: low_delay_ = v != 0; return;   // (from the next field)
+    case gnd::kOptAntennas: fusion_off_ = false; return;  // (run() switches; chosen again, FUSION is tried again)
     case gnd::kOptAspect: if (running_) hal::g_analog_aspect = v; return;
     default: break;
     }
@@ -749,11 +756,26 @@ void Receiver::poll_engine() {
     });
 }
 
+// RADIO > Antennas FUSION, and the pair stream's image there.
+bool Receiver::fusion_wanted() const {
+    std::lock_guard<std::mutex> l(m_);
+    return st_.can_fusion && st_.opt[gnd::kOptAntennas] == 1;
+}
+// The pair stream did not start: SELECT until the row is set again or the
+// next session.
+void Receiver::fusion_failed(const std::string& why) {
+    fprintf(stderr, "analog: Antennas FUSION: %s: SELECT (the DMA stream's image)\n", why.c_str());
+    fusion_off_ = true;
+    publish([](gnd::AnalogState& s) { snprintf(s.error, sizeof s.error, "FUSION DID NOT START: SELECT"); });
+}
+
 void Receiver::run(const std::atomic<bool>& stop) {
     ordinary_scheduling();
     // Leaving analog: the screen's mode back to what the HD link's camera gets
     // (DrmDevice::check_follow_camera; g_camera_rows_race).
     struct NoRace { ~NoRace() { g_camera_rows_race.store(0, std::memory_order_relaxed); } } no_race;
+    fusion_off_ = false;
+    publish([this](gnd::AnalogState& s) { s.can_fusion = fusion_installed(paths_); s.fusion = false; });
     auto fail = [this](const std::string& why) {
         fprintf(stderr, "analog: %s: staying in HD\n", why.c_str());
         want_ = false;
@@ -765,7 +787,17 @@ void Receiver::run(const std::atomic<bool>& stop) {
     publish([](gnd::AnalogState& s) { s.mode = gnd::ANALOG_ENTERING; s.error[0] = 0; });
     printf("analog: entering analog mode (%d MHz)\n", settings_.get(setting::analog_freq_mhz));
     if (!sink_ || !make_buffers()) { fail("no picture buffers"); return; }
-    const std::string why = enter(sys_, settings_.get(setting::analog_freq_mhz) * 1000, paths_);
+    // RADIO > Antennas FUSION: the pair stream's image; where it does not come
+    // up, the DMA stream's (SELECT) - as AnalogAscention's ctl does.
+    bool fuse = fusion_wanted();
+    std::string image = fuse ? paths_.image_fuse : radio_image(paths_);
+    std::string why = enter(sys_, settings_.get(setting::analog_freq_mhz) * 1000, paths_, image);
+    if (!why.empty() && fuse) {
+        fusion_failed(why);
+        fuse = false;
+        image = radio_image(paths_);
+        why = enter(sys_, settings_.get(setting::analog_freq_mhz) * 1000, paths_, image);
+    }
     if (!why.empty()) { fail(why); return; }
     aa_config_t cfg;
     aa_config_default(&cfg);
@@ -775,7 +807,26 @@ void Receiver::run(const std::atomic<bool>& stop) {
     g_rx = this;
     // (the lines as they come: lowest delay's parts, LOW DELAY's rows)
     const aa_sink_t sink = {field_cb, line_cb, nullptr};
-    if (aa_start(&cfg, &sink) != 0) {
+    // The engine on the image loaded. The pair stream: told by
+    // AA_FUSION_LOADED (the engine's switch for it, read by aa_start); where
+    // it does not start, the radio reloaded with the DMA stream's image and
+    // the engine started again, SELECT.
+    // The radio's interrupt follows the image that streams (radio_irq_for).
+    auto start = [&](bool pair) {
+        setenv("AA_FUSION_LOADED", pair ? "1" : "0", 1);
+        if (aa_start(&cfg, &sink) != 0) return false;
+        if (!pair || aa_fusion_active()) {
+            radio_irq_for(sys_, pair ? paths_.image_fuse : radio_image(paths_), paths_);
+            return true;
+        }
+        aa_stop();
+        fusion_failed("the pair stream did not start");
+        setenv("AA_FUSION_LOADED", "0", 1);
+        const bool ok = reload(radio_image(paths_), paths_).empty() && aa_start(&cfg, &sink) == 0;
+        if (ok) radio_irq_for(sys_, radio_image(paths_), paths_);
+        return ok;
+    };
+    if (!start(fuse)) {
         g_rx = nullptr;
         arlink_set_heartbeat(120);
         leave(sys_, paths_);
@@ -784,14 +835,46 @@ void Receiver::run(const std::atomic<bool>& stop) {
     }
     running_ = true;
     apply_settings();
-    publish([](gnd::AnalogState& s) { s.mode = gnd::ANALOG_ON; });
+    publish([](gnd::AnalogState& s) { s.mode = gnd::ANALOG_ON; s.fusion = aa_fusion_active() != 0; });
     printf("analog: receiving (%s, %s)\n", lowest_delay_ ? "lowest delay: lines as they come"
                                          : low_delay_ ? "LOW DELAY: fields up as their rows come where Refresh Sync holds, else whole"
                                                       : "whole fields",
-           cfg.sample_path ? "DMA stream" : "CPU path");
+           aa_fusion_active() ? "DMA stream, the two-antenna pair stream (Antennas FUSION)"
+                              : cfg.sample_path ? "DMA stream" : "CPU path");
+    uint64_t asked_us = 0;   // RADIO > Antennas changed then (0: as running)
+    bool switch_failed = false;
     while (want_ && !stop) {
         usleep(50000);
         poll_engine();
+        // Antennas changed: once the row has been left alone a second, the
+        // engine stopped, the radio reloaded with the other image (no HD in
+        // between) and the engine started again.
+        const bool want_pair = fusion_wanted(), pair = aa_fusion_active() != 0;
+        if (want_pair == pair || (want_pair && fusion_off_)) { asked_us = 0; continue; }
+        const uint64_t now = get_time_us();
+        if (!asked_us) asked_us = now;
+        if (now - asked_us < 1000000) continue;
+        asked_us = 0;
+        printf("analog: Antennas %s - the radio restarts\n", want_pair ? "FUSION" : "SELECT");
+        publish([](gnd::AnalogState& s) { s.mode = gnd::ANALOG_ENTERING; s.locked = false; s.quality = 0; });
+        running_ = false;
+        { std::lock_guard<std::mutex> wait_for_capture(diag_m_); }
+        aa_stop();
+        std::string r = reload(want_pair ? paths_.image_fuse : radio_image(paths_), paths_);
+        bool ok = r.empty() && start(want_pair);
+        if (!r.empty() && want_pair) {
+            fusion_failed(r);
+            ok = reload(radio_image(paths_), paths_).empty() && start(false);
+        }
+        if (!ok) {
+            fprintf(stderr, "analog: the receiver did not start again after the Antennas change\n");
+            switch_failed = true;
+            break;   // (left below)
+        }
+        running_ = true;
+        apply_settings();
+        publish([](gnd::AnalogState& s) { s.mode = gnd::ANALOG_ON; s.fusion = aa_fusion_active() != 0; });
+        printf("analog: receiving again (%s)\n", aa_fusion_active() ? "the two-antenna pair stream" : "DMA stream");
     }
     publish([](gnd::AnalogState& s) { s.mode = gnd::ANALOG_LEAVING; s.locked = false; s.quality = 0; });
     printf("analog: leaving analog mode\n");
@@ -816,7 +899,9 @@ void Receiver::run(const std::atomic<bool>& stop) {
     publish([&](gnd::AnalogState& s) {
         s.mode = gnd::ANALOG_OFF;
         s.search_active = false;
+        s.fusion = false;
         if (!back.empty()) snprintf(s.error, sizeof s.error, "RADIO DID NOT COME BACK");
+        else if (switch_failed) snprintf(s.error, sizeof s.error, "ANTENNAS: THE RECEIVER DID NOT RESTART");
     });
 }
 
