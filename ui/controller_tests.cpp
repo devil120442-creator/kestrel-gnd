@@ -15,6 +15,7 @@
 #include "ui/text_wrap.hpp"
 #include "ui/bind_guard.hpp"
 #include "ui/record_on_arm.hpp"
+#include <cstring>
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
@@ -371,6 +372,17 @@ int main() {
                 check(rate_line(26, 0, 23, nullptr, 0, 1080, fps) == "26.0Mbps" + dot + "23ms" + dot + "1080p50",
                       "rate: a 50 fps camera is 1080p50, measured 49 too");
             check(rate_line(26, 0, 23, nullptr, 0, 1080, 48) == "26.0Mbps" + dot + "23ms" + dot + "1080p48", "rate: 48 is 48");
+            // The camera's mode, whatever the screen shows of it.
+            auto mode = [&](int lines, int fps, int h, int measured, bool arriving) {
+                const auto m = shown_mode(lines, fps, h, measured, arriving);
+                return rate_line(0, 0, -1, nullptr, 0, m.height, m.fps).substr(std::strlen("--") * 2 + dot.size() * 2);
+            };
+            check(mode(864, 120, 864, 60, true) == "864p120", "rate: 864p120 on a 60 Hz screen");
+            check(mode(1056, 60, 1040, 60, true) == "1056p60", "rate: a 4:3 picture's own height");
+            check(mode(1044, 120, 1044, 60, true) == "1080p120", "rate: 1080p120 on a 60 Hz screen");
+            check(mode(0, 0, 720, 59, true) == "720p60", "rate: measured where the stream does not say");
+            check(mode(864, 120, 864, 60, false) == "864p", "rate: none while no pictures arrive");
+            check(mode(864, 120, 0, 0, false) == "--", "rate: no picture yet");
             check(rate_line(0, 0, -1, nullptr, 0, 0, 0) == "--" + dot + "--" + dot + "--", "rate: nothing known");
         }
         // The idle screen and the bind words, as every receiver says them (ui/idle_screen.hpp).

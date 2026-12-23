@@ -115,6 +115,9 @@ struct VideoDetails {
     // many (0, or under 2: one figure, latency_ms), their medians in ms.
     int nslices = 0;
     std::array<float, 4> slice_ms{};
+    // The camera's video mode, as its stream says it (base/frame_mode.hpp);
+    // 0 not known. width, height and fps above are what the screen shows.
+    int camera_lines = 0, camera_fps = 0;
 };
 struct ReceiverState {
     Telemetry vrx;

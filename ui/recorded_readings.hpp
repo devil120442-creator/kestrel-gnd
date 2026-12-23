@@ -40,6 +40,8 @@ inline void record_readings(const ReceiverState& b, uint64_t now, media::Telemet
     v["video.width"] = b.video.width;
     v["video.height"] = b.video.height;
     v["video.fps"] = b.video.fps;
+    v["video.camera_lines"] = b.video.camera_lines;
+    v["video.camera_fps"] = b.video.camera_fps;
     v["video.latency_ms"] = b.video.latency_ms;
     v["video.fresh"] = b.media.video_fresh(now);
     v["osd.fresh"] = b.serial.fresh(now);

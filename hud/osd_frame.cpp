@@ -9,6 +9,7 @@
 #include "system/gnd/link_range.hpp"
 #include "ui/right_panel_text.hpp"
 #include "ui/canopy.hpp"
+#include "base/frame_mode.hpp"
 
 void OSD::render_frame() {
     if (!layer_ready_) return;
@@ -252,6 +253,8 @@ void OSD::frame_timers() {
             b.video.width = (int)osd_vars.video_width;
             b.video.height = (int)osd_vars.video_height;
             b.video.fps = osd_vars.current_framerate;
+            b.video.camera_lines = g_camera_lines.load(std::memory_order_relaxed);
+            b.video.camera_fps = g_camera_fps.load(std::memory_order_acquire);
             b.video.latency_ms = osd_vars.total_latency_avg > 0 ? osd_vars.total_latency_avg : -1;
             // video_decoding()'s own test: it takes osd_mutex, which this
             // frame_timers holds (a plain mutex: the HUD's thread locked itself

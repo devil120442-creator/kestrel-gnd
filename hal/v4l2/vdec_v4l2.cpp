@@ -178,13 +178,23 @@ VdecV4l2::Place VdecV4l2::fit_4x3(unsigned w, unsigned h, unsigned screen_w, uns
     }
     return whole;
 }
-VdecV4l2::Canvas VdecV4l2::canvas(unsigned w, unsigned h, unsigned stride, unsigned screen_w, unsigned screen_h,
-                                  bool shrink, bool four_three) {
-    // No wider than a row of the buffer: the screen refuses it (1152x864 or
-    // 960x736 on a 1280x720 screen) - it stretches what there is instead.
-    if (shrink) return {std::min(screen_w, stride), screen_h};
-    if (four_three) return {w, hal::SideBands::whole_rows(h)};
-    return {w, h};
+VdecV4l2::Shown VdecV4l2::shown(unsigned w, unsigned h, unsigned stride, unsigned screen_w, unsigned screen_h,
+                                int pct, bool shrink, bool four_three) {
+    // No wider than a row of the buffer: the screen refuses it (1152x864 on a
+    // 1280x720 screen) - it stretches what there is instead.
+    const unsigned most = shrink ? std::min(screen_w, stride) : w;
+    hal::SideBands b;
+    if (four_three && 9 * screen_w == 16 * screen_h && hal::SideBands::of(stride, most, &b)) {
+        const unsigned rows = shrink ? screen_h : hal::SideBands::whole_rows(h);
+        if (pct >= 100) return {b.canvas_w, rows, {b.x, 0, b.w, rows}};
+        return {b.canvas_w, rows, fit_4x3(b.canvas_w, rows, screen_w, screen_h, pct)};
+    }
+    if (four_three) {
+        const unsigned rows = shrink ? screen_h : h;
+        return {most, rows, fit_4x3(most, rows, screen_w, screen_h, pct)};
+    }
+    if (shrink) return {most, screen_h, fit(most, screen_h, screen_w, screen_h, pct)};
+    return {w, h, fit(w, h, screen_w, screen_h, pct)};
 }
 // The fpvOS wave5 controls (kernel patches 0037 and the scaler's).
 constexpr uint32_t cid_offset_y = V4L2_CID_CODEC_BASE | 0x1f01, cid_offset_cb = V4L2_CID_CODEC_BASE | 0x1f02,
@@ -488,10 +498,9 @@ void VdecV4l2::decode() {
                 const bool shrink = must_shrink(width, height, screen_w, screen_h, screen_scales_down_.load());
                 // An air unit's 4:3 picture: undistorted, black at its sides.
                 const bool four_three = hal::picture_is_4x3(width, height) && 3 * screen_w > 4 * screen_h;
-                const Canvas cv = canvas(width, height, stride, screen_w, screen_h, shrink, four_three);
-                const Place at = four_three ? fit_4x3(cv.w, cv.h, screen_w, screen_h, pct)
-                               : shrink ? fit(cv.w, cv.h, screen_w, screen_h, pct) : fit(width, height, screen_w, screen_h, pct);
-                bool scaled = (shrink || (four_three ? at.w != cv.w : at.w != width)) && !left && !top;
+                const Shown cv = shown(width, height, stride, screen_w, screen_h, pct, shrink, four_three);
+                const Place at = cv.at;
+                bool scaled = (at.w != width || at.h != height) && !left && !top;
                 if (shrink && !scaled)
                     printf("v4l2: a %ux%u picture (cropped) is larger than this %ux%u screen, which cannot shrink it - not shown\n",
                            width, height, screen_w, screen_h);

@@ -1193,7 +1193,14 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             // on the screen: the idle status shows, not RECEIVING VIDEO.
             if(video.rejected_us && now>=video.rejected_us && now-video.rejected_us<2000000)
                 model.backend.media.video_stamp_us=0;
-            model.backend.video = {video.stamp_us, video.width, video.height, video.fps, video.latency_ms, -1};
+            model.backend.video = {};
+            model.backend.video.stamp_us = video.stamp_us;
+            model.backend.video.width = video.width;
+            model.backend.video.height = video.height;
+            model.backend.video.fps = video.fps;
+            model.backend.video.camera_lines = g_camera_lines.load(std::memory_order_relaxed);
+            model.backend.video.camera_fps = g_camera_fps.load(std::memory_order_acquire);
+            model.backend.video.latency_ms = video.latency_ms;
             model.backend.video.nslices = std::min(video.nslices, int(model.backend.video.slice_ms.size()));
             for (int k = 0; k < model.backend.video.nslices; k++) model.backend.video.slice_ms[size_t(k)] = video.slice_ms[k];
             if (const auto timing = radio_model.timing().state(); timing.air_delay_valid)

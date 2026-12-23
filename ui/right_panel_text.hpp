@@ -53,10 +53,22 @@ inline VtxLine vtx_line(int freq_mhz, int bw_step, const std::string& power, boo
 // digit. video_mbps what the video spends, link_mbps what the link carries now
 // (0: not known; "11.2/44.9Mbps" is the headroom); latency_ms < 0 not known,
 // or each slice's top first when there are two or more ("23|27ms"); height 0
-// no picture, fps its measured rate (snapped to a camera's).
+// no picture, fps the camera's rate (shown_mode; snapped to a camera's where
+// it was measured).
 // A picture's height as its video mode is named: 1080p120 is 1044 lines
 // (sky::kFpvModes), and a decoder may round 1080 up to 1088.
 inline int mode_lines(int height) { return height == 1044 || height == 1048 || height == 1088 ? 1080 : height; }
+// What the row names: the camera's video mode, not what the screen makes of it
+// (120 pictures a second are 60 on a 60 Hz screen; a 4:3 picture's black sides
+// can cost it rows). Measured where the stream does not say, and no rate while
+// no pictures arrive.
+struct ShownMode { int height = 0, fps = 0; };
+inline ShownMode shown_mode(int camera_lines, int camera_fps, int height, int measured_fps, bool arriving) {
+    ShownMode m{height, arriving ? measured_fps : 0};
+    if (height > 0 && camera_lines > 0) m.height = camera_lines;
+    if (arriving && camera_fps > 0) m.fps = camera_fps;
+    return m;
+}
 // The line itself.
 inline std::string rate_line(float video_mbps, float link_mbps, float latency_ms, const float* slice_ms, int slices,
                              int height, int fps) {

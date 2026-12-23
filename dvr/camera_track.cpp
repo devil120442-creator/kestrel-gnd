@@ -7,7 +7,7 @@
 #include "dvr/dvr_library.hpp"
 #include "dvr/rec_tracks.hpp"
 #include "dvr/writer.hpp"
-#include "hal/side_bands.hpp"
+#include "hal/analog_view.hpp"
 #include "system/recorded_telemetry.hpp"
 #include "third_party/minimp4.h"
 #include "third_party/nlohmann/json.hpp"
@@ -306,7 +306,7 @@ bool CameraTrack::write_sets() {
         if (hevc_ && !sps.empty() && MP4E_hevc_sps_size(sps.data(), int(sps.size()), &sw, &sh)) {
             MP4E_set_video_size(mux_->mux, mux_->video.mux_track_id, sw, sh);
             // A 4:3 picture recorded with the screen's black sides: 16:9 as a whole.
-            const bool wide = hal::SideBands::is_canvas(uint32_t(sw), uint32_t(sh));
+            const bool wide = hal::has_black_sides(unsigned(sw), unsigned(sh));
             MP4E_set_display_size(mux_->mux, mux_->video.mux_track_id, wide ? (sh * 16 / 9 + 1) & ~1 : 0, wide ? sh : 0);
         }
     }

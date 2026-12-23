@@ -1,61 +1,53 @@
 #pragma once
 // An air unit's 4:3 picture on a screen whose video layer always covers all of
-// it (the AR9311's): the picture goes narrower into a buffer that fills the
-// 16:9 screen, black at its sides, and the screen stretches the whole buffer.
-// The decoder writes it so (its scaler, in width only: strips keep their rows,
-// so they still join), at columns that are a multiple of 64.
-#include <algorithm>
+// it (the AR9311's): the decoder writes the picture narrower (its scaler, in
+// width: strips keep their rows, so they still join) into a buffer with black at
+// its sides, and the screen stretches the buffer over all of its 16:9.
+//
+// The full height of the screen, always, and the same black at both sides. The
+// decoder's columns start at multiples of 64, so the shape gives a little:
+//   1408x1056   1024 of 1408 columns   3% narrower than 4:3
+//   960x720     704 of 960             2% narrower
+//   1152x864    768 of 1024            4:3 (the buffer's other 128 not shown)
 #include <cstdint>
 
 #include "hal/analog_view.hpp"
 
 namespace hal {
 struct SideBands {
-    uint32_t x = 0, y = 0, w = 0;       // the picture in the buffer: w columns, all its own rows
-    uint32_t canvas_w = 0, canvas_h = 0;  // the buffer's shown part, 16:9 on the screen
+    uint32_t x = 0, w = 0;     // the picture's columns in the buffer
+    uint32_t canvas_w = 0;     // the buffer's columns shown, from its first
 
-    // For a w x h picture; false where it is not 4:3 or cannot be placed within
-    // a percent of its shape. The buffer keeps the picture's row length, and has
-    // a few black rows more than it: 1408x1056 is 1024 wide in 1408x1080,
-    // 1152x864 is 768 in 1152x972, 960x720 is 704 in 960x736.
-    static bool of(uint32_t w, uint32_t h, SideBands* out) {
-        constexpr uint32_t kMostRows = 1080;   // the video layer takes no more
-        if (!w || !h || w % 64 || (h & 1) || !picture_is_4x3(w, h)) return false;
-        for (uint32_t x = 64; 2 * x + 64 <= w; x += 64) {
-            const uint32_t pw = w - 2 * x;
-            if (4 * pw > 3 * w || pw % 16) continue;
-            SideBands b;
-            b.x = x;
-            b.w = pw;
-            b.canvas_w = w;
-            b.canvas_h = std::min(kMostRows, (3 * w * h / (4 * pw) + 1) & ~1u);
-            if (b.canvas_h < h) return false;
-            b.y = (b.canvas_h - h) / 2 & ~1u;
-            // Its shape on the screen against 4:3: (pw / w * 16) / (h / canvas_h * 9) * 3 / 4.
-            const uint64_t is = uint64_t(pw) * 4 * b.canvas_h, want = uint64_t(w) * 3 * h;
-            if ((is > want ? is - want : want - is) * 100 > want) return false;
-            *out = b;
-            return true;
-        }
-        return false;
+    // For a 4:3 picture in rows of row_w pixels, of which the screen takes at
+    // most most_w. false: no place for it.
+    static bool of(uint32_t row_w, uint32_t most_w, SideBands* out) {
+        const uint32_t most = (row_w < most_w ? row_w : most_w) & ~15u;
+        uint64_t best_off = 0, best_of = 0;   // the shape's error: off / of
+        SideBands best;
+        for (uint32_t c = most; c >= 64 && c * 5 >= most * 4; c -= 16)
+            for (uint32_t x = 64; 2 * x + 64 <= c; x += 64) {
+                // On a 16:9 screen the picture is to be 3/4 of the width.
+                const uint32_t w = c - 2 * x, is = 4 * w, want = 3 * c;
+                const uint64_t off = is > want ? is - want : want - is;
+                if (off * 25 > want) continue;   // 4% at most
+                if (best.w && off * best_of >= best_off * want) continue;
+                best.x = x;
+                best.w = w;
+                best.canvas_w = c;
+                best_off = off;
+                best_of = want;
+            }
+        if (!best.w) return false;
+        *out = best;
+        return true;
     }
-    // The rows shown of a whole 4:3 picture's buffer, h rows: 16 fewer, the
-    // decoder writing the picture that much smaller. The buffer must not be 4:3
-    // itself: a recording of it would be taken for a plain 4:3 picture, and get
-    // black sides again when it is played.
-    static uint32_t whole_rows(uint32_t h) { return h > 64 ? h - 16 : h; }
-    // Whether a w x h picture is such a buffer (a recording of one), black sides
-    // and all: to be shown 16:9. Of strips (of), of a whole picture
-    // (whole_rows), or of one shrunk for a 720p screen that cannot shrink.
-    static bool is_canvas(uint32_t w, uint32_t h) {
-        constexpr uint32_t k43[3][2] = {{1408, 1056}, {1152, 864}, {960, 720}};
-        for (const auto& p : k43) {
-            SideBands b;
-            if (w != p[0]) continue;
-            if (h == whole_rows(p[1]) || (of(p[0], p[1], &b) && h == b.canvas_h)) return true;
-            if (p[1] > 720 && w < 1280 && h == 720) return true;
-        }
-        return false;
-    }
+    // Rows left out at the top and the bottom each, of strips: their rows are not
+    // scaled, and a buffer as long and as high as the picture would be taken for
+    // the picture itself once recorded (has_black_sides).
+    static uint32_t strip_cut(uint32_t w, uint32_t canvas_w) { return canvas_w == w ? 4 : 0; }
+    // The rows a whole picture of h is written in, for the same reason; and as
+    // the decoder's driver counts whole rows from the picture's first column,
+    // the last of a buffer of h rows would end past it (it refuses that).
+    static uint32_t whole_rows(uint32_t h) { return h - 16; }
 };
 }  // namespace hal

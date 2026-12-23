@@ -237,15 +237,16 @@ HudData Controller::hud_data(uint64_t now,bool recording_snapshot) const {
     // picture's size as last decoded.
     const auto& v = m.backend.video;
     const bool active = video_active(now);
+    // The mode's rate only while pictures arrive: none once a second has
+    // passed without one, as on the VRX Pro (hud/hud_canopy.cpp).
+    const ShownMode mode = shown_mode(v.camera_lines, v.camera_fps, int(v.height), int(v.fps),
+                                      v.stamp_us && now - v.stamp_us < 1000000);
     r.rate_line = rate_line(active ? video_mbps_ : 0, linked ? link.link_mbps : 0,
                               // Each slice's, top first, when timed so (the VRX Pro's
                               // too): a whole picture's lower rows are lit later.
                               active && v.latency_ms >= 0 ? float(v.latency_ms) : -1,
                               active ? v.slice_ms.data() : nullptr, active ? v.nslices : 0,
-                              // The rate only while pictures arrive: the VRX Pro shows
-                              // the rate it measures each second (hud/hud_canopy.cpp),
-                              // none once a second has passed without one.
-                              int(v.height), v.stamp_us && now - v.stamp_us < 1000000 ? int(v.fps) : 0);
+                              mode.height, mode.fps);
     figure_hold_.apply(r, now);
     const auto spots = canopy::content(m.canopy_layout, r);
     left.content = spots[0]; right.content = spots[1];

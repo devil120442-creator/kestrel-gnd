@@ -73,6 +73,7 @@ void apply_reading(ReceiverState& b, const std::string& key, double value) {
     SET("link.standby", b.link.standby) SET("link.vtx_temperature_valid", b.link.vtx_temperature_valid)
     SET("link.vtx_temperature_c", b.link.vtx_temperature_c)
     SET("video.width", b.video.width) SET("video.height", b.video.height) SET("video.fps", b.video.fps)
+    SET("video.camera_lines", b.video.camera_lines) SET("video.camera_fps", b.video.camera_fps)
     SET("video.latency_ms", b.video.latency_ms)
 #undef SET
 }

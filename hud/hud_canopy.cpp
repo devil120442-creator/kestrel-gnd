@@ -24,6 +24,7 @@
 #include "ui/status_icons.hpp"
 #include "system/gnd/analog_channels.hpp"
 #include "base/time_util.h"
+#include "base/frame_mode.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1159,8 +1160,14 @@ void OSD::draw_canopy(Frame& f) {
         canopy.dist_m = dist_shown();
         canopy.snr_db = osd_vars.radio_link.state == 2 ? std::max(0.0f, osd_vars.radio_link.snr) : -1.0f;
         canopy.v_w  = (int)v_width;
-        canopy.v_h  = (int)v_height;
-        canopy.fps  = cur_fps;
+        {
+            // The camera's mode, as on every receiver (ui/right_panel_text.hpp).
+            const kestrel_ui::ShownMode mode = kestrel_ui::shown_mode(
+                g_camera_lines.load(std::memory_order_relaxed), g_camera_fps.load(std::memory_order_acquire),
+                (int)v_height, cur_fps, cur_fps > 0);
+            canopy.v_h = mode.height;
+            canopy.fps = mode.fps;
+        }
         canopy.mbps = video_active ? v_bw : 0.0f;
         // Median, not mean: one stalled frame drags an average somewhere the
         // link never actually was, and the figure is there to say what the
