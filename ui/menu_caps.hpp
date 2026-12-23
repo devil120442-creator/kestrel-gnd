@@ -52,6 +52,7 @@ struct VideoCaps {
     bool anti_flicker = false;
     bool scene = true;           // the camera has scenes (not the P1 Air)
     bool aspect = false;         // the camera has a 4:3 picture too
+    bool field_of_view = false;  // the air unit says how much of its camera's picture each mode shows
 };
 // What the RADIO tab lists.
 struct RadioCaps {

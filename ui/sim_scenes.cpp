@@ -180,7 +180,7 @@ std::vector<Scene> make() {
     }
     {
         // A P1 Air in 720p100, saying each mode's field of view (fov=):
-        // Video Mode, the tab's first row, reads "720p100 (67%)".
+        // Video Mode, the tab's first row, reads "720p100", Field of View under it.
         Scene s = linked("menu_video_fov", "Menu: AIR UNIT > VIDEO, a P1 Air in 720p100 with its field of view");
         s.menu_tab = 0;
         s.p1_fov = true;
