@@ -57,7 +57,7 @@ int main() {
         CHECK(sky::kFpvModes[sky::default_fpv_mode_index()].need == 0);
     }
 
-    // 720p50 and 1080p50: the Lites', by one bit; a P1's list, which has none,
+    // 720p50 and 1080p50: the Lites', by one bit; a list without them,
     // or a unit that says nothing of it is not offered them.
     for (const char* name : {"720p50", "1080p50"}) {
         const int m = index_of(name);
@@ -68,6 +68,12 @@ int main() {
     }
     CHECK(sky::modes_of("1280x720@50,1920x1080@50") == (bit("720p50") | bit("1080p50")));
     CHECK(sky::fov_of("1280x720@50:100,1920x1080@50:100")[index_of("1080p50")] == 100);
+    // A P1 Air's list with them, and a GT Pro 4W's: offered by the list, nothing else added.
+    const uint32_t p1_50 = sky::modes_of("1920x1080@60,1280x720@60,1280x720@90,1280x720@120,1920x1080@50,1280x720@50");
+    CHECK(p1_50 == (bit("1080p60") | bit("720p60") | bit("720p90") | bit("720p100") | bit("1080p50") | bit("720p50")));
+    const uint32_t gt = sky::modes_of("1920x1080@60,1280x720@60,1920x1080@50,1280x720@50");
+    for (int m = 0; m < sky::kFpvModeCount; m++)
+        CHECK(air::video_mode_offered(true, gt, 0x40000, m, sky::kFpvModes[m].need) == ((gt >> m & 1) != 0));
 
     // 720p90 is asked for at 90, on the wire as in the list.
     const int m90 = index_of("720p90");
