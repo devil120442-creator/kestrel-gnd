@@ -25,7 +25,7 @@ class MppH264Encoder : public hal::ScreenEncoder {
 
         // NV12 in, H.264 out. Returns false if the hardware refuses the config.
         // The input buffers are DMA-BUFs RGA composites the screen into.
-        // bt601: tag the stream BT.601 limited range in its VUI, for input
+        // bt601: tag the stream BT.601 full range in its VUI, for input
         // converted from RGB with that matrix (the RGA screen recorder), so
         // players do not guess BT.709 for HD and shift the colours.
         // max_bps > 0: variable rate, bitrate_bps on average and never above
