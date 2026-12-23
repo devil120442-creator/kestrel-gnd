@@ -612,8 +612,10 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         // it runs. The last of the low sixteen bits.
         static constexpr uint16_t kAirFeatAntiFlicker = 0x8000;
         // ... and 1080p120=1: 1856x1044 at 120 fps (the Lite+), on a receiver
-        // that shows it (set_shows_1080p120). 0x10000: a 4:3 picture's.
+        // that shows it (set_shows_1080p120).
         static constexpr uint32_t kAirFeat1080p120 = 0x20000;
+        // ... and 4x3=: its 4:3 live views (VIDEO > Aspect Ratio).
+        static constexpr uint32_t kAirFeat4x3 = air::kFeat4x3;
         static constexpr uint32_t kAirInfoFeats = kAirFeat864p144 | kAirFeatPwr400 | kAirFeatMaxExp |
                                                   kAirFeatStrips | kAirFeat720p90 | kAirFeatAntiFlicker |
                                                   kAirFeat1080p120;

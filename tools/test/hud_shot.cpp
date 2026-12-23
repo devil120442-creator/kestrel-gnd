@@ -391,15 +391,7 @@ int main(int argc, char** argv) {
             memcpy(&g_pixels[(size_t)y * w * 4], &raw[(size_t)(h - 1 - y) * w * 4], (size_t)w * 4);
     });
     // The camera's modes, as main() gives them (the VIDEO tab).
-    {
-        std::vector<std::string> names;
-        std::vector<uint32_t> needs;
-        for (int i = 0; i < sky::kFpvModeCount; i++) {
-            names.push_back(sky::kFpvModes[i].name);
-            needs.push_back(sky::kFpvModes[i].need);
-        }
-        osd.set_video_mode_names(names, sky::default_fpv_mode_index(), needs);
-    }
+    osd.set_video_modes(sky::menu_modes());
     osd.test_init();
     // Each scene sets its readings at its shot: the 4 Hz hold would show the
     // ones before on one engine and not the other, whose clocks step apart
@@ -483,10 +475,11 @@ int main(int argc, char** argv) {
                 r.air.vtx_cpu_c = s.vtx_c;
                 r.air.vtx_camera_hot = known && s.camera_hot;
                 r.air.low_power = s.standby;
-                if (!was || was->p1_fov != s.p1_fov || was->lite_1080p120 != s.lite_1080p120) {
-                    sim_p1_fov(r.camera.s, r.air, s.p1_fov);
-                    r.air.features = 0;
-                    if (s.lite_1080p120) sim_lite_1080p120(r.camera.s, r.air);
+                if (!was || was->p1_fov != s.p1_fov || was->aspect_4x3 != s.aspect_4x3 ||
+                    was->lite_1080p120 != s.lite_1080p120) {
+                    const bool lite = s.aspect_4x3 || s.lite_1080p120;
+                    sim_lite_plus(r.camera.s, r.air, lite, s.aspect_4x3);
+                    if (!lite) sim_p1_fov(r.camera.s, r.air, s.p1_fov);
                     r.camera.publish();
                 }
                 r.video_on = pictures;

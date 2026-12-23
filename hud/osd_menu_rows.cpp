@@ -248,6 +248,8 @@ kestrel_ui::VideoCaps OSD::video_caps() const {
     caps.max_exposure = feat & kAirMaxExpFeat;
     caps.anti_flicker = feat & kAirAntiFlickerFeat;
     caps.scene = cam_row_ok(2);
+    caps.aspect = feat & air::kFeat4x3;
+    caps.field_of_view = ui_.backend.controls.count("Field of View");   // receiver_controls lists it
     return caps;
 }
 

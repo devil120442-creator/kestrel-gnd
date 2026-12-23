@@ -1,5 +1,6 @@
 #include <atomic>
 #include "hal/v4l2/vdec_v4l2.hpp"
+#include "hal/analog_view.hpp"
 #include "base/time_util.h"
 #include "base/ltrace.hpp"
 #include <algorithm>
@@ -156,6 +157,25 @@ VdecV4l2::Place VdecV4l2::fit(unsigned w, unsigned h, unsigned screen_w, unsigne
         p.w < 64 || p.h < 64 || p.x + p.w > w || p.y + p.h > h)
         return whole;
     return p;
+}
+VdecV4l2::Place VdecV4l2::fit_4x3(unsigned w, unsigned h, unsigned screen_w, unsigned screen_h, int pct) {
+    const Place whole{0, 0, w, h};
+    if (!w || !h || !screen_w || !screen_h || 3 * screen_w <= 4 * screen_h) return whole;
+    const Place ui = place(screen_w, screen_h, pct);
+    // Twice the UI's middle, and the 4:3 width as high as the UI, in the buffer's columns.
+    const unsigned middle2 = unsigned(uint64_t(2 * ui.x + ui.w) * w / screen_w);
+    const unsigned most = unsigned(uint64_t(ui.h) * 4 * w / (3 * uint64_t(screen_w)));
+    for (unsigned x = 0; 2 * x < middle2; x += 64) {
+        Place p;
+        p.x = x;
+        p.w = (middle2 - 2 * x + 8) & ~15u;
+        if (p.w > most) continue;
+        p.h = unsigned(uint64_t(p.w) * 3 * screen_w * h / (4 * uint64_t(w) * screen_h) + 1) & ~1u;
+        p.y = unsigned((uint64_t(2 * ui.y + ui.h) * h / screen_h - p.h) / 2) & ~1u;
+        if (p.w < 64 || p.h < 64 || p.x + p.w > w || p.y + p.h > h) break;
+        return p;
+    }
+    return whole;
 }
 // The fpvOS wave5 controls (kernel patches 0037 and the scaler's).
 constexpr uint32_t cid_offset_y = V4L2_CID_CODEC_BASE | 0x1f01, cid_offset_cb = V4L2_CID_CODEC_BASE | 0x1f02,
@@ -457,11 +477,17 @@ void VdecV4l2::decode() {
                 // A screen that cannot shrink: the decoder writes the picture
                 // at the screen's size, the rest of the buffer unseen.
                 const bool shrink = must_shrink(width, height, screen_w, screen_h, screen_scales_down_.load());
-                const Place at = shrink ? place(screen_w, screen_h, pct) : fit(width, height, screen_w, screen_h, pct);
+                // An air unit's 4:3 picture: undistorted, black at its sides.
+                const bool four_three = hal::picture_is_4x3(width, height) && 3 * screen_w > 4 * screen_h;
+                const Place at = four_three ? fit_4x3(shrink ? screen_w : width, shrink ? screen_h : height, screen_w, screen_h, pct)
+                               : shrink ? place(screen_w, screen_h, pct) : fit(width, height, screen_w, screen_h, pct);
                 bool scaled = (shrink || at.w != width) && !left && !top;
                 if (shrink && !scaled)
                     printf("v4l2: a %ux%u picture (cropped) is larger than this %ux%u screen, which cannot shrink it - not shown\n",
                            width, height, screen_w, screen_h);
+                else if (four_three && !scaled)
+                    printf("v4l2: a 4:3 %ux%u picture%s cannot be placed on this screen - stretched over it\n",
+                           width, height, left || top ? " (cropped)" : "");
                 else if (pct < 100 && !scaled)
                     printf("v4l2: Picture Size %d%%: a %ux%u picture%s cannot sit where the UI is on this screen - full size\n",
                            pct, width, height, left || top ? " (cropped)" : "");
@@ -482,7 +508,7 @@ void VdecV4l2::decode() {
                         for (uint32_t id : {cid_scale_w, cid_scale_h, cid_offset_cb}) {
                             v4l2_control k{}; k.id = id; ioctl_retry(dev.fd, VIDIOC_S_CTRL, &k);
                         }
-                        fprintf(stderr, "v4l2: no decoder scaler (%s); Picture Size needs newer fpvOS\n", strerror(errno));
+                        fprintf(stderr, "v4l2: no decoder scaler (%s); Picture Size and 4:3 need newer fpvOS\n", strerror(errno));
                         scaled = false;
                     } else
                         printf("v4l2: picture %ux%u at %u,%u (Picture Size %d%%%s)\n", at.w, at.h, at.x, at.y,

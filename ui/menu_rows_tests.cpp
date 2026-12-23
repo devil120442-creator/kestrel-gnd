@@ -257,6 +257,10 @@ int main() {
               "VIDEO with everything an air unit can have");
         check(names(video_rows(VideoCaps{false, true, false, false})) == "Video Mode, Max Bitrate, Max Exposure, Rotate, EV, "
               "White Balance, Saturation, Contrast, Sharpness, 3D DNR, Focus Mode", "VIDEO on a P1 Air without strips: no Scene");
+        VideoCaps with_4x3; with_4x3.aspect = true;
+        check(names(video_rows(with_4x3)).rfind("Video Mode, Aspect Ratio, Max Bitrate, Rotate", 0) == 0, "Aspect Ratio under Video Mode, where the camera has 4:3");
+        with_4x3.field_of_view = true;
+        check(names(video_rows(with_4x3)).rfind("Video Mode, Aspect Ratio, Field of View, Max Bitrate", 0) == 0, "Field of View under them, where the air unit says it");
         // RADIO: the VRX Pro's order on both.
         RadioCaps radio;
         check(names(radio_rows(radio)) == "Bind, VRX Radio Firmware", "RADIO unlinked: Bind and the firmware");

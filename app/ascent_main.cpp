@@ -711,12 +711,10 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         stats.screen_mode(screen_w, screen_h, float(mode.current.hz));
         dvr::StreamPlayer::State playback;
         uint64_t playback_checked=0;
-        std::vector<kestrel_ui::ReceiverControls::VideoMode> video_modes;
-        for(int i=0;i<sky::kFpvModeCount;i++) video_modes.push_back({sky::kFpvModes[i].name,sky::kFpvModes[i].need});
         // The menu's rows of this receiver's own (app/ascent_controls.hpp,
         // the UI simulator's too).
         ascent::Controls controls(radio_model.camera(),radio_model.encoder(),radio_model.air_radio(),radio_model.air_unit(),radio_model.radio(),
-                                  std::move(video_modes));
+                                  sky::menu_modes());
         std::vector<kestrel_ui::ReceiverChoice> screen_choices;
         // Auto first, as on the VRX Pro: for a screen that can be told from
         // another (its mode is saved by its ID).

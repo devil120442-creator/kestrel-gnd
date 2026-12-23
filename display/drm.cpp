@@ -1487,7 +1487,7 @@ bool DrmDevice::tile_on_screen(const Tile& t, int sw, int sh, int &x0, int &y0, 
 // the cut is dropped in the same proportion; both stay even (the plane is YUV).
 // A tile wholly off the screen leaves the plane where the picture would be: the
 // OSD covers the whole screen then, so it is not seen.
-void DrmDevice::video_geometry(const Tile& tile, int &dx, int &dy, int &dw, int &dh,
+void DrmDevice::video_geometry(const Tile& tile_in, int &dx, int &dy, int &dw, int &dh,
                                int &sx, int &sy, int &sw, int &sh) const {
     picture_rect(video_fb_width, video_fb_height, dx, dy, dw, dh);
     dx += video_fb_x; dy += video_fb_y;
@@ -1498,7 +1498,20 @@ void DrmDevice::video_geometry(const Tile& tile, int &dx, int &dy, int &dw, int 
     // rectangle (4:3), or fills the rectangle's width with it and cuts its
     // top and bottom (ZOOM). 16:9 stretches it over the whole rectangle, as
     // any picture. Not in a gallery tile, which places the picture itself.
-    const int aspect = hal::g_analog_aspect.load(std::memory_order_relaxed);
+    // An air unit's 4:3 picture sits in one too, and in the 4:3 middle of a
+    // gallery tile, so that it does not change shape as the tile opens.
+    const int analog = hal::g_analog_aspect.load(std::memory_order_relaxed);
+    const bool hd43 = analog < 0 && hal::picture_is_4x3(video_frm_width, video_frm_height);
+    const int aspect = hd43 ? 0 : analog;
+    Tile tile = tile_in;
+    if (hd43 && tile.active && 3 * tile.w > 4 * tile.h) {
+        const int w43 = tile.h * 4 / 3, screen = output_list->mode.hdisplay, keep = 8 * a;
+        tile.x += (tile.w - w43) / 2;
+        tile.w = w43;
+        // Only the tile's black side left on the screen: a few columns of the
+        // picture stay at the edge (none would put it back full size).
+        if (screen > keep && w43 > keep) tile.x = std::max(keep - w43, std::min(tile.x, screen - keep));
+    }
     if (!tile.active && (aspect == 0 || aspect == 2) && 3 * dw > 4 * dh && sh >= 4 * a) {
         if (aspect == 0) {
             const int w43 = pr.down(dh * 4 / 3);

@@ -45,14 +45,18 @@ inline void sim_p1_fov(air::CameraState& c, air::UnitState& u, bool on) {
     c.mode_n = on ? 1 : 0;
     c.video_mode = on ? 2 : -1;
 }
-// An Ascent Lite+ in 1080p120 (sim::Scene::lite_1080p120): its modes by its
-// feature bits, and its fields of view, as kestrel-air says them.
-inline void sim_lite_1080p120(air::CameraState& c, air::UnitState& u) {
-    u.features |= 0x20140;
-    const uint8_t fov[] = {100, 0, 100, 97, 80, 100, 100, 97};
-    std::memcpy(u.mode_fov, fov, sizeof(fov));
-    c.mode_n = 1;
-    c.video_mode = 7;
+// An Ascent Lite+ as kestrel-air says it (its feature bits, its info's 4x3=
+// and fov=), by sky::kFpvModes' indices: in 1080p120 (7), or in 4:3 1056p120
+// (15; 4:3 720p120 is 11, 864p120 12, 1056p100 14).
+inline void sim_lite_plus(air::CameraState& c, air::UnitState& u, bool on, bool four_three) {
+    u.features = on ? air::kFeat4x3 | 0x20140 : 0;
+    u.modes_said = false;
+    u.video_modes = on ? 1u << 11 | 1u << 12 | 1u << 14 | 1u << 15 : 0;
+    const uint8_t fov[] = {100, 0, 100, 97, 80, 100, 100, 97, 0, 0, 0, 73, 73, 0, 73, 73};
+    std::memset(u.mode_fov, 0, sizeof(u.mode_fov));
+    if (on) std::memcpy(u.mode_fov, fov, sizeof(fov));
+    c.mode_n = on ? 1 : 0;
+    c.video_mode = !on ? -1 : four_three ? 15 : 7;
 }
 struct FakeCamera : Fake<air::Camera> {
     Ticket set(air::CameraField, int v) override { return ask(v); }

@@ -2,6 +2,7 @@
 // scaled to the screen, it lands under the UI - or full size when it cannot.
 #include "hal/v4l2/vdec_v4l2.hpp"
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
@@ -46,6 +47,28 @@ int main() {
         const auto in = VdecV4l2::place(1280, 720, 80);
         check(in.x % 64 == 0 && in.w % 16 == 0 && in.x + in.w <= 1280 && in.y + in.h <= 720,
               "Picture Size 80% on 720p: a place the decoder can write");
+        // An air unit's 4:3 pictures, each size: 4:3 on the screen and centred
+        // under the UI, whatever the screen, its size and Picture Size.
+        for (auto [vw, vh] : {std::array<unsigned, 2>{1408, 1056}, {1152, 864}, {960, 720}})
+        for (int pct = 60; pct <= 100; pct += 5)
+            for (auto [sw, sh, down] : {std::array<unsigned, 3>{1920, 1080, 1}, {1280, 720, 1}, {1280, 720, 0}}) {
+                const bool shrink = VdecV4l2::must_shrink(vw, vh, sw, sh, down);
+                check(shrink == (!down && vh > sh), "4:3: shrunk by the decoder only where the screen cannot");
+                const unsigned w = shrink ? sw : vw, h = shrink ? sh : vh;
+                const auto p = VdecV4l2::fit_4x3(w, h, sw, sh, pct);
+                const auto u = VdecV4l2::place(sw, sh, pct);
+                const double x = double(p.x) * sw / w, y = double(p.y) * sh / h, pw = double(p.w) * sw / w, ph = double(p.h) * sh / h;
+                check(p.x % 64 == 0 && p.w % 16 == 0 && p.y % 2 == 0 && p.h % 2 == 0 && p.x + p.w <= w && p.y + p.h <= h,
+                      "4:3: a place the decoder can write");
+                check(std::abs(pw * 3 / (ph * 4) - 1) < 0.006, "4:3 on the screen");
+                check(std::abs(x + pw / 2 - (u.x + u.w / 2.0)) <= 12 && std::abs(y + ph / 2 - (u.y + u.h / 2.0)) <= 3,
+                      "4:3: centred on the UI");
+                check(ph <= u.h + 2 && ph >= (pct == 100 ? 0.88 : 0.73) * u.h, "4:3: within the UI's height, and most of it");
+                printf("4:3 %ux%u on %ux%u %s at %d%%: %ux%u at %u,%u of %ux%u, %.0f%% of the UI's height\n", vw, vh, sw, sh,
+                       shrink ? "(cannot shrink)" : "", pct, p.w, p.h, p.x, p.y, w, h, 100 * ph / u.h);
+            }
+        check(whole(VdecV4l2::fit_4x3(1408, 1056, 0, 0, 100), 1408, 1056), "4:3, no screen size: as it is");
+        check(whole(VdecV4l2::fit_4x3(1408, 1056, 1024, 768, 100), 1408, 1056), "4:3 on a 4:3 screen: as it is");
         puts("PASS: picture place");
         return 0;
     } catch (const std::exception& e) {

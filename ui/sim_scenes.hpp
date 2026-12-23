@@ -87,8 +87,11 @@ struct Scene {
     // A P1 Air in 720p100 (its info's modes= and fov=): Video Mode reads
     // "720p100 (67%)", the list's modes as sky::kFpvModes.
     bool p1_fov = false;
-    // An Ascent Lite+ in 1080p120: Video Mode reads "1080p120 (97%)".
+    // An Ascent Lite+ in 1080p120, 4:3 to be had: Video Mode reads "1080p120",
+    // Field of View "97%".
     bool lite_1080p120 = false;
+    // The same in 4:3: VIDEO > Aspect Ratio.
+    bool aspect_4x3 = false;
     // The radio's own readings (HUD Style ARENA).
     int gains_cur = 3, gains_max = 7;
     float fec_error = 0.04f;

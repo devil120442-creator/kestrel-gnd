@@ -8,6 +8,7 @@
 // sim_<picture>.pam each (ui/sim_scenes.hpp's pictures()).
 #include "app/ascent_controls.hpp"
 #include "tools/test/fake_parts.hpp"
+#include "radio/ar8030_sky.hpp"
 #include "ui/format_card_flow.hpp"
 #include "ui/usb_storage_flow.hpp"
 #include "ui/sim_scenes.hpp"
@@ -74,10 +75,7 @@ int main(int argc, char** argv) {
         fake_parts::FakeUnit unit; fake_parts::FakeRadio radio;
         radio.s.rf_caps = gnd::RF_CAP_POWER | gnd::RF_CAP_MCS | gnd::RF_CAP_BW | gnd::RF_CAP_CHAN;
         radio.s.max_bw_mhz = 40;   // a receiver's own default (bsp.hpp), as the radio reports it
-        // The mode list as sky::kFpvModes (the VRX Pro sim's), by name and need.
-        ascent::Controls controls(camera, encoder, air_radio, unit, radio,
-                                  {{"720p60",0},{"720p90",0x4000},{"720p100",0},{"864p120",0x40},{"864p144",0x100},
-                                   {"1080p60",0},{"1080p100",0},{"1080p120",0x20000}});
+        ascent::Controls controls(camera, encoder, air_radio, unit, radio, sky::menu_modes());
         ascent::Controls::menu_caps(model, true);
         controller.apply_receiver = [&](const std::string& id, int value) { return controls.apply(id, value, model, now); };
         FormatCardFlow<SimCard> format_card;
@@ -191,10 +189,11 @@ int main(int argc, char** argv) {
             unit.s.vtx_cpu_c = sc.vtx_c;
             unit.s.vtx_camera_hot = known && sc.camera_hot;
             unit.s.low_power = sc.standby;
-            if (!was || was->p1_fov != sc.p1_fov || was->lite_1080p120 != sc.lite_1080p120) {
-                fake_parts::sim_p1_fov(camera.s, unit.s, sc.p1_fov);
-                unit.s.features = 0;
-                if (sc.lite_1080p120) fake_parts::sim_lite_1080p120(camera.s, unit.s);
+            if (!was || was->p1_fov != sc.p1_fov || was->aspect_4x3 != sc.aspect_4x3 ||
+                    was->lite_1080p120 != sc.lite_1080p120) {
+                const bool lite = sc.aspect_4x3 || sc.lite_1080p120;
+                    fake_parts::sim_lite_plus(camera.s, unit.s, lite, sc.aspect_4x3);
+                if (!lite) fake_parts::sim_p1_fov(camera.s, unit.s, sc.p1_fov);
                 camera.publish();
             }
             radio.publish(); unit.publish();
