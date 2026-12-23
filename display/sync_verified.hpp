@@ -35,6 +35,14 @@ inline int effective(int saved, int bits) {
     }
 }
 
+// Whether an AR9311's FOLLOW, which trims the pixel clock, can hold a screen of
+// refresh_us to a camera's frames: one refresh a picture, or two pictures a
+// refresh. Not several refreshes a picture (50 fps on 100 Hz, 60 on 120):
+// there AUTO runs LEAD, where LEAD can hold.
+inline bool trim_fits(double refresh_us, double frame_us) {
+    return !(refresh_us > 0 && frame_us >= 1.5 * refresh_us);
+}
+
 // The menu's value for the saved one: NUDGE saved before reads AUTO.
 inline int menu_value(int saved) { return saved == kNudge ? kAuto : saved < 0 || saved > kAuto ? kOff : saved; }
 

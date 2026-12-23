@@ -76,8 +76,8 @@ int main(int argc, char** argv) {
         radio.s.max_bw_mhz = 40;   // a receiver's own default (bsp.hpp), as the radio reports it
         // The mode list as sky::kFpvModes (the VRX Pro sim's), by name and need.
         ascent::Controls controls(camera, encoder, air_radio, unit, radio,
-                                  {{"720p60",0},{"720p90",0x4000},{"720p100",0},{"864p120",0x40},{"864p144",0x100},
-                                   {"1080p60",0},{"1080p100",0},{"1080p120",0x20000}});
+                                  {{"720p50",0x40000},{"720p60",0},{"720p90",0x4000},{"720p100",0},{"864p120",0x40},{"864p144",0x100},
+                                   {"1080p50",0x40000},{"1080p60",0},{"1080p100",0},{"1080p120",0x20000}});
         ascent::Controls::menu_caps(model, true);
         controller.apply_receiver = [&](const std::string& id, int value) { return controls.apply(id, value, model, now); };
         FormatCardFlow<SimCard> format_card;
@@ -191,10 +191,12 @@ int main(int argc, char** argv) {
             unit.s.vtx_cpu_c = sc.vtx_c;
             unit.s.vtx_camera_hot = known && sc.camera_hot;
             unit.s.low_power = sc.standby;
-            if (!was || was->p1_fov != sc.p1_fov || was->lite_1080p120 != sc.lite_1080p120) {
+            if (!was || was->p1_fov != sc.p1_fov || was->lite_1080p120 != sc.lite_1080p120 ||
+                was->lite_1080p50 != sc.lite_1080p50) {
                 fake_parts::sim_p1_fov(camera.s, unit.s, sc.p1_fov);
                 unit.s.features = 0;
-                if (sc.lite_1080p120) fake_parts::sim_lite_1080p120(camera.s, unit.s);
+                if (sc.lite_1080p120) fake_parts::sim_lite(camera.s, unit.s, 9);
+                if (sc.lite_1080p50) fake_parts::sim_lite(camera.s, unit.s, 6);
                 camera.publish();
             }
             radio.publish(); unit.publish();

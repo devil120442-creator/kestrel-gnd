@@ -160,6 +160,12 @@ int main() {
     RATE("1920x1080@240", mon, 90, 1920, 1080);    // none in step: the fastest
     RATE("1920x1080@240", mon, 0, 1920, 1080);     // Refresh Sync FOLLOW: the fastest
     RATE("1920x1080@144", V({{1920, 1080, 60, 0}, {1920, 1080, 144, 0}}), 60, 1920, 1080);
+    // A 50 fps camera: 100 Hz, twice each picture, over the faster 120 and
+    // over 50 Hz itself; none in step above 60, the fastest.
+    RATE("1920x1080@100", V({{1920, 1080, 120, 0}, {1920, 1080, 100, 0}, {1920, 1080, 60, 0}, {1920, 1080, 50, 0}}),
+         50, 1920, 1080);
+    RATE("1280x720@100", V({{1280, 720, 100, 0}, {1280, 720, 60, 0}, {1280, 720, 50, 0}}), 50, 1280, 720);
+    RATE("1920x1080@120", V({{1920, 1080, 120, 0}, {1920, 1080, 60, 0}}), 50, 1920, 1080);
 
     // The order cut at max is still the order's start.
     {

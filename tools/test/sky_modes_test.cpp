@@ -57,6 +57,18 @@ int main() {
         CHECK(sky::kFpvModes[sky::default_fpv_mode_index()].need == 0);
     }
 
+    // 720p50 and 1080p50: the Lites', by one bit; a P1's list, which has none,
+    // or a unit that says nothing of it is not offered them.
+    for (const char* name : {"720p50", "1080p50"}) {
+        const int m = index_of(name);
+        CHECK(m >= 0 && sky::kFpvModes[m].need == 0x40000 && sky::kFpvModes[m].fps == 50);
+        CHECK(!air::video_mode_offered(false, 0, 0x3ffff, m, sky::kFpvModes[m].need));
+        CHECK(air::video_mode_offered(false, 0, 0x40000, m, sky::kFpvModes[m].need));
+        CHECK(!air::video_mode_offered(true, bit("1080p60"), 0x40000, m, sky::kFpvModes[m].need));
+    }
+    CHECK(sky::modes_of("1280x720@50,1920x1080@50") == (bit("720p50") | bit("1080p50")));
+    CHECK(sky::fov_of("1280x720@50:100,1920x1080@50:100")[index_of("1080p50")] == 100);
+
     // 720p90 is asked for at 90, on the wire as in the list.
     const int m90 = index_of("720p90");
     CHECK(m90 >= 0 && sky::kFpvModes[m90].w == 1280 && sky::kFpvModes[m90].h == 720 &&

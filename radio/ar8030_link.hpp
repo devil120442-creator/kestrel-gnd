@@ -231,7 +231,7 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         // kestrel-air's capabilities, named for the INFO tab, by the feature bit
         // (or AirInfo::said bit) that says the air unit has it on.
         struct AirCap { uint32_t bit; const char *key; const char *name; };
-        static const AirCap kAirCaps[17];
+        static const AirCap kAirCaps[18];
         // What the air unit has on, by name: its feature bits and what it said.
         static std::vector<std::string> cap_names(const AirInfo &a);
         int air_floor_us;       // fastest capture -> first slice (air_floor_ms), see air_delay_for
@@ -614,9 +614,11 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         // ... and 1080p120=1: 1856x1044 at 120 fps (the Lite+), on a receiver
         // that shows it (set_shows_1080p120). 0x10000: a 4:3 picture's.
         static constexpr uint32_t kAirFeat1080p120 = 0x20000;
+        // ... and 50fps=1: 1080p and 720p at 50 (the Lites), for 100 Hz screens.
+        static constexpr uint32_t kAirFeat50fps = 0x40000;
         static constexpr uint32_t kAirInfoFeats = kAirFeat864p144 | kAirFeatPwr400 | kAirFeatMaxExp |
                                                   kAirFeatStrips | kAirFeat720p90 | kAirFeatAntiFlicker |
-                                                  kAirFeat1080p120;
+                                                  kAirFeat1080p120 | kAirFeat50fps;
         // No feature bits, only AirInfo::said, for the INFO tab: its frame
         // (KA_MSG_FRAME) came, and its info says the sensor's readout.
         static constexpr uint16_t kAirSaidFrameClock = 0x200;

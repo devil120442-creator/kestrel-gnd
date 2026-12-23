@@ -339,11 +339,12 @@ inline int cell_alert(float per_cell, bool li_ion = false) {
 // The framerate is measured, so it lands on 59 as often as 60. Snapped to the
 // nearest rate a camera actually sends when it is within a frame or two -
 // "1080p59" reads as a fault where "1080p60" reads as a mode, and the
-// difference between them is measurement noise.
+// difference between them is measurement noise. Half way between two (49), the
+// faster: 50 is a mode here, 48 is not.
 inline int snapped_fps(int fps) {
     static constexpr int kRates[] = { 24, 25, 30, 48, 50, 60, 90, 100, 120 };
-    int best = fps, delta = 3;
-    for (int r : kRates) if (std::abs(fps - r) < delta) { delta = std::abs(fps - r); best = r; }
+    int best = fps, delta = 2;
+    for (int r : kRates) if (std::abs(fps - r) <= delta) { delta = std::abs(fps - r); best = r; }
     return best;
 }
 // REC's dot on the ARM line, in design units: how wide it is, and how thick

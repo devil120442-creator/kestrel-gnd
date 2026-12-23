@@ -39,20 +39,21 @@ protected:
 // 1080p60 5) - the same on both engines' tools.
 inline void sim_p1_fov(air::CameraState& c, air::UnitState& u, bool on) {
     u.modes_said = on;
-    u.video_modes = on ? (1u << 1 | 1u << 2 | 1u << 5) : 0;
+    u.video_modes = on ? (1u << 2 | 1u << 3 | 1u << 7) : 0;
     std::memset(u.mode_fov, 0, sizeof(u.mode_fov));
-    if (on) { u.mode_fov[1] = 67; u.mode_fov[2] = 67; u.mode_fov[5] = 100; }
+    if (on) { u.mode_fov[2] = 67; u.mode_fov[3] = 67; u.mode_fov[7] = 100; }
     c.mode_n = on ? 1 : 0;
-    c.video_mode = on ? 2 : -1;
+    c.video_mode = on ? 3 : -1;
 }
-// An Ascent Lite+ in 1080p120 (sim::Scene::lite_1080p120): its modes by its
+// An Ascent Lite+ in 1080p120 or 1080p50 (sim::Scene::lite_1080p120,
+// lite_1080p50; mode: its place in the list): its modes by its
 // feature bits, and its fields of view, as kestrel-air says them.
-inline void sim_lite_1080p120(air::CameraState& c, air::UnitState& u) {
-    u.features |= 0x20140;
-    const uint8_t fov[] = {100, 0, 100, 97, 80, 100, 100, 97};
+inline void sim_lite(air::CameraState& c, air::UnitState& u, int mode) {
+    u.features |= 0x60140;
+    const uint8_t fov[] = {100, 100, 0, 100, 97, 80, 100, 100, 100, 97};
     std::memcpy(u.mode_fov, fov, sizeof(fov));
     c.mode_n = 1;
-    c.video_mode = 7;
+    c.video_mode = mode;
 }
 struct FakeCamera : Fake<air::Camera> {
     Ticket set(air::CameraField, int v) override { return ask(v); }

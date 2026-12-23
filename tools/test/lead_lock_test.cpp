@@ -191,6 +191,20 @@ int main() {
         CHECK(s.late < 0.03);
         CHECK(std::fabs(s.T_err_ppm) < 20);
     }
+    // A 50 fps camera on a 100 Hz screen, a little off 100 as they are: every
+    // picture twice.
+    for (double hz : {99.95, 100.0, 100.04}) {
+        Sim s;
+        s.P = 1e6 / hz;
+        s.k = 2;
+        s.cam_period = 1e6 / 50.1;
+        run(s, 90, 4);
+        std::printf("50 fps on %.2f Hz: late %.1f%%, wait %.2f ms, camera %.0f us from the grid, frame %+.1f ppm\n",
+                    hz, s.late * 100, s.wait_ms, s.err_us, s.T_err_ppm);
+        CHECK(s.held);
+        CHECK(s.late < 0.03);
+        CHECK(std::fabs(s.T_err_ppm) < 20);
+    }
     // The way here gets 2.5 ms longer (a lower MCS): the grid moves with it.
     {
         Sim s;

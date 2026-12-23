@@ -319,9 +319,10 @@ class Ar9311Screen final : public PlaneScreen {
     // neither. Out of FOLLOW the trim is never moved: held where it is (at
     // start: none, where FOLLOW will not run). AUTO runs FOLLOW where it was
     // seen, and LEAD where the trim cannot reach the camera's rate (pinned at
-    // its limit: a camera more than ~0.25% off the screen's refresh) and LEAD
-    // can hold; elsewhere LEAD. Decided once a second (sync_decide), LEAD fed
-    // at every vblank.
+    // its limit: a camera more than ~0.25% off the screen's refresh; or several
+    // refreshes a picture, sync_verified::trim_fits) and LEAD can hold;
+    // elsewhere LEAD. Decided once a second (sync_decide), LEAD fed at every
+    // vblank.
     std::atomic<int> sync_mode_{display::sync_verified::kAuto};
     std::atomic<bool> follow_ok_{false};
     std::atomic<int> sync_run_{display::sync_verified::kOff};
@@ -391,11 +392,16 @@ class Ar9311Screen final : public PlaneScreen {
         const char *lead_why = nullptr;
         const bool lead_ok = display::LeadRunner::usable(refresh_us_, Pc, &lead_why);
         if (mode != sv::kAuto || fps != auto_lead_fps_ || !lead_ok || !follow_ok) auto_lead_ = false;
-        if (mode == sv::kAuto && follow_ok && !auto_lead_ && lead_ok && trim_pinned()) {
+        if (mode == sv::kAuto && follow_ok && !auto_lead_ && lead_ok &&
+            (trim_pinned() || !sv::trim_fits(refresh_us_, Pc))) {
             auto_lead_ = true;
             auto_lead_fps_ = fps;
-            printf("screen lock: AUTO - the camera is beyond the screen clock's reach (%+.0f ppm): LEAD\n",
-                   clock_lock_.base_ppm());
+            if (sv::trim_fits(refresh_us_, Pc))
+                printf("screen lock: AUTO - the camera is beyond the screen clock's reach (%+.0f ppm): LEAD\n",
+                       clock_lock_.base_ppm());
+            else
+                printf("screen lock: AUTO - %.0f refreshes a picture, not the screen clock's to hold: LEAD\n",
+                       std::round(Pc / refresh_us_));
         }
         const int run = mode == sv::kLead ? sv::kLead
                       : mode == sv::kFollow ? (follow_ok ? sv::kFollow : sv::kOff)

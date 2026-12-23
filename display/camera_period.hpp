@@ -11,8 +11,9 @@ namespace display {
 // Not the whole span by the median gap: an interlaced camera's fields come 312
 // and 313 lines apart in turn, the median is one of the two, and 10 s of
 // 50 Hz fields came out as 501 of them - 0.2% fast, and the lock followed it.
+// Enough: 9 s of a 50 fps camera - its 10 s window holds 500, less any lost.
 inline double camera_period(const std::vector<uint64_t> &caps) {
-    if (caps.size() < 500) return 0;
+    if (caps.size() < 450) return 0;
     std::vector<double> g;
     for (size_t i = 1; i < caps.size(); i++) g.push_back((double)(int64_t)(caps[i] - caps[i - 1]));
     std::vector<double> s = g;

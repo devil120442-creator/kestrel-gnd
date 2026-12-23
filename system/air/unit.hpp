@@ -33,7 +33,7 @@ struct Info {
     Kv kv[kMaxKv] = {};
     // What it has on, by name (Radio Clock, Frame Clock...): its feature bits
     // and what it said, as the radio names them.
-    static constexpr int kMaxCaps = 17;
+    static constexpr int kMaxCaps = 18;
     int caps_n = 0;
     char caps[kMaxCaps][24] = {};
     std::string get(const char *k) const {

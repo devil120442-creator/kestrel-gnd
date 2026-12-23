@@ -49,6 +49,24 @@ int main() {
     CHECK(screen::sync_help(sv::kFollow, f).find("Holding now.") != std::string::npos);
     CHECK(screen::sync_help(sv::kAuto, f).find("Runs FOLLOW here") != std::string::npos);
 
+    // A 50 fps camera on a 100 Hz screen: each picture shown twice, which LEAD
+    // holds and the clock trim does not.
+    {
+        screen::SyncFacts g = f;
+        g.modes = {{"1920x1080 @ 100 Hz", 100, true, true, false}};
+        g.camera_fps = g.now.camera_fps = 50;
+        g.now.mode_hz = 100;
+        g.now.mode = sv::kLead;
+        g.now.holding = true;
+        CHECK(screen::sync_help(sv::kFollow, g).find("Cannot hold here: the screen shows each picture 2 times") == 0);
+        CHECK(screen::sync_help(sv::kLead, g).find("held to this screen's 100.00 Hz") != std::string::npos);
+        CHECK(screen::sync_help(sv::kLead, g).find("Holding now.") != std::string::npos);
+        CHECK(screen::sync_help(sv::kAuto, g).find("Runs LEAD here") != std::string::npos);
+        CHECK(!screen::needs_calibration(g.modes, 50, false));
+        g.clock_follow = false;   // the VRX Pro stretches frames: it can
+        CHECK(screen::sync_help(sv::kFollow, g).find("100.00 Hz run at 100.00 Hz") != std::string::npos);
+    }
+
     // A 100 fps camera on that 60 Hz screen: LEAD still offered, and its help
     // asks for calibration (nothing listed in step).
     f.camera_fps = f.now.camera_fps = 100;

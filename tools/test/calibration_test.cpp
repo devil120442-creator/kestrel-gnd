@@ -57,6 +57,8 @@ int main() {
         // Screen Mode: Auto with one seen at the camera's rate; else the fastest seen.
         CHECK(r.pick(100).empty() && r.pick(120).empty());
         CHECK(r.pick(60) == "1920x1080@120");
+        CHECK(r.pick(50) == "1920x1080@100F");            // in step, not the faster 120
+        CHECK(r.pick(90) == "1920x1080@120");             // none in step: the fastest
     }
     // No FOLLOW to try: done after the modes; FOLLOW blanked: tried, not ok.
     {

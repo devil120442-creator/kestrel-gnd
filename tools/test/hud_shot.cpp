@@ -483,10 +483,12 @@ int main(int argc, char** argv) {
                 r.air.vtx_cpu_c = s.vtx_c;
                 r.air.vtx_camera_hot = known && s.camera_hot;
                 r.air.low_power = s.standby;
-                if (!was || was->p1_fov != s.p1_fov || was->lite_1080p120 != s.lite_1080p120) {
+                if (!was || was->p1_fov != s.p1_fov || was->lite_1080p120 != s.lite_1080p120 ||
+                    was->lite_1080p50 != s.lite_1080p50) {
                     sim_p1_fov(r.camera.s, r.air, s.p1_fov);
                     r.air.features = 0;
-                    if (s.lite_1080p120) sim_lite_1080p120(r.camera.s, r.air);
+                    if (s.lite_1080p120) sim_lite(r.camera.s, r.air, 9);
+                    if (s.lite_1080p50) sim_lite(r.camera.s, r.air, 6);
                     r.camera.publish();
                 }
                 r.video_on = pictures;

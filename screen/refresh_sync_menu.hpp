@@ -8,7 +8,8 @@
 // Screen saw the screen take it - not every screen does - and AUTO runs it
 // there, else LEAD. Only how FOLLOW moves the screen differs: the VRX Pro
 // changes its frame length, the AR9311s trim its pixel clock (clock_follow),
-// and there AUTO also runs LEAD where the trim cannot reach the camera.
+// and there AUTO also runs LEAD where the trim cannot reach the camera or the
+// screen shows each picture several times.
 // docs/screen-calibration.md.
 #include <cmath>
 #include <cstdarg>
@@ -150,6 +151,9 @@ inline std::string sync_help(int mode, const SyncFacts& f) {
             if (live && !display::in_step(hz, fps))
                 return "Cannot hold here: the refresh is not the camera's rate or twice it. " +
                        mode_advice(f.modes, fps, f.calibrated, f.has_auto);
+            if (live && !sv::trim_fits(1e6 / hz, 1e6 / fps))
+                return sync_text("Cannot hold here: the screen shows each picture %.0f times, and its clock follows "
+                                 "only one that it shows once. AUTO and LEAD can hold it.", std::round(hz / fps));
             if (live) return sync_text("The screen's clock follows the camera's %.2f fps, by a fraction of a percent.%s",
                                        fps, now.c_str());
             return "The screen's clock follows the camera's, by a fraction of a percent.";

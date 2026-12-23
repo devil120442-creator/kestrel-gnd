@@ -367,6 +367,10 @@ int main() {
             check(rate_line(8, 0, 25, slices, 2, 720, 0) == "8.0Mbps" + dot + "23|27ms" + dot + "720p", "rate: each slice's latency");
             check(rate_line(26, 44.9f, 23, nullptr, 0, 1044, 120) == "26.0/44.9Mbps" + dot + "23ms" + dot + "1080p120",
                   "rate: 1044 lines is 1080p120, as the menu names it");
+            for (int fps : {49, 50, 51, 52})
+                check(rate_line(26, 0, 23, nullptr, 0, 1080, fps) == "26.0Mbps" + dot + "23ms" + dot + "1080p50",
+                      "rate: a 50 fps camera is 1080p50, measured 49 too");
+            check(rate_line(26, 0, 23, nullptr, 0, 1080, 48) == "26.0Mbps" + dot + "23ms" + dot + "1080p48", "rate: 48 is 48");
             check(rate_line(0, 0, -1, nullptr, 0, 0, 0) == "--" + dot + "--" + dot + "--", "rate: nothing known");
         }
         // The idle screen and the bind words, as every receiver says them (ui/idle_screen.hpp).

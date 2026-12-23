@@ -24,7 +24,7 @@ void Ar8030Link::publish_air_info() {
     model_.air_info(a);
 }
 
-const Ar8030Link::AirCap Ar8030Link::kAirCaps[17] = {
+const Ar8030Link::AirCap Ar8030Link::kAirCaps[18] = {
     { kAirFeatLatInfo,      "air-timing",    "Air Timing" },
     { kAirFeatApClock,      "radio-clock",   "Radio Clock" },
     { kAirSaidFrameClock,   "frame-clock",   "Frame Clock" },
@@ -37,6 +37,7 @@ const Ar8030Link::AirCap Ar8030Link::kAirCaps[17] = {
     { kAirFeat864p144,      "864p144",       "864p144" },
     { kAirFeat1080p120,     "1080p120",      "1080p120" },
     { kAirFeat720p90,      "720p90",       "720p90" },
+    { kAirFeat50fps,        "50fps",         "50 fps" },
     { kAirFeatPwrLvl,       "power-levels",  "TX Power Levels" },
     { kAirFeatPwr400,       "power-400",     "TX Power 400mW" },
     { kAirFeatMaxExp,       "exposure-cap",  "Exposure Cap" },
@@ -83,8 +84,8 @@ void Ar8030Link::check_air_modes() {
     if (!air_ver_seen_) return;
     const uint32_t have = air_kestrel_ ? air_feat_ | air_info_feat_ : 0;
     // Its header's bits, and once its info came those too; the stock app, which
-    // sends none, has no 1080p120.
-    const uint32_t known = air_info_seen_ ? 0xffffffff : 0x00ff | (air_kestrel_ ? 0 : kAirFeat1080p120);
+    // sends none, has no 1080p120 and no 50 fps.
+    const uint32_t known = air_info_seen_ ? 0xffffffff : 0x00ff | (air_kestrel_ ? 0 : kAirFeat1080p120 | kAirFeat50fps);
     // The modes its info lists, where it lists them (modes=): it runs no other.
     const bool said = air_modes_said_;
     const uint32_t modes = air_modes_;
@@ -1136,7 +1137,7 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
             if (!list.empty()) printf("ar8030: the air unit's fields of view: %s\n", list.c_str());
         }
     }
-    // The modes it says it has beyond its header's bits (864p144, 1080p120): the Video
+    // The modes it says it has beyond its header's bits (864p144, 1080p120, 50 fps): the Video
     // Mode row offers them, and a stored one it lacks goes back to the default.
     {
         static_assert(kAirFeatStrips == air::kFeatStrips, "the canopy menu lists Strips by this bit");
@@ -1146,6 +1147,7 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
             if (e.first == "864p144" && e.second == "1") xf |= kAirFeat864p144;
             if (e.first == "1080p120" && e.second == "1" && shows_1080p120_) xf |= kAirFeat1080p120;
             if (e.first == "720p90" && e.second == "1") xf |= kAirFeat720p90;
+            if (e.first == "50fps" && e.second == "1") xf |= kAirFeat50fps;
             if (e.first == "pwr400" && e.second == "1") xf |= kAirFeatPwr400;
             if (e.first == "maxexp" && e.second == "1") xf |= kAirFeatMaxExp;
             if (e.first == "antiflicker" && e.second == "1") xf |= kAirFeatAntiFlicker;

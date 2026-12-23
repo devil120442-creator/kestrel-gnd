@@ -172,18 +172,26 @@ public:
 
     // Screen Mode after it, at the size the screen is in ("1920x1080"; ""
     // any): the mode seen at the camera's rate (FAST first) - "" for Auto,
-    // which takes it and follows the camera into the others confirmed - else
-    // the fastest seen, fixed; "" if none. Modes at another size are kept
-    // for Screen Mode's list, never picked.
+    // which takes it and follows the camera into the others confirmed - else,
+    // fixed, the fastest seen in step with the camera (100 Hz for 50 fps, each
+    // picture shown twice), or the fastest seen; "" if none. Modes at
+    // another size are kept for Screen Mode's list, never picked.
     std::string pick(int camera_fps, const std::string& at_size = std::string()) const {
         auto here = [&](const std::string& k) { return at_size.empty() || size(k) == at_size; };
         for (const std::string& k : ok_)
             if (here(k) && camera_fps > 0 && rate(k) == camera_fps) return std::string();
         std::string best;
-        for (const std::string& k : ok_)
-            if (here(k) && (best.empty() || rate(k) > rate(best) ||
-                            (rate(k) == rate(best) && key_unlisted(k) && !key_unlisted(best))))
+        bool best_in = false;
+        for (const std::string& k : ok_) {
+            if (!here(k)) continue;
+            const bool in = in_step(rate(k), camera_fps);
+            if (best.empty() || in > best_in ||
+                (in == best_in && (rate(k) > rate(best) ||
+                                   (rate(k) == rate(best) && key_unlisted(k) && !key_unlisted(best))))) {
                 best = k;
+                best_in = in;
+            }
+        }
         return best;
     }
 

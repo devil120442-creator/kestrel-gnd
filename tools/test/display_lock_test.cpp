@@ -121,6 +121,11 @@ int main() {
             if (i != 100 && i != 301) f.push_back(1000000 + 20000ull * i + (i & 1 ? 32 : 0));
         for (int i = 0; i < 1001; i++) p.push_back(1000000 + 10000ull * i + (i * 7919) % 300);
         f.push_back(1000000 + 20000ull * 501 + 32); f.push_back(1000000 + 20000ull * 502);
+        // 10 s of a 50 fps camera, five pictures lost: still a period.
+        std::vector<uint64_t> h;
+        for (int i = 0; i < 500; i++) if (i % 100 != 50) h.push_back(1000000 + 19960ull * i);
+        CHECK(std::fabs(display::camera_period(h) - 19960) < .2);
+        CHECK(display::camera_period(std::vector<uint64_t>(h.begin(), h.begin() + 400)) == 0);
         if (std::fabs(display::camera_period(f) - 20000) > .2) { fails++; std::printf("interlaced fields: %.3f us\n", display::camera_period(f)); }
         if (std::fabs(display::camera_period(p) - 10000) > .5) { fails++; std::printf("progressive frames: %.3f us\n", display::camera_period(p)); }
     }

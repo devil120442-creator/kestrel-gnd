@@ -494,7 +494,7 @@ void OSD::ui_own_controls(kestrel_ui::BackendState& b) {
         // The camera's rate on no listed mode, but on an unlisted one: say so -
         // the smooth way on screens that take no Refresh Sync (with LEAD on it).
         const int fps = g_camera_fps.load(std::memory_order_relaxed);
-        if (dev && dev->has_output() && fps > 0 && (int)dev->mode().hz != fps) {
+        if (dev && dev->has_output() && fps > 0 && !display::in_step(dev->mode().hz, fps)) {
             bool listed = false;
             for (const ScreenModeOpt& o : modes)
                 if (!o.unlisted && o.hz == fps && o.h == dev->mode().h) listed = true;

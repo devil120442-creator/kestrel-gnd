@@ -89,6 +89,8 @@ struct Scene {
     bool p1_fov = false;
     // An Ascent Lite+ in 1080p120: Video Mode reads "1080p120 (97%)".
     bool lite_1080p120 = false;
+    // The same unit in 1080p50, the whole picture: Video Mode reads "1080p50 (100%)".
+    bool lite_1080p50 = false;
     // The radio's own readings (HUD Style ARENA).
     int gains_cur = 3, gains_max = 7;
     float fec_error = 0.04f;

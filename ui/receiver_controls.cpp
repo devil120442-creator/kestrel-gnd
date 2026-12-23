@@ -106,8 +106,8 @@ void ReceiverControls::update(BackendState& state, uint64_t now) {
     // The air unit's own video modes it can switch to: those its info lists
     // (modes=, the P1 Air: 720p90 and 1080p60), else the universal ones
     // (720p60/100, 1080p60/100) plus any its features add (864p120/144 and
-    // 1080p120 on a Lite+, 720p90 on a P1 Air that lists none). Screen Mode Auto follows the
-    // stream; 1080p100 is captured and decoded at 100 fps but this HDMI output
+    // 1080p120 on a Lite+, 720p50 and 1080p50 on both Lites, 720p90 on a P1 Air
+    // that lists none). Screen Mode Auto follows the stream; 1080p100 is captured and decoded at 100 fps but this HDMI output
     // tops out at 1080p60.
     // The mode it runs stays in the list whatever its feature bits say (they
     // arrive after the mode at link-up), so the row names it.

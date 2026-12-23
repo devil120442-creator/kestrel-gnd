@@ -27,6 +27,11 @@ int main() {
     CHECK(effective(kFollow, kNudgeOk) == kOff && effective(kFollow, kFollowOk) == kFollow);
     CHECK(effective(kLead, 0) == kLead && effective(kOff, ~0) == kOff && effective(7, ~0) == kOff);
     CHECK(start_mode(kAuto, 0) == kLead);
+    // The AR9311s' clock trim: a refresh a picture, or two pictures a refresh;
+    // not two refreshes a picture. Nothing known: it may.
+    CHECK(trim_fits(16667, 16667) && trim_fits(16667, 8333) && trim_fits(10000, 10000) && trim_fits(8333, 10000));
+    CHECK(!trim_fits(10000, 20000) && !trim_fits(8333, 16667));
+    CHECK(trim_fits(0, 20000) && trim_fits(10000, 0));
     // The menu: a saved NUDGE reads AUTO, junk OFF.
     CHECK(menu_value(kNudge) == kAuto && menu_value(kAuto) == kAuto && menu_value(kLead) == kLead && menu_value(9) == kOff);
     // Why not: untried, blanked, nothing in step.

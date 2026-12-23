@@ -12,14 +12,18 @@ namespace sky {
 // 720p at 120. 864p120 is kestrel-air's (its 864p120 feature): the camera's
 // 1536x864 window at a real 120 fps. 1080p120 is the Lite+'s (its info's
 // 1080p120=1): its OS02K10's 1856x1044 window, 97% of the width, sent as it
-// is at a real 120 - 1920x1080 at 120 stays 1080p100, as stock. An entry is matched by its size and rate,
+// is at a real 120 - 1920x1080 at 120 stays 1080p100, as stock. 720p50 and
+// 1080p50 are the Lites' (their info's 50fps=1): the whole picture, for a 100 Hz
+// screen that shows each one twice. An entry is matched by its size and rate,
 // never stored by its place: one can go anywhere.
 const VideoMode kFpvModes[] = {
+    { "720p50",   1280,  720,  50, 0x40000 },   // Ar8030Link::kAirFeat50fps
     { "720p60",   1280,  720,  60 },
     { "720p90",   1280,  720,  90, 0x4000 },  // Ar8030Link::kAirFeat720p90
     { "720p100",  1280,  720, 120 },
     { "864p120",  1536,  864, 120, 0x40 },
     { "864p144",  1536,  864, 144, 0x100 },   // the Lite+'s OS02K10 window, for 144 Hz screens
+    { "1080p50",  1920, 1080,  50, 0x40000 },
     { "1080p60",  1920, 1080,  60 },
     { "1080p100", 1920, 1080, 120 },
     { "1080p120", 1856, 1044, 120, 0x20000 },   // Ar8030Link::kAirFeat1080p120
