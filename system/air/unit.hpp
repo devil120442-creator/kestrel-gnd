@@ -99,10 +99,9 @@ struct VideoMode {
     std::string size;
     bool is_4x3() const { return need & kFeat4x3; }
 };
-// The menu names a size and a shape, not a rate: Video Mode's sizes, largest
-// first, and Aspect Ratio.
+// The sizes, in Video Mode's order, largest first.
 static const char* const kVideoSizes[] = {"1080p", "864p", "720p"};
-// The mode a size stands for: the fastest `offered` one of that size and shape,
+// The mode Aspect Ratio takes a size to: the fastest `offered` one of that shape,
 // up to 120 fps (864p144 shows less of the camera's width: 80% for 97%). -1: none.
 template <class Offered>
 int mode_for_size(const std::vector<VideoMode>& list, const std::string& size, bool four_three, Offered offered) {
@@ -111,14 +110,6 @@ int mode_for_size(const std::vector<VideoMode>& list, const std::string& size, b
         if (list[i].size == size && list[i].is_4x3() == four_three && list[i].fps <= 120 && offered(i) &&
             (best < 0 || list[i].fps > list[best].fps)) best = i;
     return best;
-}
-// The size's 50 fps mode, listed beside its fastest: for a 100 Hz screen, which
-// shows each of its pictures twice. -1: none.
-template <class Offered>
-int mode_50_for_size(const std::vector<VideoMode>& list, const std::string& size, bool four_three, Offered offered) {
-    for (int i = 0; i < (int)list.size(); i++)
-        if (list[i].size == size && list[i].is_4x3() == four_three && list[i].fps == 50 && offered(i)) return i;
-    return -1;
 }
 // The mode for the other shape: of the same size where the air unit has it, else
 // the largest it has. -1: none.

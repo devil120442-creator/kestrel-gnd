@@ -381,12 +381,13 @@ std::vector<MenuRow> system_rows(int zone, const SystemCaps& caps, const UiPrefe
 
 std::vector<MenuRow> video_rows(const VideoCaps& caps) {
     std::vector<MenuRow> rows;
-    rows.push_back(external("Video Mode", "Video Mode", "The picture the air unit sends: each size at the fastest rate it has, and at 50 for a 100 Hz screen."));
+    rows.push_back(external("Video Mode", "Video Mode", "The size of the picture the air unit sends, and how many it sends a second. 50 is for a 100 Hz screen, which "
+        "shows each picture twice."));
     if (caps.aspect)
         rows.push_back(external("Aspect Ratio", "Aspect Ratio",
             "16:9: the camera's whole width. 4:3: the middle of it at full height, with black bars at the sides: fewer "
             "pixels to send each picture. The camera restarts, about a second without video, and Video Mode "
-            "then lists the sizes of the shape picked."));
+            "then lists the modes of the shape picked."));
     if (caps.field_of_view)
         rows.push_back(external("Field of View", "Field of View",
             "How much of the camera's view the Video Mode above keeps. 100%: all of it. Less: the middle of it, "
