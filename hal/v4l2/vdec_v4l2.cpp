@@ -1,6 +1,7 @@
 #include <atomic>
 #include "hal/v4l2/vdec_v4l2.hpp"
 #include "hal/analog_view.hpp"
+#include "hal/side_bands.hpp"
 #include "base/time_util.h"
 #include "base/ltrace.hpp"
 #include <algorithm>
@@ -176,6 +177,14 @@ VdecV4l2::Place VdecV4l2::fit_4x3(unsigned w, unsigned h, unsigned screen_w, uns
         return p;
     }
     return whole;
+}
+VdecV4l2::Canvas VdecV4l2::canvas(unsigned w, unsigned h, unsigned stride, unsigned screen_w, unsigned screen_h,
+                                  bool shrink, bool four_three) {
+    // No wider than a row of the buffer: the screen refuses it (1152x864 or
+    // 960x736 on a 1280x720 screen) - it stretches what there is instead.
+    if (shrink) return {std::min(screen_w, stride), screen_h};
+    if (four_three) return {w, hal::SideBands::whole_rows(h)};
+    return {w, h};
 }
 // The fpvOS wave5 controls (kernel patches 0037 and the scaler's).
 constexpr uint32_t cid_offset_y = V4L2_CID_CODEC_BASE | 0x1f01, cid_offset_cb = V4L2_CID_CODEC_BASE | 0x1f02,
@@ -479,9 +488,10 @@ void VdecV4l2::decode() {
                 const bool shrink = must_shrink(width, height, screen_w, screen_h, screen_scales_down_.load());
                 // An air unit's 4:3 picture: undistorted, black at its sides.
                 const bool four_three = hal::picture_is_4x3(width, height) && 3 * screen_w > 4 * screen_h;
-                const Place at = four_three ? fit_4x3(shrink ? screen_w : width, shrink ? screen_h : height, screen_w, screen_h, pct)
-                               : shrink ? place(screen_w, screen_h, pct) : fit(width, height, screen_w, screen_h, pct);
-                bool scaled = (shrink || at.w != width) && !left && !top;
+                const Canvas cv = canvas(width, height, stride, screen_w, screen_h, shrink, four_three);
+                const Place at = four_three ? fit_4x3(cv.w, cv.h, screen_w, screen_h, pct)
+                               : shrink ? fit(cv.w, cv.h, screen_w, screen_h, pct) : fit(width, height, screen_w, screen_h, pct);
+                bool scaled = (shrink || (four_three ? at.w != cv.w : at.w != width)) && !left && !top;
                 if (shrink && !scaled)
                     printf("v4l2: a %ux%u picture (cropped) is larger than this %ux%u screen, which cannot shrink it - not shown\n",
                            width, height, screen_w, screen_h);
@@ -514,8 +524,8 @@ void VdecV4l2::decode() {
                         printf("v4l2: picture %ux%u at %u,%u (Picture Size %d%%%s)\n", at.w, at.h, at.x, at.y,
                                picture_scale_.load(), shrink ? ", shrunk for the screen" : "");
                 }
-                shown_w = shrink && scaled ? screen_w : width;
-                shown_h = shrink && scaled ? screen_h : height;
+                shown_w = scaled ? cv.w : width;
+                shown_h = scaled ? cv.h : height;
                 picture_state_ = pct >= 100 ? 0 : scaled ? 1 : 2;
                 ncap = allocate(dev.fd, capture_type, c.value + (offline_ ? 1 : 3), cap);
                 for (unsigned i = 0; i < ncap; ++i) {

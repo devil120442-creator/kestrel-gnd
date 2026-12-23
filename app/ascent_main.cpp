@@ -600,7 +600,9 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         // patch 0037), the live decoder letting go of the hardware meanwhile.
         // Not offered (VIDEO > Strips not listed) without the patch.
         // Nor where the screen cannot shrink (720p100/120): the strips'
-        // decoders write the whole picture at its own size.
+        // decoders write the whole picture at its own size. Nor at a Picture
+        // Size under 100%, for the same reason: the picture would stay full
+        // size under the smaller UI.
         const display::AscentMode screen_mode{o.platform.display_height,o.platform.display_hz};
         // Recordings of the stream as it comes in a camera mode the codec has
         // no time to encode beside the live picture (1080p100).
@@ -608,6 +610,9 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
         if (!screen_mode.scales_down())
             printf("strips: not offered at %s (whole pictures, the decoder shrinking them to the screen)\n",
                    screen_mode.name().c_str());
+        else if (o.platform.picture_scale<100)
+            printf("strips: not offered at Picture Size %d%% (whole pictures, the decoder shrinking them)\n",
+                   o.platform.picture_scale);
         else if (hal::Wave5Strips::available(o.platform.decoder_device)) {
             const std::string device=o.platform.decoder_device;
             // Their joined pictures recorded as the whole ones are - the air

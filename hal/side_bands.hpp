@@ -39,11 +39,21 @@ struct SideBands {
         }
         return false;
     }
-    // Whether a w x h picture is such a buffer (a recording of one): to be shown 16:9.
+    // The rows shown of a whole 4:3 picture's buffer, h rows: 16 fewer, the
+    // decoder writing the picture that much smaller. The buffer must not be 4:3
+    // itself: a recording of it would be taken for a plain 4:3 picture, and get
+    // black sides again when it is played.
+    static uint32_t whole_rows(uint32_t h) { return h > 64 ? h - 16 : h; }
+    // Whether a w x h picture is such a buffer (a recording of one), black sides
+    // and all: to be shown 16:9. Of strips (of), of a whole picture
+    // (whole_rows), or of one shrunk for a 720p screen that cannot shrink.
     static bool is_canvas(uint32_t w, uint32_t h) {
-        for (uint32_t ph = h & ~1u; ph >= 64 && ph * 8 >= h * 7; ph -= 2) {
+        constexpr uint32_t k43[3][2] = {{1408, 1056}, {1152, 864}, {960, 720}};
+        for (const auto& p : k43) {
             SideBands b;
-            if (ph * 4 == w * 3 && of(w, ph, &b) && b.canvas_h == h) return true;
+            if (w != p[0]) continue;
+            if (h == whole_rows(p[1]) || (of(p[0], p[1], &b) && h == b.canvas_h)) return true;
+            if (p[1] > 720 && w < 1280 && h == 720) return true;
         }
         return false;
     }

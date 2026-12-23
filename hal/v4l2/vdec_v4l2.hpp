@@ -61,6 +61,13 @@ class VdecV4l2 final : public Vdec {
     // w x h: the picture's, or the screen's where must_shrink. The whole
     // w x h when the screen is not wider than 4:3, or not known.
     static Place fit_4x3(unsigned w, unsigned h, unsigned screen_w, unsigned screen_h, int pct);
+    // The part of the decoder's buffer (rows of stride pixels) that is shown,
+    // stretched over the whole screen: the picture's own size; where must_shrink
+    // the screen's, as far as a row goes; for a 4:3 picture a few rows less than
+    // its own (SideBands::whole_rows).
+    struct Canvas { unsigned w = 0, h = 0; };
+    static Canvas canvas(unsigned w, unsigned h, unsigned stride, unsigned screen_w, unsigned screen_h, bool shrink,
+                         bool four_three);
     // Whether a w x h picture is written at the screen's size instead (a
     // screen that cannot shrink it: set_picture_size's scales_down).
     static bool must_shrink(unsigned w, unsigned h, unsigned screen_w, unsigned screen_h, bool scales_down) {

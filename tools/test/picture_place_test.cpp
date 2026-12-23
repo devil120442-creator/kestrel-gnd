@@ -1,5 +1,7 @@
 // Picture Size on the AR9311: where the decoder puts a picture so that,
 // scaled to the screen, it lands under the UI - or full size when it cannot.
+#include "hal/analog_view.hpp"
+#include "hal/side_bands.hpp"
 #include "hal/v4l2/vdec_v4l2.hpp"
 #include <array>
 #include <cmath>
@@ -54,7 +56,11 @@ int main() {
             for (auto [sw, sh, down] : {std::array<unsigned, 3>{1920, 1080, 1}, {1280, 720, 1}, {1280, 720, 0}}) {
                 const bool shrink = VdecV4l2::must_shrink(vw, vh, sw, sh, down);
                 check(shrink == (!down && vh > sh), "4:3: shrunk by the decoder only where the screen cannot");
-                const unsigned w = shrink ? sw : vw, h = shrink ? sh : vh;
+                const auto cv = VdecV4l2::canvas(vw, vh, vw, sw, sh, shrink, true);
+                const unsigned w = cv.w, h = cv.h;
+                check(w <= vw && h <= vh && (!shrink || (w <= sw && h <= sh)), "4:3: shown from inside the decoder's buffer");
+                check(!hal::picture_is_4x3(w, h), "4:3 with its black sides: a recording of it is not 4:3 again");
+                check((w == 1280 && h == 720) || hal::SideBands::is_canvas(w, h), "4:3: a recording of it is known to be 16:9");
                 const auto p = VdecV4l2::fit_4x3(w, h, sw, sh, pct);
                 const auto u = VdecV4l2::place(sw, sh, pct);
                 const double x = double(p.x) * sw / w, y = double(p.y) * sh / h, pw = double(p.w) * sw / w, ph = double(p.h) * sh / h;
@@ -67,6 +73,20 @@ int main() {
                 printf("4:3 %ux%u on %ux%u %s at %d%%: %ux%u at %u,%u of %ux%u, %.0f%% of the UI's height\n", vw, vh, sw, sh,
                        shrink ? "(cannot shrink)" : "", pct, p.w, p.h, p.x, p.y, w, h, 100 * ph / u.h);
             }
+        // Pictures not 4:3: shown as before, but never wider than their rows
+        // (a recording of 960x720 between black sides, on a 720p120 screen).
+        for (auto [w, h, st, shr, cw, ch] : {std::array<unsigned, 6>{1920, 1080, 1920, 1, 1280, 720}, {1536, 864, 1536, 1, 1280, 720},
+                                            {960, 736, 960, 1, 960, 720}, {1920, 1080, 1920, 0, 1920, 1080}, {1280, 720, 1280, 0, 1280, 720}}) {
+            const auto cv = VdecV4l2::canvas(w, h, st, 1280, 720, shr, false);
+            check(cv.w == cw && cv.h == ch, "The part of the buffer that is shown");
+            if (shr) {
+                const auto at = VdecV4l2::fit(cv.w, cv.h, 1280, 720, 100);
+                check(whole(at, cw, ch), "Shrunk: all of it filled at 100%");
+                const auto p80 = VdecV4l2::fit(cv.w, cv.h, 1280, 720, 80);
+                check(p80.x + p80.w <= cv.w && p80.y + p80.h <= cv.h, "Shrunk at 80%: inside the buffer's rows");
+                if (cw == 1280) { const auto u = VdecV4l2::place(1280, 720, 80); check(p80.x == u.x && p80.w == u.w && p80.h == u.h, "... at the UI's place, as before"); }
+            }
+        }
         check(whole(VdecV4l2::fit_4x3(1408, 1056, 0, 0, 100), 1408, 1056), "4:3, no screen size: as it is");
         check(whole(VdecV4l2::fit_4x3(1408, 1056, 1024, 768, 100), 1408, 1056), "4:3 on a 4:3 screen: as it is");
         puts("PASS: picture place");
