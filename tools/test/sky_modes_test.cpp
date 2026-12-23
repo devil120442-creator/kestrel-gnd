@@ -64,7 +64,7 @@ int main() {
     // the feature bits; the modes the features give where there is none.
     const int m864 = index_of("864p120"), m1080 = index_of("1080p60"), m100 = index_of("1080p100");
     const int m720 = index_of("720p100");
-    const uint16_t need864 = sky::kFpvModes[m864].need, need90 = sky::kFpvModes[m90].need;
+    const uint32_t need864 = sky::kFpvModes[m864].need, need90 = sky::kFpvModes[m90].need;
     CHECK(air::video_mode_offered(true, bit("1080p60"), 0, m1080, 0));
     CHECK(!air::video_mode_offered(true, bit("1080p60"), 0, m100, 0));
     CHECK(!air::video_mode_offered(true, bit("1080p60"), need864, m864, need864));
@@ -75,6 +75,26 @@ int main() {
     CHECK(air::video_mode_offered(false, 0, need864, m864, need864));
     CHECK(!air::video_mode_offered(false, 0, 0, m90, need90));   // stock, the Lites
     CHECK(air::video_mode_offered(false, 0, need90, m90, need90));
+
+    // 4:3 (VIDEO > Aspect Ratio): offered with its own bit, past the first
+    // sixteen; and the mode the row goes to and back.
+    const int s100 = index_of("1056p100"), s120 = index_of("1056p120");
+    CHECK(sky::modes_of("1408x1056@100,1408x1056@120") == (bit("1056p100") | bit("1056p120")));
+    CHECK(!air::video_mode_offered(false, 0, 0xffff, s120, sky::kFpvModes[s120].need));
+    CHECK(air::video_mode_offered(false, 0, air::kFeat4x3, s120, sky::kFpvModes[s120].need));
+    const auto list = sky::menu_modes();
+    CHECK(list.size() == (size_t)sky::kFpvModeCount && list[m100].fps == 100 && list[m864].fps == 120 && list[s120].is_4x3());
+    auto go = [&](int from, uint32_t features) {
+        return air::mode_for_aspect(list, !list[from].is_4x3(), list[from].fps,
+                                    [&](int i) { return air::video_mode_offered(false, 0, features, i, list[i].need); });
+    };
+    const uint32_t lite = air::kFeat4x3 | need864 | 0x100;
+    CHECK(go(m100, lite) == s100 && go(m1080, lite) == s100 && go(m864, lite) == s120 && go(index_of("864p144"), lite) == s120);
+    CHECK(go(s100, lite) == m100 && go(s120, lite) == m864);
+    CHECK(go(s120, air::kFeat4x3) == m100);   // no 864p120: the nearest
+    CHECK(go(m100, 0) == -1);                 // no 4:3
+    // A 16:9 mode it does not run never falls back to a 4:3 one while it runs another.
+    CHECK(sky::fallback_mode_index(bit("1080p60") | bit("1056p120"), 1280, 720) == m1080);
 
     // cmd 0x05 byte 29 (sky::period_status): fpvOS flags, bit 3 the camera off
     // for heat (kestrel-air ground/reports.c); stock's byte 29 is the standby

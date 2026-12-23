@@ -605,8 +605,10 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         // Video Mode row offers it (asked for at 90: sky::kFpvModes).
         static constexpr uint16_t kAirFeat720p90 = 0x4000;
         // ... and antiflicker=1: it takes VIDEO > Anti-Flicker (sky 0x45) while
-        // it runs. The last bit of the sixteen free.
+        // it runs. The last of the low sixteen bits.
         static constexpr uint16_t kAirFeatAntiFlicker = 0x8000;
+        // ... and 4x3=1: a 4:3 live view (VIDEO > Aspect Ratio).
+        static constexpr uint32_t kAirFeat4x3 = air::kFeat4x3;
         static constexpr uint16_t kAirInfoFeats = kAirFeat864p144 | kAirFeatPwr400 | kAirFeatMaxExp |
                                                   kAirFeatStrips | kAirFeat720p90 | kAirFeatAntiFlicker;
         // No feature bits, only AirInfo::said, for the INFO tab: its frame
@@ -614,9 +616,9 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         static constexpr uint16_t kAirSaidFrameClock = 0x200;
         static constexpr uint16_t kAirSaidSensorTiming = 0x400;
         // Atomic: reset with the info by the link-down event too (ar_libre's thread).
-        std::atomic<uint16_t> air_info_feat_{0};   // those bits, from its info (reset with the info)
+        std::atomic<uint32_t> air_info_feat_{0};   // those bits, from its info (reset with the info)
         // Its info says camlock=F (DISPLAY > Refresh Sync LEAD, sky 0x46): a
-        // flag of its own, the sixteen feature bits being taken.
+        // flag of its own: no mode or row is listed by it.
         std::atomic<bool> air_camlock_{false};
         std::atomic<bool> air_info_seen_{false};   // its info has come since the link came up
         uint16_t air_cam_ = air::kCamAll;           // its info's cam= (UnitState::cam_settings)

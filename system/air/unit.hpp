@@ -1,6 +1,7 @@
 #pragma once
 // The air unit as a whole: what it is and runs, its state, its standby mode,
 // its flight logs.
+#include <vector>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -77,14 +78,41 @@ inline uint16_t cam_settings_of(const std::string &list) {
 // (sky::VideoMode), is one the air unit runs: one its info lists where it lists
 // them (UnitState::modes_said, video_modes), else one its features give - stock
 // and any air unit those needing none, kestrel-air those its bits say.
-inline bool video_mode_offered(bool modes_said, uint32_t modes, uint16_t features, int i, uint16_t need) {
+inline bool video_mode_offered(bool modes_said, uint32_t modes, uint32_t features, int i, uint32_t need) {
     if (modes_said) return i >= 0 && i < 32 && (modes >> i & 1);
     return (need & ~features) == 0;
 }
 
+// The feature bit (its info's 4x3=1, = Ar8030Link::kAirFeat4x3) of an air unit
+// with a 4:3 live view: VIDEO > Aspect Ratio is listed, and the modes that
+// need it are the 4:3 ones.
+static const uint32_t kFeat4x3 = 0x10000;
+
+// A mode of the Video Mode list as a menu takes it, at its index in the
+// radio's own table (sky::menu_modes): its name, the feature bits it takes
+// (0: any air unit) and its real rate.
+struct VideoMode {
+    std::string name;
+    uint32_t need = 0;
+    int fps = 0;
+    bool is_4x3() const { return need & kFeat4x3; }
+};
+// The mode for the other aspect: of those `offered` with it, the nearest rate
+// to `fps`, the later of two as near (1080p100 over 720p100). -1: none.
+template <class Offered>
+int mode_for_aspect(const std::vector<VideoMode>& list, bool four_three, int fps, Offered offered) {
+    int best = -1, off = 0;
+    for (int i = 0; i < (int)list.size(); i++) {
+        if (list[i].is_4x3() != four_three || !offered(i)) continue;
+        const int d = list[i].fps > fps ? list[i].fps - fps : fps - list[i].fps;
+        if (best < 0 || d <= off) { best = i; off = d; }
+    }
+    return best;
+}
+
 struct UnitState {
     Info info;
-    uint16_t features = 0;     // kestrel-air's feature bits and its info's (0: none or stock)
+    uint32_t features = 0;     // kestrel-air's feature bits and its info's (0: none or stock)
     uint16_t cam_settings = kCamAll;   // the camera rows it applies (CamSetting)
     // The Video Mode list's modes it runs, bit i for the list's mode i
     // (sky::kFpvModes), where its info lists them (modes=, the P1 Air).

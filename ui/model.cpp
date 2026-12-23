@@ -170,6 +170,7 @@ std::vector<MenuRow> Model::rows(uint64_t now) const {
         caps.strips = backend.controls.count("Strips");
         caps.max_exposure = backend.controls.count("Max Exposure");
         caps.anti_flicker = backend.controls.count("Anti-Flicker");
+        caps.aspect = backend.controls.count("Aspect Ratio");
         caps.scene = !backend.controls.count("Rotate") || backend.controls.count("Scene");
         }
         std::vector<MenuRow> result;

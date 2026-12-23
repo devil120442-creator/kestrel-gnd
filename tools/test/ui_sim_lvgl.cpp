@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
         // The mode list as sky::kFpvModes (the VRX Pro sim's), by name and need.
         ascent::Controls controls(camera, encoder, air_radio, unit, radio,
                                   {{"720p60",0},{"720p90",0x4000},{"720p100",0},{"864p120",0x40},{"864p144",0x100},
-                                   {"1080p60",0},{"1080p100",0}});
+                                   {"1080p60",0},{"1080p100",0},{"1056p100",air::kFeat4x3},{"1056p120",air::kFeat4x3}});
         ascent::Controls::menu_caps(model, true);
         controller.apply_receiver = [&](const std::string& id, int value) { return controls.apply(id, value, model, now); };
         FormatCardFlow<SimCard> format_card;
@@ -191,8 +191,9 @@ int main(int argc, char** argv) {
             unit.s.vtx_cpu_c = sc.vtx_c;
             unit.s.vtx_camera_hot = known && sc.camera_hot;
             unit.s.low_power = sc.standby;
-            if (!was || was->p1_fov != sc.p1_fov) {
-                fake_parts::sim_p1_fov(camera.s, unit.s, sc.p1_fov);
+            if (!was || was->p1_fov != sc.p1_fov || was->aspect_4x3 != sc.aspect_4x3) {
+                fake_parts::sim_4x3(camera.s, unit.s, sc.aspect_4x3);
+                if (!sc.aspect_4x3) fake_parts::sim_p1_fov(camera.s, unit.s, sc.p1_fov);
                 camera.publish();
             }
             radio.publish(); unit.publish();

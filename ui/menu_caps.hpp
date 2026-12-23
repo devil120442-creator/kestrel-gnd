@@ -51,6 +51,7 @@ struct VideoCaps {
     bool max_exposure = false;   // the air unit takes a cap on its exposure while it runs
     bool anti_flicker = false;
     bool scene = true;           // the camera has scenes (not the P1 Air)
+    bool aspect = false;         // the camera has a 4:3 picture too
 };
 // What the RADIO tab lists.
 struct RadioCaps {

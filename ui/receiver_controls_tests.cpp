@@ -123,6 +123,34 @@ int main() {
             unit.value.modes_said=false; unit.value.video_modes=0; changed();
         }
         {
+            // Aspect Ratio: only with an air unit that has 4:3; Video Mode then
+            // lists one aspect's modes, and the row goes to the nearest rate's.
+            using VM=ReceiverControls::VideoMode;
+            ReceiverControls both(camera,encoder,air,unit,ground,
+                {VM{"1080p60",0,60},VM{"1080p100",0,100},VM{"864p120",0x40,120},
+                 VM{"1056p100",air::kFeat4x3,100},VM{"1056p120",air::kFeat4x3,120}});
+            BackendState st=state;
+            auto look=[&]{ ++camera.revision; ++unit.revision; both.update(st,now); };
+            auto modes=[&]{ std::string s; for(const auto& m:st.controls.at("Video Mode").choices) s+=m.label+" "; return s; };
+            camera.value.mode_n=1; camera.value.video_mode=1; unit.value.features=0x40; look();
+            check(!st.controls.count("Aspect Ratio") && modes()=="1080p60 1080p100 864p120 ","No Aspect Ratio for an air unit without 4:3");
+            unit.value.features=0x40|air::kFeat4x3; look();
+            check(st.controls.at("Aspect Ratio").value==0 && st.controls.at("Aspect Ratio").enabled &&
+                  modes()=="1080p60 1080p100 864p120 ","16:9: its own modes only");
+            const auto calls=camera.calls;
+            both.apply("Aspect Ratio",0,now);
+            check(camera.calls==calls,"The aspect it has: nothing asked");
+            both.apply("Aspect Ratio",1,now);
+            check(camera.calls==calls+1 && camera.last==3,"1080p100 -> 4:3 at 100");
+            camera.value.video_mode=2; look(); both.apply("Aspect Ratio",1,now);
+            check(camera.last==4,"864p120 -> 4:3 at 120");
+            camera.value.video_mode=4; look();
+            check(st.controls.at("Aspect Ratio").value==1 && modes()=="1056p100 1056p120 ","4:3: its own modes only");
+            both.apply("Aspect Ratio",0,now);
+            check(camera.last==2,"4:3 at 120 -> 864p120");
+            camera.value.mode_n=0; camera.value.video_mode=0; unit.value.features=0; controls.update(state,now);
+        }
+        {
             // Strips: listed only where both ends can (the feature bit), after
             // Max Bitrate, the air unit's count by value.
             check(!state.controls.count("Strips"),"Strips not listed without the feature bit");

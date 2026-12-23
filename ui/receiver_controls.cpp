@@ -111,12 +111,14 @@ void ReceiverControls::update(BackendState& state, uint64_t now) {
     // tops out at 1080p60.
     // The mode it runs stays in the list whatever its feature bits say (they
     // arrive after the mode at link-up), so the row names it.
+    // Of the aspect it runs only (Aspect Ratio, below, changes that).
+    const bool now_4x3 = c.video_mode >= 0 && c.video_mode < int(video_modes_.size()) && video_modes_[c.video_mode].is_4x3();
     std::vector<ReceiverChoice> modes;
-    int offered = 0;
+    int listed = 0;
     for (int i = 0; i < int(video_modes_.size()); i++) {
         const auto& v = video_modes_[i];
-        const bool runs = air::video_mode_offered(u.modes_said, u.video_modes, u.features, i, v.need);
-        offered += runs;
+        const bool runs = v.is_4x3() == now_4x3 && offered(u, i);
+        listed += runs;
         // Its field of view by the name, where the air unit says it (fov=):
         // "720p100 (67%)" - the P1's 720p is its sensor's centre 1280 columns.
         const int fov = i < 32 ? u.mode_fov[i] : 0;
@@ -125,12 +127,16 @@ void ReceiverControls::update(BackendState& state, uint64_t now) {
     }
     // A list of one (a P1 Air whose sensor driver has no 720p modes) is a
     // reading: nothing else to pick.
-    const bool one_mode = u.modes_said && offered <= 1;
+    const bool one_mode = u.modes_said && listed <= 1;
     choice("Video Mode", c.video_mode, c.mode_n && c.video_mode >= 0,
            (u.info.kestrel || u.stock) && !one_mode, modes,
            !one_mode ? "Requires a recognized air unit." :
-           offered ? "This air unit runs this mode only: there is no other to pick." :
+           listed ? "This air unit runs this mode only: there is no other to pick." :
                      "This air unit lists no video mode this receiver has.");
+    // Aspect Ratio: only where the air unit has a 4:3 picture (its info's
+    // 4x3=1). Each choice is a mode: the one of that aspect nearest in rate.
+    if(linked && (u.features & air::kFeat4x3))
+        choice("Aspect Ratio",now_4x3,c.mode_n && c.video_mode >= 0,true,{{0,"16:9"},{1,"4:3"}});
     choice("Max Bitrate",e.max_kbps,true,u.info.kestrel,table(air::kArMaxBrVals,air::kArMaxBrLabels,air::kArMaxBrCount),
            "Requires an fpvOS air unit.");
     // Strips: only where both ends can (the feature bit), not listed otherwise.
@@ -226,6 +232,16 @@ std::string ReceiverControls::apply(const std::string& id,int value,uint64_t now
     else if(id=="Max Exposure") encoder_.set_max_exposure(value);
     else if(id=="Anti-Flicker") encoder_.set_antiflicker(value);
     else if(id=="Video Mode") camera_.set_mode(value);
+    else if(id=="Aspect Ratio") {
+        const int now_mode=camera_.state().video_mode;
+        const auto u=unit_.state();
+        if(now_mode<0 || now_mode>=int(video_modes_.size())) throw std::runtime_error("Waiting for the air unit's settings.");
+        if(video_modes_[now_mode].is_4x3()!=(value!=0)) {
+            const int mode=air::mode_for_aspect(video_modes_,value!=0,video_modes_[now_mode].fps,[&](int i){return offered(u,i);});
+            if(mode<0) throw std::invalid_argument("This air unit has no such picture");
+            camera_.set_mode(mode);
+        }
+    }
     else if(id=="power" || id=="power_mode") {
         const auto a=air_.state();
         const int now_mw=ar_pwr_fit(a.prj,a.tx_power_want_mw,a.fine);

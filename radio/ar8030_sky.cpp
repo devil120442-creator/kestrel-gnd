@@ -20,6 +20,10 @@ const VideoMode kFpvModes[] = {
     { "864p144",  1536,  864, 144, 0x100 },   // the Lite+'s OS02K10 window, for 144 Hz screens
     { "1080p60",  1920, 1080,  60 },
     { "1080p100", 1920, 1080, 120 },
+    // 4:3 (VIDEO > Aspect Ratio), kestrel-air's with 4x3=1 in its info: the
+    // middle of the camera's picture, at the rate asked for.
+    { "1056p100", 1408, 1056, 100, air::kFeat4x3 },
+    { "1056p120", 1408, 1056, 120, air::kFeat4x3 },
 };
 const int kFpvModeCount = (int)(sizeof(kFpvModes) / sizeof(kFpvModes[0]));
 
@@ -28,6 +32,13 @@ int default_fpv_mode_index() {
         if (kFpvModes[i].w == 1920 && kFpvModes[i].h == 1080 && kFpvModes[i].fps == 120)
             return i;
     return 0;
+}
+
+std::vector<air::VideoMode> menu_modes() {
+    std::vector<air::VideoMode> out;
+    for (const VideoMode& m : kFpvModes)   // stock's 120 on the wire is 100 (above)
+        out.push_back({m.name, m.need, !m.need && m.fps == 120 ? 100 : m.fps});
+    return out;
 }
 
 uint32_t modes_of(const std::string& list) {
@@ -65,7 +76,7 @@ int fallback_mode_index(uint32_t modes, unsigned w, unsigned h) {
     const int d = default_fpv_mode_index();
     if (modes >> d & 1) return d;
     for (int i = kFpvModeCount - 1; i >= 0; i--)
-        if (modes >> i & 1) return i;
+        if ((modes >> i & 1) && !(kFpvModes[i].need & air::kFeat4x3)) return i;
     return -1;
 }
 

@@ -52,6 +52,13 @@ class VdecV4l2 final : public Vdec {
     // decoder's alignment (x of 64, w of 16, y and h of 2); the whole w x h
     // when it cannot (the picture full size under the smaller UI).
     static Place fit(unsigned w, unsigned h, unsigned screen_w, unsigned screen_h, int pct);
+    // Where a 4:3 picture goes in its w x h buffer so that, with the buffer
+    // scaled to the whole screen, it is 4:3 there and centred on
+    // place(screen_w, screen_h, pct), as large as the decoder's alignment
+    // lets it be (on 1080p 97% of the height, on 720p at its size 93%).
+    // w x h: the picture's, or the screen's where must_shrink. The whole
+    // w x h when the screen is not wider than 4:3, or not known.
+    static Place fit_4x3(unsigned w, unsigned h, unsigned screen_w, unsigned screen_h, int pct);
     // Whether a w x h picture is written at the screen's size instead (a
     // screen that cannot shrink it: set_picture_size's scales_down).
     static bool must_shrink(unsigned w, unsigned h, unsigned screen_w, unsigned screen_h, bool scales_down) {

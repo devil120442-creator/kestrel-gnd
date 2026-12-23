@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "system/air/unit.hpp"
+
 // The "sky" (air-unit / camera) control protocol.
 //
 // It rides inside the port-2 BB socket as a byte stream of FE A5 frames. The
@@ -107,11 +109,13 @@ struct VideoMode {
     uint16_t    w;
     uint16_t    h;
     uint8_t     fps;
-    uint16_t    need = 0;   // kestrel-air feature bits the mode takes (0: any air unit); 0x100 and
+    uint32_t    need = 0;   // kestrel-air feature bits the mode takes (0: any air unit); 0x100 and
                             // up are said in its info, not its header (Ar8030Link::kAirFeat864p144)
 };
 extern const VideoMode kFpvModes[];
 extern const int       kFpvModeCount;
+// The list as the menus take it (air::VideoMode).
+std::vector<air::VideoMode> menu_modes();
 
 // Index of the mode stock boots into (1080p100, sent as 120), used as the menu
 // default.

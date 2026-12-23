@@ -187,6 +187,14 @@ std::vector<Scene> make() {
         v.push_back(s);
     }
     {
+        // An air unit with a 4:3 picture, sending it: Aspect Ratio under Video Mode.
+        Scene s = linked("menu_video_4x3", "Menu: AIR UNIT > VIDEO, an Ascent Lite+ in 4:3 at 120, on Aspect Ratio");
+        s.menu_tab = 0;
+        s.menu_row = 1;
+        s.aspect_4x3 = true;
+        v.push_back(s);
+    }
+    {
         // The picker, before a tab: the picked blade's name in the accent.
         Scene s = linked("menu_pick_ground", "Menu: the picker, GOGGLE picked");
         s.menu_pick = 0;

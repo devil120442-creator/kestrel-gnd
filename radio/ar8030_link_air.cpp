@@ -80,8 +80,10 @@ void Ar8030Link::clear_air_info() {
 void Ar8030Link::check_air_modes() {
     // Not before it has said what it is (its info can come first).
     if (!air_ver_seen_) return;
-    const uint16_t have = air_kestrel_ ? (uint16_t)(air_feat_ | air_info_feat_) : 0;
-    const uint16_t known = air_info_seen_ ? 0xffff : 0x00ff;
+    const uint32_t have = air_kestrel_ ? air_feat_ | air_info_feat_ : 0;
+    // Its header's bits, and once its info came those too; the stock app, which
+    // sends none, has no 4:3 picture.
+    const uint32_t known = air_info_seen_ ? 0xffffffff : 0x00ff | (air_kestrel_ ? 0 : kAirFeat4x3);
     // The modes its info lists, where it lists them (modes=): it runs no other.
     const bool said = air_modes_said_;
     const uint32_t modes = air_modes_;
@@ -1133,21 +1135,22 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
             if (!list.empty()) printf("ar8030: the air unit's fields of view: %s\n", list.c_str());
         }
     }
-    // The modes it says it has beyond its header's bits (864p144): the Video
+    // The modes it says it has beyond its header's bits (864p144, 4:3): the Video
     // Mode row offers them, and a stored one it lacks goes back to the default.
     {
         static_assert(kAirFeatStrips == air::kFeatStrips, "the canopy menu lists Strips by this bit");
-        uint16_t xf = 0;
+        uint32_t xf = 0;
         uint32_t camlock_mfps = 0;
         for (const auto &e : kv) {
             if (e.first == "864p144" && e.second == "1") xf |= kAirFeat864p144;
+            if (e.first == "4x3" && e.second == "1") xf |= kAirFeat4x3;
             if (e.first == "720p90" && e.second == "1") xf |= kAirFeat720p90;
             if (e.first == "pwr400" && e.second == "1") xf |= kAirFeatPwr400;
             if (e.first == "maxexp" && e.second == "1") xf |= kAirFeatMaxExp;
             if (e.first == "antiflicker" && e.second == "1") xf |= kAirFeatAntiFlicker;
             // camlock=F: the fastest its camera is held at in the mode it
             // runs now, fps. Kept for the display (Refresh Sync LEAD); no
-            // feature bit - the sixteen are taken - but air_camlock_.
+            // feature bit but air_camlock_.
             if (e.first == "camlock") {
                 const double fps = strtod(e.second.c_str(), nullptr);
                 if (fps > 10 && fps < 1000) camlock_mfps = (uint32_t)(fps * 1000 + 0.5);
@@ -1165,7 +1168,7 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
             const bool new_antiflicker = (xf & kAirFeatAntiFlicker) &&
                                          (first || !(air_info_feat_ & kAirFeatAntiFlicker));
             air_info_feat_ = xf;
-            const uint16_t f = air_kestrel_ ? (uint16_t)(air_feat_ | xf) : 0;
+            const uint32_t f = air_kestrel_ ? air_feat_ | xf : 0;
             model_.update_unit([&](air::UnitState &a) { a.features = f; });
             check_air_modes();
             if (pwr) refit_air_power();   // 400 mW chosen: held to 316 until it says it takes it
@@ -1329,7 +1332,7 @@ void Ar8030Link::note_air_announce(bool ka, uint8_t proto, uint8_t feat) {
     ka_hs_feat_ = -1;
     model_.update_unit([&](air::UnitState &a) {
         a.max_bw = ka && (feat & kAirFeatMaxBw);
-        a.features = ka ? (uint16_t)(feat | air_info_feat_) : 0;
+        a.features = ka ? feat | air_info_feat_ : 0;
         a.stock = !ka;
     });
     // The mode pushed at link-up, if this air unit does not have it (864p120

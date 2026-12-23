@@ -67,7 +67,7 @@ bool set_display_choice(UiPreferences& p, const std::string& id, int choice);
 // region's from region_choices (ui/region_controls.hpp).
 std::vector<MenuRow> system_rows(int zone, const SystemCaps& caps, const UiPreferences& p = {}, const HudCaps& hud = {});
 
-// VIDEO: Video Mode, Max Bitrate, [Strips, Max Exposure, Anti-Flicker], then
+// VIDEO: Video Mode, [Aspect Ratio], Max Bitrate, [Strips, Max Exposure, Anti-Flicker], then
 // the camera's: Rotate, [Scene], EV, White Balance, Saturation, Contrast,
 // Sharpness, 3D DNR, Focus Mode. All external; their ids are their names.
 std::vector<MenuRow> video_rows(const VideoCaps& caps);
