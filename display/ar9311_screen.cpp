@@ -624,6 +624,15 @@ class Ar9311Screen final : public PlaneScreen {
         const double f = std::clamp(double(now - ramp_start_us_) / 1e6, 0.0, 1.0);
         return ramp_from_ + (ramp_to_ - ramp_from_) * f;
     }
+    // With nothing new to show there is no flip, so no clock_lock_tick: the
+    // ramp goes on here, about once a refresh as there. Left where the last
+    // flip had it, the next one made the rest of it in one step.
+    uint64_t ramp_idle_us_ = 0;
+    void clock_lock_idle(uint64_t now) {
+        if (!clock_lock_on_ || now < last_vblank_us_ + 2 * frame_us_ || now < ramp_idle_us_ + frame_us_) return;
+        ramp_idle_us_ = now;
+        write_trim(ramp_now(now));
+    }
     // Before the first modeset: the saved rate, so the bridge locks to it.
     void clock_lock_start() {
         if (!pixel_clock_trim_) {
@@ -1337,6 +1346,8 @@ class Ar9311Screen final : public PlaneScreen {
                         }
                     if (frame == showing.frame && next_ui == active_ui) {
                         wake_.wait_for(lock, std::chrono::milliseconds(2));
+                        lock.unlock();
+                        clock_lock_idle(clock_us());
                         continue;
                     }
                     // Include the import/commit interval in flush ownership.
