@@ -197,9 +197,10 @@ void Ar8030Link::apply_tx_power(int mw) {
     // and never above. The air radio also holds every request inside its
     // own range.
     if (want.automode && radio_fw == 1) {
-        const int top = ar_air_dbm_from_mw(want.mw - 1);   // AUTO is the level + 1
+        const int off = air_scale_db_;                           // a GT Pro's levels are 2 lower
+        const int top = ar_air_dbm_from_mw(want.mw - 1) - off;   // AUTO is the level + 1
         pa[1] = (uint8_t)top;
-        pa[2] = 13;                                   // the air unit's 25 mW
+        pa[2] = (uint8_t)(13 - off);                  // the air unit's 25 mW
     }
     int rc_auto = ar_ioctl(dev, BB_SET_POWER_AUTO, pa, NULL);
 
@@ -257,14 +258,14 @@ void Ar8030Link::apply_pending_rf() {
                 // at N); apply_tx_power() owns the mapping and both ioctls.
                 // The menu's choice: kept, and run fitted to this air unit.
                 tx_power_want_mw = val;
-                apply_tx_power(ar_pwr_fit(air_prj.load(), val, air_pwr_fine()));
+                apply_tx_power(ar_pwr_fit(air_prj.load(), val, air_pwr_fine_for(air_prj.load())));
                 save_sky_link();
                 break;
             }
             case RF_TX_POWER_FIT:
                 // The choice fitted to the air unit that just said what it is;
                 // the choice stays as it was.
-                apply_tx_power(ar_pwr_fit(air_prj.load(), tx_power_want_mw, air_pwr_fine()));
+                apply_tx_power(ar_pwr_fit(air_prj.load(), tx_power_want_mw, air_pwr_fine_for(air_prj.load())));
                 break;
             case RF_MCS: {
                 // val < 0 means AUTO: flip the mode rather than pin an index.

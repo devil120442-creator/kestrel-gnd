@@ -462,7 +462,7 @@ int main(int argc, char** argv) {
                 r.st.link.rx_data_rate_kbps = (uint32_t)(s.link_mbps * 1000.0f);
                 r.st.link.tx_freq = r.st.link.rx_freq = s.freq_mhz;
                 r.st.link.bw_step = s.bw_step();
-                r.st.link.air_pwr_mw = s.air_mw;
+                r.st.link.air_pwr_mw = s.gt_pro_mw ? s.gt_pro_mw : s.air_mw;
                 r.st.link.gains_cur = s.gains_cur; r.st.link.gains_max = s.gains_max;
                 r.st.link.fec_error = s.fec_error;
                 r.st.video_mbps = pictures ? s.video_mbps : 0.0f;
@@ -481,6 +481,10 @@ int main(int argc, char** argv) {
                     sim_lite_plus(r.camera.s, r.air, lite);
                     if (lite < 0) sim_p1_fov(r.camera.s, r.air, s.p1_fov);
                     r.camera.publish();
+                }
+                if (!was || was->gt_pro_mw != s.gt_pro_mw) {
+                    sim_gt_pro(r.air_radio.s, s.gt_pro_mw);
+                    r.air_radio.publish();
                 }
                 r.video_on = pictures;
                 r.lat_ms = s.latency_ms;

@@ -3,6 +3,8 @@
 // air unit's names by its project number.
 
 #include <cmath>
+#include <cstdio>
+#include <string>
 
 // TX power levels, in mW, with the dBm the radio actually wants.
 //
@@ -19,7 +21,13 @@
 //
 //   4 Ascent Lite, 6 Ascent RC   25mW, 100mW, 100mW Auto       (also unknown)
 //   7 Ascent Lite+               25mW, 100mW, 200mW, 500mW, 500mW Auto
-//   5, 8 the GT family           up to 2W .. 10W by RF board - not offered here
+//   5, 8 the GT family           25mW, 100mW, 200mW, 500mW, 1W, 1W Auto, then by
+//                                RF board 2.5W, 4W, 5W and 10W, each with its Auto
+//                                (up to 4W on RF board 16, the GT Pro 4W)
+//
+// The GT Pro 4W (kArPwrOfferGtPro): stock's levels, every one in both modes, as
+// the other kestrel-air units have them; only for one that runs kestrel-air. Its
+// "2.5W" is stock's name for the value 2000 (stock's own code has no 2500).
 //
 // (A goggle setting can narrow every unit to 25mW or 25/100mW; not modelled.)
 //
@@ -44,7 +52,8 @@ struct ar_pwr_level { int mw; int dbm; bool automode; const char* label; };
 // label, kept - the board's gain after the chip is not known). Nothing above
 // 500 mW: the 630 / 790 mW TEST levels (27 / 28 dBm) are gone - at 27 dBm the
 // Lite+'s SNR was 1.5-4.7 dB under 200 mW's at every distance with a stronger
-// signal (flight 2026-10-30): its amplifier distorts past ~26.
+// signal (flight 2026-10-30): its amplifier distorts past ~26. The GT Pro's 1 W
+// and up: our own radio stays at 500 mW's level, it has no such amplifier.
 static const ar_pwr_level kArPwrLevels[] = {
     {   25, 11, false, "25mW"      }, {   26, 11, true,  "25mW AUTO" },
     {  100, 17, false, "100mW"     }, {  101, 17, true,  "100mW AUTO"},
@@ -53,6 +62,9 @@ static const ar_pwr_level kArPwrLevels[] = {
     {  316, 22, false, "316mW"     }, {  317, 22, true,  "316mW AUTO"},
     {  400, 23, false, "400mW"     }, {  401, 23, true,  "400mW AUTO"},
     {  500, 24, false, "500mW"     }, {  501, 24, true,  "500mW AUTO"},
+    { 1000, 24, false, "1W"        }, { 1001, 24, true,  "1W AUTO"   },
+    { 2000, 24, false, "2.5W"      }, { 2001, 24, true,  "2.5W AUTO" },
+    { 4000, 24, false, "4W"        }, { 4001, 24, true,  "4W AUTO"   },
 };
 static const int kArPwrCount = (int)(sizeof(kArPwrLevels) / sizeof(kArPwrLevels[0]));
 
@@ -72,7 +84,7 @@ static inline int ar_pwr_index(int mw) {
 // What an air unit is offered, by the project number it reports (0: not yet).
 // AR_AIR_P1 is ours and never on the wire: a P1 Air's TLV 0x11 says 0 (it has
 // no stock project number), its kestrel-air info names it (model=).
-enum { AR_AIR_LITE = 4, AR_AIR_RC = 6, AR_AIR_LITE_PLUS = 7, AR_AIR_P1 = 100 };
+enum { AR_AIR_LITE = 4, AR_AIR_GT_PRO = 5, AR_AIR_RC = 6, AR_AIR_LITE_PLUS = 7, AR_AIR_P1 = 100 };
 static const int kArPwrOfferLite[]     = { 25, 100, 101 };
 static const int kArPwrOfferLitePlus[] = { 25, 100, 200, 500, 501 };
 // With kestrel-air's own levels (fine 1): the fixed ones, then each with its
@@ -83,10 +95,13 @@ static const int kArPwrOfferLitePlusFine400[] = { 25, 100, 150, 200, 316, 400, 5
 // The P1 Air: up to 200 mW (its kestrel-air holds it at 23 dBm, stock P1's
 // own top), so neither 316, 400 nor 500, which it would not give.
 static const int kArPwrOfferP1Fine[] = { 25, 100, 150, 200, 26, 101, 151, 201 };
+// The GT Pro 4W, on kestrel-air (which holds every request to its unit's own top).
+static const int kArPwrOfferGtPro[] = { 25, 100, 200, 500, 1000, 2000, 4000, 26, 101, 201, 501, 1001, 2001, 4001 };
 struct ar_pwr_offer { const int *mw; int n; };
 #define AR_PWR_OFFER(a) ar_pwr_offer{ (a), (int)(sizeof(a) / sizeof((a)[0])) }
 static inline ar_pwr_offer ar_pwr_offered(int air_prj, int fine = 0) {
     if (air_prj == AR_AIR_P1 && fine) return AR_PWR_OFFER(kArPwrOfferP1Fine);
+    if (air_prj == AR_AIR_GT_PRO && fine) return AR_PWR_OFFER(kArPwrOfferGtPro);
     if (air_prj == AR_AIR_LITE_PLUS) {
         if (fine >= 2) return AR_PWR_OFFER(kArPwrOfferLitePlusFine400);
         if (fine) return AR_PWR_OFFER(kArPwrOfferLitePlusFine);
@@ -103,6 +118,7 @@ static inline int ar_pwr_wire(int mw) { return mw == 26 ? 25 : mw; }
 static inline const char *ar_air_name(int air_prj) {
     switch (air_prj) {
         case AR_AIR_LITE: return "Ascent Lite";
+        case AR_AIR_GT_PRO: return "Ascent GT Pro";
         case AR_AIR_RC: return "Ascent RC";
         case AR_AIR_LITE_PLUS: return "Ascent Lite+";
         case AR_AIR_P1: return "BETAFPV P1 Air";
@@ -145,6 +161,15 @@ static inline int ar_pwr_fit(int air_prj, int mw, int fine = 0) {
         else if (c.mw <= cap) fixed = c.mw;
     }
     return want.automode && autolv ? autolv : fixed;
+}
+
+// A level in words: "500mW", "1W", "2.5W"; one the table has not, by its figure ("1.3W").
+static inline std::string ar_pwr_text(int mw) {
+    for (const auto &l : kArPwrLevels) if (l.mw == mw && !l.automode) return l.label;
+    char t[16];
+    if (mw >= 1000) std::snprintf(t, sizeof(t), "%.1fW", mw / 1000.0);
+    else std::snprintf(t, sizeof(t), "%dmW", mw);
+    return t;
 }
 
 // The menu's two rows over the one value: the mode, and the level (the fixed
@@ -196,11 +221,17 @@ static inline int ar_pwr_mw_from_dbm(int dbm) {
     return (int)(25.0 * pow(10.0, (dbm - 11) / 10.0) + 0.5);
 }
 
+// The GT Pro's radio levels are 3 dB under the label (25 mW = 11, 4 W = 33: two
+// antennas share it), the Ascents' 1 dB (below): what to add to put its dBm on
+// the Ascents' scale. air::RadioState::live_dbm is kept on that scale.
+static inline int ar_air_scale_db(int air_prj) { return air_prj == AR_AIR_GT_PRO ? 2 : 0; }
+
 // The same for the air unit, on its stock scale: its radio level is 1 dB
 // under the label (kestrel-air: 25/100/150/200/500 mW = 13/19/21/22/26), so a
 // level reads as the menu's figure for it.
 static inline int ar_air_mw_from_dbm(int dbm) {
-    static const int lv[][2] = { {13, 25}, {19, 100}, {21, 150}, {22, 200}, {24, 316}, {25, 400}, {26, 500} };
+    static const int lv[][2] = { {13, 25}, {19, 100}, {21, 150}, {22, 200}, {24, 316}, {25, 400}, {26, 500},
+                                { 29, 1000 }, { 32, 2000 }, { 35, 4000 } };
     for (const auto &l : lv) if (l[0] == dbm) return l[1];
     if (dbm <= 0) return 0;
     return (int)(pow(10.0, (dbm + 1) / 10.0) + 0.5);
@@ -208,7 +239,8 @@ static inline int ar_air_mw_from_dbm(int dbm) {
 // And back: the air unit's radio level for a level in mW (what AUTO's top is
 // asked in, an Open8030 radio's SET 9 window).
 static inline int ar_air_dbm_from_mw(int mw) {
-    static const int lv[][2] = { {13, 25}, {19, 100}, {21, 150}, {22, 200}, {24, 316}, {25, 400}, {26, 500} };
+    static const int lv[][2] = { {13, 25}, {19, 100}, {21, 150}, {22, 200}, {24, 316}, {25, 400}, {26, 500},
+                                { 29, 1000 }, { 32, 2000 }, { 35, 4000 } };
     for (const auto &l : lv) if (l[1] == mw) return l[0];
     if (mw <= 0) return 0;
     return (int)(10.0 * log10((double)mw) + 0.5) - 1;

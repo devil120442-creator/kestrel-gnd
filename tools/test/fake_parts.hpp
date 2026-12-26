@@ -9,6 +9,7 @@
 #include "system/air/camera.hpp"
 #include "system/air/encoder.hpp"
 #include "system/air/fc.hpp"
+#include "system/air/power.hpp"
 #include "system/air/radio.hpp"
 #include "system/air/unit.hpp"
 #include "system/gnd/radio.hpp"
@@ -59,6 +60,14 @@ inline void sim_lite_plus(air::CameraState& c, air::UnitState& u, int mode) {
     if (on) std::memcpy(u.mode_fov, fov, sizeof(fov));
     c.mode_n = on ? 1 : 0;
     c.video_mode = mode;
+}
+// Its GT Pro 4W (sim::Scene::gt_pro_mw), sending at the level's top; 0: no
+// project number, as the other scenes.
+inline void sim_gt_pro(air::RadioState& r, int mw) {
+    r.prj = mw ? AR_AIR_GT_PRO : 0;
+    r.fine = mw ? 1 : 0;
+    r.tx_power_mw = r.tx_power_want_mw = mw;
+    r.live_dbm = mw ? ar_air_dbm_from_mw(ar_pwr_top(mw)) : 0;
 }
 struct FakeCamera : Fake<air::Camera> {
     Ticket set(air::CameraField, int v) override { return ask(v); }

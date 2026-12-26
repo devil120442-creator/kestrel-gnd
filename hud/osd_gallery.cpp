@@ -1279,7 +1279,7 @@ bool OSD::render_gallery(int W, int H) {
         // unit's stock 13-26 dBm)
         row(3, false, [&](int i) { return held[i] >= 0 ? (int)(v.air_dbm[held[i]] + 0.5f) : 0; },
             [&](int val, float* c) { shade(kStageCol[3], -ramp((float)val, 13, 26), c, 0.42f); },
-            [&](int val, char* t, size_t n) { snprintf(t, n, "%d mW", ar_air_mw_from_dbm(val)); });
+            [&](int val, char* t, size_t n) { const int mw = ar_air_mw_from_dbm(val); if (mw >= 1000) snprintf(t, n, "%s", ar_pwr_text(mw).c_str()); else snprintf(t, n, "%d mW", mw); });
         // the stages stacked, the total over them
         {
             float acc[StatsView::kCols];

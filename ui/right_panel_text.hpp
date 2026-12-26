@@ -21,10 +21,7 @@ inline std::string vtx_power_text(int set_mw, int live_dbm, bool standby) {
     int mw = level.automode ? level.mw - 1 : level.mw;   // 501 (AUTO, cap 500): 500
     if (live_dbm > 0) mw = ar_air_mw_from_dbm(live_dbm);
     else if (standby) mw = ar_air_mw_from_dbm(13);
-    char out[24];
-    if (mw >= 1000) std::snprintf(out, sizeof(out), "%.1fW%s", mw / 1000.0f, level.automode ? " (A)" : "");
-    else std::snprintf(out, sizeof(out), "%dmW%s", mw, level.automode ? " (A)" : "");
-    return out;
+    return ar_pwr_text(mw) + (level.automode ? " (A)" : "");
 }
 
 // The air unit's row: the channel and how wide the link is on it, its power,

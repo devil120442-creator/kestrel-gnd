@@ -207,6 +207,19 @@ std::vector<Scene> make() {
         v.push_back(s);
     }
     {
+        // A GT Pro 4W: its levels go on to 4 W, in watts from 1 W.
+        Scene s = linked("menu_radio_gt_pro", "Menu: AIR UNIT > RADIO, a GT Pro 4W on 4 W AUTO");
+        s.menu_tab = 1;
+        s.gt_pro_mw = 4001;
+        v.push_back(s);
+    }
+    {
+        Scene s = linked("gt_pro_2w5", "Armed, a GT Pro 4W on 2.5 W");
+        s.arm = 1; s.timer_s = 75;
+        s.gt_pro_mw = 2000;
+        v.push_back(s);
+    }
+    {
         // The picker, before a tab: the picked blade's name in the accent.
         Scene s = linked("menu_pick_ground", "Menu: the picker, GOGGLE picked");
         s.menu_pick = 0;

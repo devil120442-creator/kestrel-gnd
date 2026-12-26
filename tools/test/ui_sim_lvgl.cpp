@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
             g.link.rx_data_rate_kbps = uint32_t(sc.link_mbps * 1000.0f);
             g.link.tx_freq = g.link.rx_freq = sc.freq_mhz;
             g.link.bw_step = sc.bw_step();
-            g.link.air_pwr_mw = sc.air_mw;
+            g.link.air_pwr_mw = sc.gt_pro_mw ? sc.gt_pro_mw : sc.air_mw;
             g.link.gains_cur = sc.gains_cur; g.link.gains_max = sc.gains_max;
             g.link.fec_error = sc.fec_error;
             const bool pictures = up && !sc.camera_hot;   // the camera off for heat: none
@@ -195,6 +195,10 @@ int main(int argc, char** argv) {
                 fake_parts::sim_lite_plus(camera.s, unit.s, lite);
                 if (lite < 0) fake_parts::sim_p1_fov(camera.s, unit.s, sc.p1_fov);
                 camera.publish();
+            }
+            if (!was || was->gt_pro_mw != sc.gt_pro_mw) {
+                fake_parts::sim_gt_pro(air_radio.s, sc.gt_pro_mw);
+                air_radio.publish();
             }
             radio.publish(); unit.publish();
             // A scene lost from its start was linked before it, on its own

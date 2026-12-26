@@ -48,7 +48,7 @@ inline LinkRange link_range(bool connected, int rx_mcs, int bw_step, int air_pwr
         const ar_pwr_level &lv = kArPwrLevels[ar_pwr_index(air_pwr_mw)];
         if (lv.automode) {
             int cap_dbm = 0;   // the air's dBm for the AUTO cap, on its own scale
-            for (int d = 9; d <= 28; d++) if (ar_air_mw_from_dbm(d) <= lv.mw - 1) cap_dbm = d;
+            for (int d = 9; d <= 39; d++) if (ar_air_mw_from_dbm(d) <= lv.mw - 1) cap_dbm = d;
             power_db = air_live_dbm > 0 && cap_dbm > air_live_dbm ? (float)(cap_dbm - air_live_dbm) : 0.0f;
             power_full_db = cap_dbm > 22 ? (float)(cap_dbm - 22) : 0.0f;
         }

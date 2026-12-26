@@ -444,7 +444,7 @@ void View::draw_stats_page(lv_layer_t* layer, const StatsView* view, const Stats
             [&](int val) { return fmt("%.0f MHz", val); });
         row(3, false, [&](int i) { return held[i] >= 0 ? int(v->air_dbm[held[i]] + 0.5f) : 0; },
             [&](int val, float* c) { shade(kStageCol[3], -ramp(float(val), 13, 26), c); },
-            [&](int val) { return fmt("%.0f mW", ar_air_mw_from_dbm(val)); });
+            [&](int val) { const int mw = ar_air_mw_from_dbm(val); return mw >= 1000 ? ar_pwr_text(mw) : fmt("%.0f mW", mw); });
     }
     text(kWinTime[wi], X(kx0), Yd(370), 11 * fs, 0, quiet);
     text("now", X(kx1), Yd(370), 11 * fs, 2, quiet);

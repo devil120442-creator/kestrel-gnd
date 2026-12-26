@@ -579,6 +579,19 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
             if (!air_kestrel_ || !(air_feat_ & kAirFeatPwrLvl)) return 0;
             return (air_info_feat_ & kAirFeatPwr400) ? 2 : 1;
         }
+        // The same for the unit prj, from what it said last time until it has
+        // spoken on this link: a GT Pro whose link comes back would be asked for
+        // the Lite's 100 mW until then, far away on 4 W.
+        int air_pwr_fine_for(int prj);
+        int known_prj();          // the air unit's project number: as it said on this link, else last time (0)
+        // Its announced power on the Ascents' scale (air::RadioState::live_dbm).
+        // The scale is set as the air unit is known (load_sky_link, note_air_prj):
+        // the event thread reads it.
+        std::atomic<int> air_scale_db_{0};
+        int air_live_scaled() const {
+            const int d = air_live_dbm_;
+            return d > 0 ? d + air_scale_db_ : 0;
+        }
         void refit_air_power();   // the chosen power fitted to them (the menu's choice is kept)
         void note_air_announce(bool ka, uint8_t proto, uint8_t feat);
         // Air-side times of each slice, us, over 5 s windows, from the header.

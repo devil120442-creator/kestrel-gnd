@@ -354,7 +354,9 @@ int main() {
             const std::string dot = " \xE2\x80\xA2 ";
             check(vtx_power_text(0, 20, false).empty() && vtx_power_text(200, 0, false) == "200mW" &&
                   vtx_power_text(501, 0, false) == "500mW (A)" && vtx_power_text(501, 22, false) == "200mW (A)" &&
-                  vtx_power_text(200, 0, true) == "25mW", "VTX power: live, else set; standby's level; (A) for AUTO");
+                  vtx_power_text(200, 0, true) == "25mW" &&
+                  vtx_power_text(4001, 35, false) == "4W (A)" && vtx_power_text(4001, 13, false) == "25mW (A)" &&
+                  vtx_power_text(2000, 0, false) == "2.5W" && vtx_power_text(1000, 29, false) == "1W", "VTX power: live, else set; standby's level; (A) for AUTO");
             VtxLine l = vtx_line(5800, 4, "200mW", true, 47.6f);
             check(l.head == "VTX 5800@20MHz" + dot + "200mW" + dot && l.temp == "48C", "VTX: channel@width, power, temperature");
             l = vtx_line(5800, -1, "", false, 0);

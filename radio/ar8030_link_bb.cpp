@@ -170,7 +170,7 @@ void Ar8030Link::on_logged_event(int ev, const uint8_t* p) {
     // now, dBm before}, 0 = not known. Shown at once.
     if (ev == 14) {
         if (p[1] == 0) air_live_dbm_ = p[2]; else gnd_live_dbm_ = p[2];
-        model_.update_air_radio([&](air::RadioState& r) { r.live_dbm = air_live_dbm_; });
+        model_.update_air_radio([&](air::RadioState& r) { r.live_dbm = air_live_scaled(); });
         model_.update_ground([&](gnd::RadioState& r) { r.live_dbm = gnd_live_dbm_; });
         return;
     }

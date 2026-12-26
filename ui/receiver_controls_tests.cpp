@@ -315,6 +315,20 @@ int main() {
         bool bad_power=false;
         try {controls.apply("power",500,now);} catch(const std::invalid_argument&) {bad_power=true;}
         check(bad_power,"P1 never offers unsupported 500mW");
+        // The GT Pro 4W: up to 4 W, in watts from 1 W, and never past its list.
+        air.value.prj=AR_AIR_GT_PRO;air.value.tx_power_want_mw=26;++air.revision;controls.update(state,now);
+        {
+            const auto& p=state.controls.at("power").choices;
+            check(p.size()==7 && p.front().value==25 && p.back().value==4000 && p.back().label=="4W max" &&
+                  p[5].label=="2.5W max" && p[3].label=="500mW max","GT Pro offers stock's levels up to 4 W");
+            check(state.controls.at("power").value==25,"GT Pro starts on 25 mW");
+        }
+        controls.apply("power",4000,now); check(air.last==4001,"4 W in AUTO sends 4001");
+        air.value.tx_power_want_mw=4001;++air.revision;controls.update(state,now);
+        controls.apply("power_mode",0,now); check(air.last==4000,"4 W FIXED sends 4000");
+        air.value.prj=AR_AIR_P1;air.value.tx_power_want_mw=4001;++air.revision;controls.update(state,now);
+        check(state.controls.at("power").value==200,"4 W chosen for a GT Pro is 200 mW on a P1 Air");
+        air.value.tx_power_want_mw=151;++air.revision;controls.update(state,now);
         ground.value.radio_fw=0;++ground.revision;controls.update(state,now);
         check(!state.controls.at("max_bw").enabled,"Native width control requires Open8030");
         ground.value.radio_fw=1;ground.value.link.active=false;++ground.revision;controls.update(state,now);

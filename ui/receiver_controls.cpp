@@ -170,7 +170,7 @@ void ReceiverControls::update(BackendState& state, uint64_t now) {
     int tops[kArPwrTopsMax];
     const int count=ar_pwr_tops(a.prj,a.fine,automatic,tops);
     std::vector<ReceiverChoice> powers, power_modes;
-    for(int i=0;i<count;++i) powers.push_back({tops[i],std::to_string(tops[i])+(automatic?"mW max":"mW")});
+    for(int i=0;i<count;++i) powers.push_back({tops[i],ar_pwr_text(tops[i])+(automatic?" max":"")});
     for(int mode=0;mode<2;++mode)
         if(ar_pwr_pick(a.prj,a.fine,mode,ar_pwr_top(power_now))>=0)
             power_modes.push_back({mode,mode?"AUTO":"FIXED"});

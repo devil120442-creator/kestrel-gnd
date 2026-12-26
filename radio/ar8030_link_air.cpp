@@ -187,6 +187,18 @@ void Ar8030Link::save_sky_config() {
     st.set(radio::setting::air_camera(sky_cfg_key, "focus"),   (int)sky_cfg.focus_en);
 }
 
+int Ar8030Link::known_prj() {
+    const int prj = air_prj.load();
+    return prj > 0 || sky_cfg_key.empty() ? prj : settings_.get(radio::setting::air_prj(sky_cfg_key));
+}
+
+int Ar8030Link::air_pwr_fine_for(int prj) {
+    const int fine = air_pwr_fine();
+    if (fine || air_ver_seen_ || prj != AR_AIR_GT_PRO || sky_cfg_key.empty()) return fine;
+    const int rec = settings_.get(radio::setting::air_features(sky_cfg_key));   // 0x100 | its feature bits
+    return (rec & 0x100) && (rec & kAirFeatPwrLvl) ? 1 : 0;
+}
+
 // The radio side of the same: the TX power this air unit last ran with. Until
 // it has its own, the goggle-wide tx_power_mw main() loaded stands in. The
 // channel is not kept - the air unit decides it, and the goggle searches.
@@ -200,7 +212,8 @@ void Ar8030Link::load_sky_link() {
     // Fitted to the levels this air unit has: what it said on this link, else what it said
     // last time. A link lost and reopened has heard nothing yet, and the smallest list
     // would hold a Lite+ to 100 mW (and its own uplink with it) until the unit is back.
-    const int prj = air_prj.load() > 0 ? air_prj.load() : settings_.get(radio::setting::air_prj(sky_cfg_key));
+    const int prj = known_prj();
+    air_scale_db_ = ar_air_scale_db(prj);
     const int rec = settings_.get(radio::setting::air_features(sky_cfg_key));   // 0x100 | its feature bits
     const int fine = std::max(air_pwr_fine(), (rec & 0x100) && (rec & kAirFeatPwrLvl) ? 1 : 0);
     tx_power_mw  = ar_pwr_fit(prj, tx_power_want_mw, fine);
@@ -1101,11 +1114,12 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
         for (char &c : v) if ((unsigned char)c < 0x20 || (unsigned char)c > 0x7e) c = '?';
         kv.emplace_back(line.substr(0, eq), v);
     }
-    // Its board type (stock's: 482 Lite, 472 Lite+), which says what it is too.
+    // Its board type (stock's: 482 Lite, 472 Lite+, 4861 GT Pro), which says what it is too.
     for (const auto &e : kv)
         if (e.first == "board") {
             const long b = strtol(e.second.c_str(), nullptr, 10);
-            note_air_prj(b == 472 ? AR_AIR_LITE_PLUS : b == 482 ? AR_AIR_LITE : 0, "info");
+            note_air_prj(b == 472 ? AR_AIR_LITE_PLUS : b == 482 ? AR_AIR_LITE :
+                         b == 4861 ? AR_AIR_GT_PRO : 0, "info");
         } else if (e.first == "model" && e.second == "BETAFPV P1 Air") {
             note_air_prj(AR_AIR_P1, "info");   // its board type is 0: no stock number
         }
@@ -1305,8 +1319,9 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
 void Ar8030Link::note_air_prj(int prj, const char *from) {
     if (prj <= 0 || prj == air_prj.load()) return;
     air_prj.store(prj);
+    air_scale_db_ = ar_air_scale_db(prj);
     if (!sky_cfg_key.empty()) settings_.set(radio::setting::air_prj(sky_cfg_key), prj);
-    ar_pwr_offer o = ar_pwr_offered(prj, air_pwr_fine());
+    ar_pwr_offer o = ar_pwr_offered(prj, air_pwr_fine_for(prj));
     printf("ar8030: air unit is an %s (prj %d, from its %s): power up to %s\n", ar_air_name(prj), prj, from,
            kArPwrLevels[ar_pwr_index(o.mw[o.n - 1])].label);
     refit_air_power();
@@ -1318,14 +1333,14 @@ void Ar8030Link::note_air_prj(int prj, const char *from) {
 void Ar8030Link::refit_air_power() {
     const int prj = air_prj.load();
     if (prj <= 0) return;
-    const int fine = air_pwr_fine();
+    const int fine = air_pwr_fine_for(prj);
     int fit = ar_pwr_fit(prj, tx_power_want_mw, fine);
     if (fit != tx_power_mw) {
         printf("ar8030: power for it: %s (chosen %s, was %s)\n", kArPwrLevels[ar_pwr_index(fit)].label,
                kArPwrLevels[ar_pwr_index(tx_power_want_mw)].label, kArPwrLevels[ar_pwr_index(tx_power_mw)].label);
         request_rf(RF_TX_POWER_FIT, fit);
     }
-    model_.update_air_radio([&](air::RadioState& r) { r.prj = prj; r.fine = fine; r.levels_n++; });
+    model_.update_air_radio([&](air::RadioState& r) { r.prj = prj; r.fine = fine; r.levels_n++; r.live_dbm = air_live_scaled(); });
 }
 
 void Ar8030Link::note_air_announce(bool ka, uint8_t proto, uint8_t feat) {

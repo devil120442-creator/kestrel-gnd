@@ -94,6 +94,8 @@ struct Scene {
     bool lite_1080p50 = false;
     // The same in 4:3: VIDEO > Aspect Ratio.
     bool aspect_4x3 = false;
+    // A GT Pro 4W on this TX Power (stock's encoding), sending at its top; 0: none.
+    int gt_pro_mw = 0;
     // The radio's own readings (HUD Style ARENA).
     int gains_cur = 3, gains_max = 7;
     float fec_error = 0.04f;

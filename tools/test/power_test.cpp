@@ -102,6 +102,30 @@ int main() {
     CHECK(ar_air_dbm_from_mw(25) == 13 && ar_air_dbm_from_mw(150) == 21 && ar_air_dbm_from_mw(200) == 22);
     for (const int mw : {25, 100, 150, 200, 316, 500}) CHECK(ar_air_mw_from_dbm(ar_air_dbm_from_mw(mw)) == mw);
 
+    // The GT Pro 4W on kestrel-air: stock's levels up to 4 W, all in both modes.
+    for (const bool automode : {false, true}) {
+        n = ar_pwr_tops(AR_AIR_GT_PRO, 1, automode, t);
+        CHECK(n == 7 && t[0] == 25 && t[1] == 100 && t[2] == 200 && t[3] == 500 && t[4] == 1000 && t[5] == 2000 && t[6] == 4000);
+    }
+    CHECK(ar_pwr_fit(AR_AIR_GT_PRO, 4001, 2) == 4001 && ar_pwr_fit(AR_AIR_GT_PRO, 4000, 1) == 4000);
+    CHECK(ar_pwr_fit(AR_AIR_GT_PRO, kArPwrDefaultMw, 1) == 26 && ar_pwr_wire(26) == 25);   // its default: 25 mW
+    CHECK(ar_pwr_fit(AR_AIR_GT_PRO, 4000) == 100);           // one that is not kestrel-air
+    // No other air unit is ever given 1 W or more.
+    for (const int prj : {0, (int)AR_AIR_LITE, (int)AR_AIR_RC, (int)AR_AIR_LITE_PLUS, (int)AR_AIR_P1})
+        for (int fine = 0; fine <= 2; fine++)
+            for (const auto &l : kArPwrLevels) CHECK(ar_pwr_fit(prj, l.mw, fine) <= 501);
+    // Its radio's dBm (kestrel-air's power_levels_gt) on the Ascents' scale, and back.
+    static const int gt[][2] = { {11, 25}, {17, 100}, {20, 200}, {24, 500}, {27, 1000}, {30, 2000}, {33, 4000} };
+    for (const auto &g : gt) {
+        CHECK(ar_air_mw_from_dbm(g[0] + ar_air_scale_db(AR_AIR_GT_PRO)) == g[1]);
+        CHECK(ar_air_dbm_from_mw(g[1]) - ar_air_scale_db(AR_AIR_GT_PRO) == g[0]);
+    }
+    CHECK(ar_air_scale_db(AR_AIR_LITE_PLUS) == 0 && ar_air_scale_db(0) == 0);
+    // Our own radio never goes past 500 mW's level for them.
+    for (const auto &l : kArPwrLevels) CHECK(l.dbm <= 24);
+    CHECK(ar_pwr_mw_from_dbm(24) == 500);
+    CHECK(ar_pwr_text(500) == "500mW" && ar_pwr_text(1000) == "1W" && ar_pwr_text(2000) == "2.5W" && ar_pwr_text(1259) == "1.3W");
+
     // The VRX's own level for the new ones sits 3 dB under the label, as stock's.
     CHECK(kArPwrLevels[ar_pwr_index(316)].dbm == 22 && kArPwrLevels[ar_pwr_index(150)].dbm == 19);
 
