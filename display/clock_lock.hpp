@@ -99,7 +99,10 @@ class ClockLock {
             std::copysign(std::min({c_.max_drift_ppm, room, c_.gain_per_s * std::fabs(err)}), err);
         const double want = clamp_trim((estimated_ ? base_ : trim_) + drift);
         const bool far = std::fabs(want - trim_) > c_.fine_band_ppm;
-        const double step = (far ? c_.slew_ppm_per_s : c_.fine_slew_ppm_per_s) * dt;
+        // One second's move at most, however long the pictures were away: the
+        // screen ramps each move over one second, and up to 3 s worth of it
+        // (12 ppm) is faster than the PCR follows.
+        const double step = (far ? c_.slew_ppm_per_s : c_.fine_slew_ppm_per_s) * std::min(dt, 1.0);
         trim_ += std::clamp(want - trim_, -step, step);
         return trim_;
     }

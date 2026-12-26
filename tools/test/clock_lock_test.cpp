@@ -125,6 +125,21 @@ int main() {
     t = lock.update(10, kTarget, 16667);
     CHECK(std::fabs(t - 100) <= 4.0001, "a gap moves the trim at most one step (%.2f)", t);
 
+    // A gap too short to restart it (up to 3 s): still one second's move at
+    // most, far from the camera's rate (4 ppm) and near it (1 ppm).
+    for (double gap : {1.5, 2.0, 2.9}) {
+        for (double away : {400.0, 5.0}) {
+            display::ClockLock g(100);
+            g.expect_rate(100 + away);
+            const double before = g.update(0, kTarget, 16667);
+            const double after = g.update(gap, kTarget, 16667);
+            const double most = away > display::ClockLock::Config{}.fine_band_ppm ? 4.0 : 1.0;
+            CHECK(after > before, "still moving after a %.1f s gap, %.0f ppm away", gap, away);
+            CHECK(after - before <= most + 1e-4, "a %.1f s gap, %.0f ppm away: one second's move at most (%.2f)",
+                  gap, away, after - before);
+        }
+    }
+
     if (failures) std::printf("%d failure(s)\n", failures);
     else std::printf("clock_lock: all checks passed\n");
     return failures ? 1 : 0;
