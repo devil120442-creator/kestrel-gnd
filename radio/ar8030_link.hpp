@@ -707,7 +707,7 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         std::atomic<uint32_t> rs_blocks_{0}, rs_known_{0}, rs_stalls_{0};
         void bw_poll();                  // /tmp/bw.req: the video link's bandwidth, an experiment
         void send_caps();                // Open8030: the menu's caps, from the stats thread
-        void send_spare_power();         // Open8030: AUTO lower on a strong signal, for the air units it is for
+        void send_spare_power();         // Open8030: AUTO lower on a strong signal
         void note_ap_delay(const uint8_t *hdr, size_t len, bool new_pic);
         // An intra refresh stream has no keyframes to join on: ask for one.
         uint64_t idr_asked_ms_ = 0;

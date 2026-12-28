@@ -1490,11 +1490,10 @@ void Ar8030Link::send_caps() {
     }
 }
 
-// Open8030 here: AUTO may go lower on a strong signal, for the air units that
-// is for (ar_air_spare_power). Our radio has it off at every link's start, so
-// it is asked for on each link, once the air unit has said on it what it is;
-// for any other nothing is sent. Every 2 s until taken; -95 is a radio
-// without the request.
+// Open8030 here: AUTO may go lower on a strong signal, where that is measured
+// (ar_air_spare_power). Our radio has it off at every link's start, so it is
+// asked for on each link, once the air unit has said on it what it is. Every
+// 2 s until taken; -95 is a radio without the request.
 void Ar8030Link::send_spare_power() {
     const unsigned link = caps_req_.load() >> 1;   // moves on at every link-up
     if (link == spare_sent_ || radio_fw != 1 || !bb_dev || !arlink_request || link_state_.load() != 2) return;

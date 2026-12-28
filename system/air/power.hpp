@@ -101,10 +101,11 @@ static const int kArPwrOfferP1Fine[] = { 25, 100, 150, 200, 26, 101, 151, 201 };
 // The GT Pro 4W, on kestrel-air (which holds every request to its unit's own top).
 static const int kArPwrOfferGtPro[] = { 25, 100, 200, 500, 1000, 2000, 4000, 26, 101, 201, 501, 1001, 2001, 4001 };
 // AUTO going lower on a strong signal, by our Open8030 radio's gain (its
-// request 0x0c5a0043, off unless asked): flown with the Nexus X5S and a VRX
-// Pro only, so only for them. Another receiver may read another gain for the
-// same signal.
-static inline bool ar_air_spare_power(int air_prj, bool vrx_pro) { return vrx_pro && air_prj == AR_AIR_NEXUS_X5; }
+// request 0x0c5a0043, off unless asked): for every air unit that has said what
+// it is, on a VRX Pro. Another receiver may read another gain for the same
+// signal: measure it first. Flown with the Nexus X5S and the Lite+
+// (2026-12-27); the others replayed only.
+static inline bool ar_air_spare_power(int air_prj, bool vrx_pro) { return vrx_pro && air_prj > 0; }
 struct ar_pwr_offer { const int *mw; int n; };
 #define AR_PWR_OFFER(a) ar_pwr_offer{ (a), (int)(sizeof(a) / sizeof((a)[0])) }
 static inline ar_pwr_offer ar_pwr_offered(int air_prj, int fine = 0) {

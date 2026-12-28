@@ -139,11 +139,11 @@ int main() {
     CHECK(ar_pwr_mw_from_dbm(24) == 500);
     CHECK(ar_pwr_text(500) == "500mW" && ar_pwr_text(1000) == "1W" && ar_pwr_text(2000) == "2.5W" && ar_pwr_text(1259) == "1.3W");
 
-    // AUTO lower on a strong signal: the Nexus X5 on a VRX Pro, no other air
-    // unit, none that has not said what it is, no other receiver.
-    CHECK(ar_air_spare_power(AR_AIR_NEXUS_X5, true) && !ar_air_spare_power(AR_AIR_NEXUS_X5, false));
-    for (const int prj : {-1, 0, (int)AR_AIR_LITE, (int)AR_AIR_GT_PRO, (int)AR_AIR_RC, (int)AR_AIR_LITE_PLUS, (int)AR_AIR_P1})
-        CHECK(!ar_air_spare_power(prj, true) && !ar_air_spare_power(prj, false));
+    // AUTO lower on a strong signal: every air unit on a VRX Pro, once it has
+    // said what it is; no other receiver.
+    for (const int prj : {(int)AR_AIR_LITE, (int)AR_AIR_GT_PRO, (int)AR_AIR_RC, (int)AR_AIR_LITE_PLUS, (int)AR_AIR_NEXUS_X5, (int)AR_AIR_P1})
+        CHECK(ar_air_spare_power(prj, true) && !ar_air_spare_power(prj, false));
+    CHECK(!ar_air_spare_power(0, true) && !ar_air_spare_power(-1, true));
 
     // The VRX's own level for the new ones sits 3 dB under the label, as stock's.
     CHECK(kArPwrLevels[ar_pwr_index(316)].dbm == 22 && kArPwrLevels[ar_pwr_index(150)].dbm == 19);
