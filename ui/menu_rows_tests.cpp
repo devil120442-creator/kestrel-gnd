@@ -206,6 +206,17 @@ int main() {
             const auto tabs = m.side_tabs();
             check(tabs.size() == 5 && tabs[3] == 8 && tabs[4] == 5 && std::string(Model::tab_name(8)) == "ALERTS",
                   "ALERTS before SYSTEM, beeper or not");
+            // ANALOG: the same tabs with a picture or without, on the blade asked for.
+            Model an;
+            an.menu.analog.on = true;
+            for (bool up : {false, true}) {
+                an.backend.vrx.connected = up;
+                check(an.side_tabs(1) == std::vector<int>{0, 1, 6} && an.side_tabs(0) == tabs, "ANALOG's tabs stay");
+            }
+            an.menu.analog.on = false;
+            check(an.side_tabs(1).size() == 4, "HD, linked: VIDEO too");
+            an.backend.vrx.connected = false;
+            check(an.side_tabs(1) == std::vector<int>{1, 7, 6}, "HD, no link: no VIDEO");
             m.tab = 8;
             check(names(m.rows(0)) == "AIR UNIT, Battery, GROUND UNIT, Battery, Battery Type, Battery Cells, Voltage Offset, OTHER, Link, Recording",
                   "The AR9311s' ALERTS tab with no beeper: " + names(m.rows(0)));

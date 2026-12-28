@@ -18,6 +18,7 @@
 #include "base/no_signal.hpp"
 #include "base/settings.hpp"
 #include "hal/vdec.hpp"
+#include "analog/picture_seen.hpp"
 #include "system/gnd/analog.hpp"
 
 namespace analog {
@@ -96,6 +97,8 @@ private:
     void poll_engine();
     bool withhold() const;                  // nothing to the screen now (see the .cpp)
     std::atomic<int> no_signal_{base::kNoSignalIdle};   // DISPLAY > No Signal, for the engine's threads
+    PictureSeen seen_;                      // the engine's lock, once it counts as a picture (poll_engine)
+    int seen_mhz_ = 0;                      // the channel it was seen on
     std::atomic<uint64_t> unlocked_since_us_{1};    // no picture since (0: there is one; 1: none yet)
     bool withheld_ = false;                 // this field held back (lines as they come: the engine's thread)
 

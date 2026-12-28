@@ -287,16 +287,10 @@ static int64_t dvr_free_bytes(const char* dir) {
 }
 
 // The sections each blade holds, as menu_tab numbers, in the order its tabs
-// are listed. VIDEO is the air unit's camera and needs a link to reach.
-std::vector<int> OSD::ui_side_tabs(int side) const {
-    if (side == 0) return { 2, 3, kTabDvr, 8, kTabSystem };   // ALERTS before SYSTEM (Model::side_tabs)
-    std::vector<int> v;
-    if (osd_vars.radio_link.state == 2) v.push_back(0);
-    v.push_back(1);
-    v.push_back(+kTabAirSerial);   // by value: a static const int has no definition to bind to
-    v.push_back(+kTabAirInfo);
-    return v;
-}
+// are listed.
+// The model's own list, the one its keys walk: drawn from another, ANALOG's
+// VIDEO tab came and went with the signal.
+std::vector<int> OSD::ui_side_tabs(int side) const { return ui_.side_tabs(side); }
 
 // Where a folded blade is, in pixels from the top left: its side of the
 // picture, from the canopy's top rail (canopy_top_y_, frustum units) down.

@@ -208,7 +208,8 @@ public:
     UiPreferences preferences() const { return {theme, fps, key_repeat, show_hud ? hud_overlay : 0, per_cell, clock, bf_osd, debug, dynamic, ui_scale, link_edge_warning, fps_counter, battery, battery_cells, voltage_offset_mv, hud_warnings, beeps, supply_warning, rec_indicator, rec_on_arm, startup_beep, canopy_layout, hud_height, hud_inset, stick_menu}; }
     std::string clock_text(std::time_t wall_time, uint64_t now) const;
     void set_preferences(const UiPreferences& p);
-    std::vector<int> side_tabs() const;
+    std::vector<int> side_tabs() const { return side_tabs(side); }
+    std::vector<int> side_tabs(int side) const;   // that blade's, whichever is open
     int first_row(uint64_t now) const;
     // Opens the tab holding the row `id` and selects it (false: no such row).
     bool focus_row(const std::string& id, uint64_t now);

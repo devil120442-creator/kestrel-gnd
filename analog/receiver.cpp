@@ -407,6 +407,10 @@ void Receiver::apply_settings() {
     aa_set_sharpness(settings_.get(setting::analog_sharpness));
     aa_set_noise_reduction(settings_.get(setting::analog_noise_reduction));
     aa_set_colour(settings_.get(setting::analog_colour));
+    // The colour gate (no colour beside sharp edges, against rainbows on them)
+    // for a weak signal only, where it is the engine's default: on a clear one
+    // it left skin and sky grey around the camera's OSD letters.
+    aa_set_dma_chroma_gates(20, 35, 0, 0);
     aa_set_no_signal(engine_no_signal(no_signal_.load()));
     aa_set_antenna(settings_.get(setting::analog_antenna));
     aa_tune(settings_.get(setting::analog_freq_mhz) * 1000);
@@ -674,11 +678,18 @@ void Receiver::rows_line(int r, int row, const uint8_t* px, int pal) {
 void Receiver::poll_engine() {
     aa_status_t s;
     aa_get_status(&s);
-    // Since when there has been no picture, for No Signal (withhold).
-    if (s.locked) unlocked_since_us_.store(0, std::memory_order_relaxed);
-    else if (!unlocked_since_us_.load(std::memory_order_relaxed)) unlocked_since_us_.store(get_time_us(), std::memory_order_relaxed);
     aa_search_t q;
     aa_search_get(&q);
+    // The lock as everything below and the HUD take it: noise the engine locks
+    // to for a moment on an empty channel is no picture (picture_seen.hpp).
+    if (const int khz = aa_tuned_khz(); khz > 0 && !q.active && std::abs(khz / 1000 - seen_mhz_) > 4) {
+        seen_mhz_ = khz / 1000;   // (more than Fine Tune moves it: another channel)
+        seen_.reset();
+    }
+    const bool locked = seen_.update(s.locked != 0, s.cn_db, get_time_us());
+    // Since when there has been no picture, for No Signal (withhold).
+    if (locked) unlocked_since_us_.store(0, std::memory_order_relaxed);
+    else if (!unlocked_since_us_.load(std::memory_order_relaxed)) unlocked_since_us_.store(get_time_us(), std::memory_order_relaxed);
     const bool can_hold = aa_can_force_antenna() != 0;
     const bool can_div = aa_can_diversity_scheme() != 0;
     // Steadiness: the line locks the engine lost a second (its sync slipping
@@ -690,9 +701,9 @@ void Receiver::poll_engine() {
     }
     // Antenna A's share, over the last few seconds of a picture (a poll is
     // 50 ms: a time constant of about 3 s).
-    if (s.locked) ant_a_ = ant_a_ < 0 ? (s.antenna == 0 ? 1.0f : 0.0f) : ant_a_ + ((s.antenna == 0 ? 1.0f : 0.0f) - ant_a_) / 64.0f;
+    if (locked) ant_a_ = ant_a_ < 0 ? (s.antenna == 0 ? 1.0f : 0.0f) : ant_a_ + ((s.antenna == 0 ? 1.0f : 0.0f) - ant_a_) / 64.0f;
     // The display lock and the screen mode follow the camera's rate.
-    if (s.locked) {
+    if (locked) {
         g_camera_lines.store(visible(s.pal), std::memory_order_relaxed);
         g_camera_rows_race.store(rows_wanted() ? 1 : 0, std::memory_order_relaxed);
         g_camera_fps.store(s.pal ? 50 : 60, std::memory_order_release);
@@ -702,7 +713,7 @@ void Receiver::poll_engine() {
     // (they move at every poll) at most twice a second.
     gnd::AnalogState a = state();
     const gnd::AnalogState was = a;
-    a.locked = s.locked != 0;
+    a.locked = locked;
     a.pal = s.pal != 0;
     a.antenna = s.antenna;
     a.can_hold_antenna = can_hold;
@@ -727,18 +738,18 @@ void Receiver::poll_engine() {
     if (!changed && now - signal_published_us_ < 500000) return;
     signal_published_us_ = now;
     a.cn_db = (float)s.cn_db;
-    a.quality = s.locked ? quality_of(s.cn_db) : 0;
+    a.quality = locked ? quality_of(s.cn_db) : 0;
     a.lock_losses = s.lock_losses;
     a.blocks_dropped = s.blocks_dropped;
     a.frames_lost = s.frames_lost;
     a.gain_now = s.gain;
     a.ant_a_pct = ant_a_ < 0 ? -1 : (int)(ant_a_ * 100.0f + 0.5f);
     // Full with no line lock lost lately, half at 4 a second; none without a picture.
-    a.steady_pct = s.locked ? (int)(100.0 / (1.0 + loss_rate_ / 4.0) + 0.5) : 0;
+    a.steady_pct = locked ? (int)(100.0 / (1.0 + loss_rate_ / 4.0) + 0.5) : 0;
     {
         aa_colour_info_t ci = {};
         aa_colour_info(&ci);
-        a.burst_locked = s.locked && ci.burst_locked;
+        a.burst_locked = locked && ci.burst_locked;
         const double nominal = s.pal ? 4433618.75 : 3579545.45;   // the standards' subcarriers
         a.sc_off_hz = ci.sc_hz > 0 ? (float)(ci.sc_hz - nominal) : 0.0f;
     }

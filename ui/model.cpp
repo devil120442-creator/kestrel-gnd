@@ -74,7 +74,7 @@ const char* Model::tab_name(int t) {
     static const char* names[] = {"VIDEO", "RADIO", "HUD", "DISPLAY", "DVR", "SYSTEM", "INFO", "SERIAL", "ALERTS"};
     return names[t >= 0 && t < 9 ? t : 0];
 }
-std::vector<int> Model::side_tabs() const {
+std::vector<int> Model::side_tabs(int side) const {
     // ALERTS (8, numbered last so no other tab moves) before SYSTEM.
     if (side == 0) return {2, 3, 4, 8, 5};
     // The analog receiver's: its picture (VIDEO), its radio, its signal (INFO);
