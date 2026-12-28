@@ -102,6 +102,19 @@ int main() {
     CHECK(ar_air_dbm_from_mw(25) == 13 && ar_air_dbm_from_mw(150) == 21 && ar_air_dbm_from_mw(200) == 22);
     for (const int mw : {25, 100, 150, 200, 316, 500}) CHECK(ar_air_mw_from_dbm(ar_air_dbm_from_mw(mw)) == mw);
 
+    // The Nexus X5: up to 500 mW, the Lite+'s levels in every list (it was taken for an
+    // unknown unit and held at a Lite's 100 mW).
+    for (int fine = 0; fine <= 2; fine++) {
+        for (const auto &l : kArPwrLevels)
+            CHECK(ar_pwr_fit(AR_AIR_NEXUS_X5, l.mw, fine) == ar_pwr_fit(AR_AIR_LITE_PLUS, l.mw, fine));
+        CHECK(ar_pwr_fit(AR_AIR_NEXUS_X5, 500, fine) == 500 && ar_pwr_fit(AR_AIR_NEXUS_X5, 501, fine) == 501);
+    }
+    n = ar_pwr_tops(AR_AIR_NEXUS_X5, 2, true, t);
+    CHECK(n == 7 && t[0] == 25 && t[1] == 100 && t[5] == 400 && t[6] == 500);
+    CHECK(ar_pwr_fit(10, 501, 2) == 501 && std::string(ar_air_name(10)) == "Ascent Nexus X5");   // 10: on the wire
+    CHECK(ar_air_scale_db(AR_AIR_NEXUS_X5) == 0);
+    CHECK(ar_pwr_fit(11, 501, 2) == 101);                    // one nobody knows: still a Lite's
+
     // The GT Pro 4W on kestrel-air: stock's levels up to 4 W, all in both modes.
     for (const bool automode : {false, true}) {
         n = ar_pwr_tops(AR_AIR_GT_PRO, 1, automode, t);
@@ -111,7 +124,7 @@ int main() {
     CHECK(ar_pwr_fit(AR_AIR_GT_PRO, kArPwrDefaultMw, 1) == 26 && ar_pwr_wire(26) == 25);   // its default: 25 mW
     CHECK(ar_pwr_fit(AR_AIR_GT_PRO, 4000) == 100);           // one that is not kestrel-air
     // No other air unit is ever given 1 W or more.
-    for (const int prj : {0, (int)AR_AIR_LITE, (int)AR_AIR_RC, (int)AR_AIR_LITE_PLUS, (int)AR_AIR_P1})
+    for (const int prj : {0, (int)AR_AIR_LITE, (int)AR_AIR_RC, (int)AR_AIR_LITE_PLUS, (int)AR_AIR_NEXUS_X5, (int)AR_AIR_P1})
         for (int fine = 0; fine <= 2; fine++)
             for (const auto &l : kArPwrLevels) CHECK(ar_pwr_fit(prj, l.mw, fine) <= 501);
     // Its radio's dBm (kestrel-air's power_levels_gt) on the Ascents' scale, and back.

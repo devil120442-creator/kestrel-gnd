@@ -21,6 +21,9 @@
 //
 //   4 Ascent Lite, 6 Ascent RC   25mW, 100mW, 100mW Auto       (also unknown)
 //   7 Ascent Lite+               25mW, 100mW, 200mW, 500mW, 500mW Auto
+//   10 Ascent Nexus X5 / X5S     newer than that GlassesUI. Caddx rates it 500 mW and the air
+//                                app of stock 18.21.17 has 500 mW and its AUTO for it: the
+//                                Lite+'s list
 //   5, 8 the GT family           25mW, 100mW, 200mW, 500mW, 1W, 1W Auto, then by
 //                                RF board 2.5W, 4W, 5W and 10W, each with its Auto
 //                                (up to 4W on RF board 16, the GT Pro 4W)
@@ -84,7 +87,7 @@ static inline int ar_pwr_index(int mw) {
 // What an air unit is offered, by the project number it reports (0: not yet).
 // AR_AIR_P1 is ours and never on the wire: a P1 Air's TLV 0x11 says 0 (it has
 // no stock project number), its kestrel-air info names it (model=).
-enum { AR_AIR_LITE = 4, AR_AIR_GT_PRO = 5, AR_AIR_RC = 6, AR_AIR_LITE_PLUS = 7, AR_AIR_P1 = 100 };
+enum { AR_AIR_LITE = 4, AR_AIR_GT_PRO = 5, AR_AIR_RC = 6, AR_AIR_LITE_PLUS = 7, AR_AIR_NEXUS_X5 = 10, AR_AIR_P1 = 100 };
 static const int kArPwrOfferLite[]     = { 25, 100, 101 };
 static const int kArPwrOfferLitePlus[] = { 25, 100, 200, 500, 501 };
 // With kestrel-air's own levels (fine 1): the fixed ones, then each with its
@@ -102,7 +105,7 @@ struct ar_pwr_offer { const int *mw; int n; };
 static inline ar_pwr_offer ar_pwr_offered(int air_prj, int fine = 0) {
     if (air_prj == AR_AIR_P1 && fine) return AR_PWR_OFFER(kArPwrOfferP1Fine);
     if (air_prj == AR_AIR_GT_PRO && fine) return AR_PWR_OFFER(kArPwrOfferGtPro);
-    if (air_prj == AR_AIR_LITE_PLUS) {
+    if (air_prj == AR_AIR_LITE_PLUS || air_prj == AR_AIR_NEXUS_X5) {
         if (fine >= 2) return AR_PWR_OFFER(kArPwrOfferLitePlusFine400);
         if (fine) return AR_PWR_OFFER(kArPwrOfferLitePlusFine);
         return AR_PWR_OFFER(kArPwrOfferLitePlus);
@@ -121,6 +124,7 @@ static inline const char *ar_air_name(int air_prj) {
         case AR_AIR_GT_PRO: return "Ascent GT Pro";
         case AR_AIR_RC: return "Ascent RC";
         case AR_AIR_LITE_PLUS: return "Ascent Lite+";
+        case AR_AIR_NEXUS_X5: return "Ascent Nexus X5";
         case AR_AIR_P1: return "BETAFPV P1 Air";
         default: return "unknown";
     }

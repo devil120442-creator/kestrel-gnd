@@ -1114,12 +1114,12 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
         for (char &c : v) if ((unsigned char)c < 0x20 || (unsigned char)c > 0x7e) c = '?';
         kv.emplace_back(line.substr(0, eq), v);
     }
-    // Its board type (stock's: 482 Lite, 472 Lite+, 4861 GT Pro), which says what it is too.
+    // Its board type (stock's: 482 Lite, 472 Lite+, 4722 Nexus X5, 4861 GT Pro), which says what it is too.
     for (const auto &e : kv)
         if (e.first == "board") {
             const long b = strtol(e.second.c_str(), nullptr, 10);
             note_air_prj(b == 472 ? AR_AIR_LITE_PLUS : b == 482 ? AR_AIR_LITE :
-                         b == 4861 ? AR_AIR_GT_PRO : 0, "info");
+                         b == 4722 ? AR_AIR_NEXUS_X5 : b == 4861 ? AR_AIR_GT_PRO : 0, "info");
         } else if (e.first == "model" && e.second == "BETAFPV P1 Air") {
             note_air_prj(AR_AIR_P1, "info");   // its board type is 0: no stock number
         }
@@ -1309,7 +1309,7 @@ void Ar8030Link::note_air_info(const uint8_t *pl, size_t n) {
     printf("\n");
 }
 
-// What the air unit is (its project number: 4 Lite, 7 Lite+), from its camera
+// What the air unit is (its project number: 4 Lite, 7 Lite+, 10 Nexus X5), from its camera
 // settings (TLV 0x11, stock's way) or kestrel-air's info (its board type):
 // the power levels it is offered, and the chosen power fitted to them.
 // kestrel-air sends its settings only after the link-up handshake reaches it,
