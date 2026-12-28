@@ -426,6 +426,7 @@ void Ar8030Link::stats_run() {
         }
         publish_chan_scan();             // its own pace: 2 s, 70 ms while the scan screen is up
         send_caps();                     // when due: after a link-up or a menu change
+        send_spare_power();              // once the air unit has said what it is
         // Once a second. It was on the video thread, which then waited for the
         // radio's answer - a lost one held the next picture for a second.
         poll_ap_time();

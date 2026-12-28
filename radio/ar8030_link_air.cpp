@@ -3,6 +3,7 @@
 // and the settings sent to it.
 #include "base/camera_lead.hpp"
 #include "radio/ar8030_link_detail.hpp"
+#include "kestrel_gnd_features.h"
 #include <poll.h>
 #include <cstring>
 #include "system/air/encoder.hpp"
@@ -1487,6 +1488,26 @@ void Ar8030Link::send_caps() {
             }
         }
     }
+}
+
+// Open8030 here: AUTO may go lower on a strong signal, for the air units that
+// is for (ar_air_spare_power). Our radio has it off at every link's start, so
+// it is asked for on each link, once the air unit has said on it what it is;
+// for any other nothing is sent. Every 2 s until taken; -95 is a radio
+// without the request.
+void Ar8030Link::send_spare_power() {
+    const unsigned link = caps_req_.load() >> 1;   // moves on at every link-up
+    if (link == spare_sent_ || radio_fw != 1 || !bb_dev || !arlink_request || link_state_.load() != 2) return;
+    if (!ar_air_spare_power(air_prj.load(), KESTREL_BOARD_VRXPRO)) return;
+    static uint64_t tried = 0;
+    const uint64_t t = now_ms();
+    if (t - tried < 2000) return;
+    tried = t;
+    const uint8_t on = 1;
+    uint32_t got = 0;
+    const int rc = arlink_request(0x0c5a0043, &on, 1, nullptr, 0, &got, 500);
+    printf("ar8030: AUTO power lower on a strong signal, for an %s -> %d\n", ar_air_name(air_prj.load()), rc);
+    if (rc == 0 || rc == -95) spare_sent_ = link;
 }
 
 // The stock "enable I-frames" message, which the handshake also carries.

@@ -285,6 +285,7 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         // try of up to 2 s) is not cleared with the one it sent.
         std::atomic<unsigned> caps_req_{2};
         unsigned caps_sent_ = 0;             // the stats thread's
+        unsigned spare_sent_ = 0;            // send_spare_power's: the caps count it was taken at (0 none)
         void caps_now(bool live) {
             unsigned v = caps_req_.load();
             while (!caps_req_.compare_exchange_weak(v, (v + 2) | (live ? 1u : 0u))) {}
@@ -706,6 +707,7 @@ class Ar8030Link : public radio::Link, private radio::VideoOut::Source {
         std::atomic<uint32_t> rs_blocks_{0}, rs_known_{0}, rs_stalls_{0};
         void bw_poll();                  // /tmp/bw.req: the video link's bandwidth, an experiment
         void send_caps();                // Open8030: the menu's caps, from the stats thread
+        void send_spare_power();         // Open8030: AUTO lower on a strong signal, for the air units it is for
         void note_ap_delay(const uint8_t *hdr, size_t len, bool new_pic);
         // An intra refresh stream has no keyframes to join on: ask for one.
         uint64_t idr_asked_ms_ = 0;
