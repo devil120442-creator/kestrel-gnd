@@ -72,6 +72,7 @@ int hud_choice(const UiPreferences& p, const std::string& id, const HudCaps& cap
     if (id == "debug") return p.debug || p.fps_counter;   // one toggle: either on reads ON
     if (id == "fps_counter") return p.fps_counter;
     if (id == "rec_on_arm") return p.rec_on_arm;
+    if (id == "stick_menu") return p.stick_menu;
     return -1;
 }
 
@@ -87,6 +88,7 @@ bool set_hud_choice(UiPreferences& p, const std::string& id, int v, const HudCap
     else if (id == "debug" && in(2)) p.debug = p.fps_counter = v;   // the logs and the figures together
     else if (id == "fps_counter" && in(2)) p.fps_counter = v;
     else if (id == "rec_on_arm" && in(2)) p.rec_on_arm = v;
+    else if (id == "stick_menu" && in(2)) p.stick_menu = v;
     else return false;
     return true;
 }
@@ -333,6 +335,10 @@ std::vector<MenuRow> system_rows(int zone, const SystemCaps& caps, const UiPrefe
     auto heading = [&](const char* name) { MenuRow h; h.id = h.name = name; h.heading = true; rows.push_back(h); };
     auto at = [&](const char* id) { return hud_choice(p, id, hud); };
     rows.push_back(external("wifi", "WiFi AP", "The VRX's own WiFi access point, for the phone view."));
+    rows.push_back(choice("stick_menu", "RC Stick control", at("stick_menu"), off_on(),
+        "Your radio's sticks work this menu while disarmed. Turn on Betaflight's STICK COMMANDS DISABLE mode, then hold "
+        "both sticks in their outer bottom corners for 1 s to open or close it; right stick moves, yaw right is OK, yaw "
+        "left is Back. Without the mode: no opening, and the throttle all the way down. Needs an arm switch and an fpvOS air unit."));
     // One toggle for both: the logs on the card (where it keeps them) and
     // what the receiver is spending, top left (ui/resources.hpp).
     if (hud.card_logs || hud.fps_counter) {

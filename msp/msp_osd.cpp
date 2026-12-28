@@ -914,6 +914,62 @@ void MspOsd::handle_status(const uint8_t* p, size_t n) {
     }
     msp_arm_ = armed;
     msp_status_us_ = now;
+    // The arming disable flags (Betaflight 3.3 on): after the profile, the load
+    // and the cycle time, a count of further mode flag bytes and those, then how
+    // many flags there are and 32 bits of them. Bit 14, ARMING_DISABLED_CMS_MENU:
+    // its own OSD menu is open.
+    fc_menu_ = true;   // not said: taken as open, so the sticks are left alone
+    if (n >= 16) {
+        const size_t at = 16 + (p[15] & 0x0f);
+        if (n >= at + 5 && p[at] > 14) fc_menu_ = p[at + 2] >> 6 & 1;
+    }
+}
+
+// MSP_RC (105): u16 a channel, in microseconds. MSP_MODE_RANGES (34): four
+// bytes a range - the mode's permanent id, its AUX channel, and where on it
+// the range starts and ends, in 25 us from 900. ARM's id is 0, as an unused
+// entry's, whose range is empty; one that is not is an arm switch. STICK
+// COMMANDS DISABLE's is 51: whether it is on is worked out from its ranges and
+// the AUX channels, as MSP_BOXIDS lists only the first 32 modes.
+void MspOsd::handle_sticks(uint16_t function, const uint8_t* p, size_t n) {
+    if (function == 105) {
+        if (n < 8) return;
+        for (int i = 0; i < 4; i++) rc_[i] = p[2 * i] | p[2 * i + 1] << 8;
+        aux_.clear();
+        for (size_t i = 8; i + 2 <= n; i += 2) aux_.push_back((uint16_t)(p[i] | p[i + 1] << 8));
+        rc_us_ = get_time_us();
+        return;
+    }
+    if (n < 4) return;
+    arm_switch_ = false;
+    commands_off_.clear();
+    for (size_t i = 0; i + 4 <= n; i += 4) {
+        if (p[i + 3] <= p[i + 2]) continue;
+        if (p[i] == 0) arm_switch_ = true;
+        else if (p[i] == 51) commands_off_.push_back({p[i + 1], p[i + 2], p[i + 3]});
+    }
+    mode_ranges_us_ = get_time_us();
+}
+
+StickSample MspOsd::sticks() {
+    std::lock_guard<std::mutex> lock(mtx);
+    const uint64_t now = get_time_us();
+    auto within = [now](uint64_t at, uint64_t us) { return at && now - at < us; };
+    StickSample s;
+    s.fresh = within(rc_us_, 500000) && within(msp_status_us_, 500000);
+    s.betaflight = !std::memcmp(fc_variant_, "BTFL", 4);
+    s.disarmed = msp_arm_ == 0;
+    s.fc_menu = fc_menu_;
+    const bool ranges = within(mode_ranges_us_, 5000000);   // asked once a second
+    s.arm_switch = arm_switch_ && ranges;
+    // Every range of it on: true whether they are joined by OR or by AND.
+    s.commands_off = ranges && !commands_off_.empty();
+    for (const ModeRange& r : commands_off_) {
+        const int v = r.aux < aux_.size() ? std::min(std::max((int)aux_[r.aux], 900), 2099) : 0;
+        if (v < 900 + 25 * r.start || v >= 900 + 25 * r.end) s.commands_off = false;
+    }
+    s.roll = rc_[0]; s.pitch = rc_[1]; s.yaw = rc_[2]; s.throttle = rc_[3];
+    return s;
 }
 
 // MSP_ANALOG. The legacy layout is 7 bytes; Betaflight appends a centivolt
@@ -1021,6 +1077,11 @@ void MspOsd::handle_msp_frame(uint16_t function, const uint8_t* payload, size_t 
     if (function == 101 || function == 150) {   // MSP_STATUS / _EX
         std::lock_guard<std::mutex> lock(mtx);
         handle_status(payload, size);
+        return;
+    }
+    if (function == 105 || function == 34) {    // MSP_RC, MSP_MODE_RANGES
+        std::lock_guard<std::mutex> lock(mtx);
+        handle_sticks(function, payload, size);
         return;
     }
     if (function == 2 && size >= 4) {           // MSP_FC_VARIANT: the firmware, so its gyro's units
@@ -1420,6 +1481,11 @@ void MspOsd::reset_screen() {
     msp_arm_ = -1;
     msp_armed_since_ = 0;
     msp_status_us_   = 0;
+    rc_us_ = mode_ranges_us_ = 0;
+    fc_menu_ = true;
+    arm_switch_ = false;
+    commands_off_.clear();
+    aux_.clear();
     msp_have_rssi_   = msp_have_pack_v_ = msp_have_amps_ = false;
     msp_rssi_pct_    = 0;
     msp_pack_v_      = msp_amps_ = 0.0f;

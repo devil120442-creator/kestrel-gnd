@@ -67,7 +67,7 @@ int main() {
         p.canopy_layout.at(0, canopy::Slot::Small2) = canopy::Field::Altitude;
         p.canopy_layout.at(1, canopy::Slot::Big) = canopy::Field::None;
         p.canopy_layout.at(1, canopy::Slot::Row2) = canopy::Field::FlightRow;
-        p.hud_height = -6; p.hud_inset = 12;
+        p.hud_height = -6; p.hud_inset = 12; p.stick_menu = true;
         {
             Settings s; s.load(conf); store_preferences(s, p); s.flush();
             Settings back; back.load(conf);

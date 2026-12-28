@@ -8,7 +8,7 @@ set(KESTREL_UI_SRC
     ui/receiver_controls.cpp ui/receiver_rows.cpp ui/hud_theme.cpp ui/menu_rows.cpp ui/hud_battery.cpp ui/keys.cpp ui/arena.cpp
     ui/gallery_stats.cpp ui/gallery_strip.cpp ui/sim_scenes.cpp
     ui/canopy_slots.cpp ui/remote_config.cpp ui/overlay_track.cpp ui/overlay_player.cpp ui/resources.cpp
-    ui/flight_script.cpp)
+    ui/flight_script.cpp ui/stick_keys.cpp)
 list(TRANSFORM KESTREL_UI_SRC PREPEND "${PROJECT_SOURCE_DIR}/")
 # What the model links beyond the base: zlib, for the recording's HUD overlay
 # track (ui/overlay_track.hpp), which both engines fill. Static where the
@@ -59,6 +59,9 @@ macro(kestrel_ui_tests)
         add_executable(ui_menu_rows_test "${PROJECT_SOURCE_DIR}/ui/menu_rows_tests.cpp")
         target_link_libraries(ui_menu_rows_test PRIVATE kg_ui)
         add_test(NAME ui_menu_rows COMMAND ui_menu_rows_test)
+        add_executable(ui_stick_keys_test "${PROJECT_SOURCE_DIR}/ui/stick_keys_tests.cpp")
+        target_link_libraries(ui_stick_keys_test PRIVATE kg_ui)
+        add_test(NAME ui_stick_keys COMMAND ui_stick_keys_test)
         add_executable(ui_hud_place_test "${PROJECT_SOURCE_DIR}/ui/hud_place_tests.cpp")
         target_link_libraries(ui_hud_place_test PRIVATE kg_ui)
         add_test(NAME ui_hud_place COMMAND ui_hud_place_test)

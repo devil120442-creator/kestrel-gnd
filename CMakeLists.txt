@@ -402,6 +402,7 @@ if(KESTREL_TESTS)
     kestrel_test(msp_osd_idle_test msp)   # set_idle: the idle screen clears the canvas
     kestrel_test(msp_osd_lq_test msp)
     kestrel_test(msp_osd_fcimu_test msp)
+    kestrel_test(msp_osd_sticks_test msp)
 endif()
 
 # Benchmarks: cmake -DKESTREL_BENCH=ON. bus_bench replays a recorded stream

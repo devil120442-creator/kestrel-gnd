@@ -195,6 +195,19 @@ void* vrx_button_thread_func(void* arg) {
 		for (const platform::PanelEvent& e : panel->take()) handle(e, "panel");
 		if (rc_buttons.available())
 			for (const platform::PanelEvent& e : rc_buttons.take(get_time_ms())) handle(e, "radio");
+		// SYSTEM > RC Stick control: the sticks, through the flight controller.
+		if (osd) {
+			kestrel_ui::Key key;
+			bool repeat = false;
+			if (osd->take_stick_key(key, repeat)) {
+				if (!repeat) {
+					printf("sticks: key %s\n", kestrel_ui::key_name(key));
+					fflush(stdout);
+					beep(*panel, osd, kestrel_ui::kBeepKeys);
+				}
+				osd->handle_key(key);
+			}
+		}
 		usleep(20000);   // 50 Hz, as the debouncing takes it (and stock polls)
 	}
 	g_radio_haptics = nullptr;   // rc_buttons goes with this frame

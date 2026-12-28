@@ -254,7 +254,7 @@ std::vector<MenuRow> Model::rows(uint64_t now) const {
         for (auto& row : system_rows(zone == backend.controls.end() ? -1 : zone->second.value, menu.system,
                                      preferences(), hud_caps(now))) {
             if (row.heading) result.push_back(heading(row.name.c_str()));
-            else if (!row.external) result.push_back(std::move(row));   // Debug, Resources: ours
+            else if (!row.external) result.push_back(std::move(row));   // RC Stick control, Debug: ours
             else if (backend.controls.count(row.id)) result.push_back(unavailable(row.id, row.name, row.help));
             else if (row.id == "build") result.push_back(reading("build", row.name, build, row.help));
             else if (row.id == "version") result.push_back(reading("version", row.name, version, row.help));
@@ -363,7 +363,7 @@ void Model::set_preferences(const UiPreferences& p) {
     bf_osd=p.bf_osd;debug=p.debug;dynamic=p.dynamic;
     ui_scale=p.ui_scale; hud_height=p.hud_height; hud_inset=p.hud_inset; link_edge_warning=p.link_edge_warning; fps_counter=p.fps_counter;
     battery=p.battery; battery_cells=p.battery_cells; voltage_offset_mv=p.voltage_offset_mv;
-    beeps=p.beeps & kBeepAll; supply_warning=p.supply_warning; rec_indicator=p.rec_indicator; rec_on_arm=p.rec_on_arm; startup_beep=p.startup_beep;
+    beeps=p.beeps & kBeepAll; supply_warning=p.supply_warning; rec_indicator=p.rec_indicator; rec_on_arm=p.rec_on_arm; startup_beep=p.startup_beep; stick_menu=p.stick_menu;
 }
 std::string Model::clock_text(std::time_t wall_time,uint64_t now) const {
     if(!hud_visible() || !clock || (clock<=2 && !show_status(now))) return {};

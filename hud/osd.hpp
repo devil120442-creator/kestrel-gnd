@@ -30,6 +30,7 @@
 #include "ui/resources.hpp"
 #include <optional>
 #include "ui/record_on_arm.hpp"
+#include "ui/stick_keys.hpp"
 #include "ui/canopy.hpp"
 #include "ui/remote_config.hpp"
 #include "msp/msp_osd.hpp"
@@ -698,6 +699,7 @@ class OSD : public display::VideoListener {
         static const int kTabDvr = 4, kTabSystem = 5, kTabAirInfo = 6, kTabAirSerial = 7;
         int  arm_seen_ = -1;      // the arm state last frame (frame_timers closes the menu on arming)
         kestrel_ui::RecordOnArm rec_on_arm_;   // DVR > Record on Arm, driven by frame_timers
+        kestrel_ui::StickKeys stick_keys_;     // take_stick_key's, on its thread
         int rec_ask_ = 0;                      // its ask, under osd_mutex (take_rec_on_arm)
         std::string rec_ask_file_;
         // The HUD tab: the rows every receiver lists (ui/menu_rows.hpp), on prefs_.
@@ -1124,6 +1126,10 @@ class OSD : public display::VideoListener {
         // panel's thread (app/input.cpp), which records and beeps as REC does:
         // 0 nothing, 1 start, 2 stop `file` (only if it is still the one open).
         int take_rec_on_arm(std::string& file);
+        // SYSTEM > RC Stick control (ui/stick_keys.hpp): the key the radio's sticks
+        // press now. From the front panel's thread only, which takes it as a
+        // button's (app/input.cpp). False: none.
+        bool take_stick_key(kestrel_ui::Key& key, bool& repeat);
         void set_ui_scale(float v);
         void set_decoder_name(std::string name) { decoder_name = name; }
         // The screen in use (display/screen_id.h, "" if none) and the settings

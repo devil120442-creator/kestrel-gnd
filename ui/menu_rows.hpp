@@ -58,7 +58,7 @@ bool set_alerts_choice(UiPreferences& p, const std::string& id, int choice, cons
 bool set_display_choice(UiPreferences& p, const std::string& id, int choice);
 
 // The SYSTEM tab's rows, for the zone the menu shows (-1: none chosen): WiFi
-// AP, Debug (the card's logs where HudCaps::card_logs, and the receiver's
+// AP, RC Stick control (ours too), Debug (the card's logs where HudCaps::card_logs, and the receiver's
 // figures top left where HudCaps::fps_counter: one toggle), then WHERE YOU FLY (a
 // heading) with Amateur Licence, Area, Country, and Timezone where the country
 // has more than one zone (region_timezone_listed), then INFO (a heading) with

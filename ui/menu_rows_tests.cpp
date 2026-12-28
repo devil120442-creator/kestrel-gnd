@@ -67,7 +67,7 @@ int main() {
         rows = hud_rows(p, ar);
         check(names(rows) == "HUD Style, Betaflight OSD, Canopy Voltage, Clock, Dynamic HUD, Trick Score, Trick Library",
               "The AR9311s' HUD tab, in its order: " + names(rows));
-        check(names(system_rows(-1, SystemCaps{}, p, ar)) == "WiFi AP, Debug, WHERE YOU FLY, Amateur Licence, "
+        check(names(system_rows(-1, SystemCaps{}, p, ar)) == "WiFi AP, RC Stick control, Debug, WHERE YOU FLY, Amateur Licence, "
                                                              "Area, Country, INFO, Build, Version, Decoder",
               "SYSTEM: Debug (no Resources row of its own), the read-only rows under INFO");
         {
@@ -85,14 +85,14 @@ int main() {
                   "Whoever had only the counter on reads ON, and OFF turns it off");
         }
         HudCaps logs; logs.card_logs = true;
-        check(names(system_rows(-1, SystemCaps{}, p, logs)).rfind("WiFi AP, Debug, WHERE YOU FLY", 0) == 0,
+        check(names(system_rows(-1, SystemCaps{}, p, logs)).rfind("WiFi AP, RC Stick control, Debug, WHERE YOU FLY", 0) == 0,
               "SYSTEM: Debug where it keeps logs on the card");
         {
             HudCaps both = logs; both.fps_counter = true;
             const auto sys = system_rows(-1, SystemCaps{}, p, both);
             const MenuRow* d = find(sys, "debug");
             check(d && d->help.rfind("Keep logs", 0) == 0 && d->help.find("Also show") != std::string::npos &&
-                      names(sys).rfind("WiFi AP, Debug, WHERE YOU FLY", 0) == 0,
+                      names(sys).rfind("WiFi AP, RC Stick control, Debug, WHERE YOU FLY", 0) == 0,
                   "SYSTEM > Debug where there are both: one row, the logs and the figures");
         }
         UiPreferences w = p;
@@ -219,7 +219,7 @@ int main() {
                   beep_on(m.beeps, kBeepReceiverBattery), "The model keeps ALERTS' choices: " + names(mrows));
         }
         // SYSTEM: the same rows on both, Timezone only where the country has more than one.
-        check(names(system_rows(-1, SystemCaps{})) == "WiFi AP, WHERE YOU FLY, Amateur Licence, Area, Country, "
+        check(names(system_rows(-1, SystemCaps{})) == "WiFi AP, RC Stick control, WHERE YOU FLY, Amateur Licence, Area, Country, "
                                                       "INFO, Build, Version, Decoder",
               "SYSTEM with no area chosen: no Timezone");
         const int toronto = zones::find("America/Toronto");

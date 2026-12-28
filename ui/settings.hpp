@@ -46,6 +46,8 @@ inline constexpr Setting<bool> rec_indicator{"rec_indicator", true};
 // DVR > Record on Arm: REC starts when the aircraft arms, and a recording
 // started that way stops 3 s after it disarms (ui/record_on_arm.hpp).
 inline constexpr Setting<bool> dvr_on_arm{"dvr_on_arm", false};
+// SYSTEM > RC Stick control: the radio's sticks work the menu while disarmed (ui/stick_keys.hpp).
+inline constexpr Setting<bool> stick_menu{"stick_menu", false};
 inline constexpr Setting<bool> fps_counter{"fps_counter", false};
 // ALERTS' sounds on, as ui/beeps.hpp's bits (1 craft battery, 2 key press,
 // 4 recording, 8 pairing tones, 16 receiver battery); 29, all but the clicks.

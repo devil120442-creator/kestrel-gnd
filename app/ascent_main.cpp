@@ -52,6 +52,7 @@
 #include "dvr/stream_recorder.hpp"
 #include "ui/bind_guard.hpp"
 #include "ui/record_on_arm.hpp"
+#include "ui/stick_keys.hpp"
 #include "dvr/thumbnails.hpp"
 #include "dvr/screenshot.hpp"
 #include "dvr/dvr_library.hpp"
@@ -572,6 +573,7 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
             web.start(settings.get(httpd::setting::web_port),dvr,nullptr,opt);
         }
         kestrel_ui::RecordOnArm record_on_arm;
+        kestrel_ui::StickKeys stick_keys;
         dvr::StreamPlayer player(o.recordings,{
             [&](bool playing){thumbnails.cancel();preview_sink->playback_floor=0;receiver.screen->hold_video(playing);source_decoder->playback(playing);},
             [&]{return source_decoder->playback_ready();},
@@ -1611,6 +1613,24 @@ display::SessionResult run_session(Options o, Settings& settings, display::ModeT
                         controller.key(key, event.repeat);
                         if (!event.repeat) beep(kestrel_ui::kBeepKeys);
                     }
+                }
+            }
+            {
+                // SYSTEM > RC Stick control (ui/stick_keys.hpp, the VRX Pro's too):
+                // the radio's sticks, through the flight controller.
+                using What = kestrel_ui::StickKeys::What;
+                const bool ui_open = model.menu_open || !model.prompt.empty() ||
+                                     model.scene == kestrel_ui::SceneMode::GalleryBrowse ||
+                                     model.scene == kestrel_ui::SceneMode::GalleryPlayback;
+                const auto act = stick_keys.update(flight_controller.sticks(), model.stick_menu, ui_open,
+                                                   kestrel_ui::monotonic_us() / 1000);
+                if (act.what == What::Press && (!act.repeat || model.key_repeat)) {
+                    if (!act.repeat) printf("sticks: key %s\n", kestrel_ui::key_name(act.key));
+                    controller.key(act.key, act.repeat);
+                    if (!act.repeat) beep(kestrel_ui::kBeepKeys);
+                } else if (act.what == What::ThrottleUp && model.menu_open) {
+                    model.feedback = kestrel_ui::kStickThrottleHint;   // in the row's help, until the next key
+                    ++model.menu_version;
                 }
             }
             // The bind overlay draws from these; it replaces the menu notices

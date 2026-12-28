@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 #include "system/flight_telemetry.hpp"
+#include "system/stick_sample.hpp"
 #include <vector>
 #include <mutex>
 #include "utils/math_utils.hpp"
@@ -152,6 +153,18 @@ class MspOsd {
         bool     msp_have_pack_v_  = false;  float msp_pack_v_   = 0.0f;
         bool     msp_have_amps_    = false;  float msp_amps_     = 0.0f;
         uint64_t msp_analog_us_    = 0;
+        // The radio's sticks (sticks()): MSP_RC's roll, pitch, yaw, throttle -
+        // Betaflight's order, whatever the radio's map; MSP_STATUS' word on its
+        // own menu; MSP_MODE_RANGES' on an arm
+        // switch, and with the AUX channels on STICK COMMANDS DISABLE.
+        int      rc_[4]            = {1500, 1500, 1500, 1500};
+        std::vector<uint16_t> aux_;                 // MSP_RC past the sticks
+        struct ModeRange { uint8_t aux, start, end; };
+        std::vector<ModeRange> commands_off_;       // STICK COMMANDS DISABLE's
+        uint64_t rc_us_            = 0;
+        bool     fc_menu_          = true;
+        bool     arm_switch_       = false;
+        uint64_t mode_ranges_us_   = 0;
 
         // Arm state fell back to watching the flight timer advance when
         // nothing else said; kept for links that carry no MSP_STATUS.
@@ -169,6 +182,7 @@ class MspOsd {
         void scrape_locked();
         void handle_status(const uint8_t* p, size_t n);
         void handle_analog(const uint8_t* p, size_t n);
+        void handle_sticks(uint16_t function, const uint8_t* p, size_t n);
 
     private:
         void clear_internal();
@@ -206,6 +220,8 @@ class MspOsd {
             frame_tap_ = std::move(tap);
         }
         BfTelem get_telem();
+        // The radio's sticks as of now, and whether they may work the menu.
+        StickSample sticks();
         // Tools only (tools/test/hud_shot): get_telem() gives t, stamped now,
         // whatever the flight controller said; nullptr back to its own.
         void test_set_telem(const BfTelem* t);

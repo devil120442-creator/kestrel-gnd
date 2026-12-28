@@ -230,6 +230,27 @@ int OSD::take_rec_on_arm(std::string& file) {
     return ask;
 }
 
+bool OSD::take_stick_key(kestrel_ui::Key& key, bool& repeat) {
+    const StickSample sticks = msp_osd.sticks();   // its own lock, not under ours
+    pthread_mutex_lock(&osd_mutex);
+    const bool enabled = prefs_.stick_menu;
+    // The panels prompt_now() shows, by their flags: it is the HUD thread's own.
+    const bool ui_open = menu_open || gallery_.active() || cal_run_ || cal_intro_ || !cal_result_.empty() ||
+                         screen_confirm_ || sync_confirm_ || usb_storage_.showing();
+    const auto act = stick_keys_.update(sticks, enabled, ui_open, get_time_us() / 1000);
+    if (act.what == kestrel_ui::StickKeys::What::ThrottleUp && menu_open) {
+        ui_.feedback = kestrel_ui::kStickThrottleHint;   // in the row's help, until the next key
+        ++ui_.menu_version;
+        render_requested = true;
+        hud_wake_.poke();
+    }
+    pthread_mutex_unlock(&osd_mutex);
+    if (act.what != kestrel_ui::StickKeys::What::Press) return false;
+    key = act.key;
+    repeat = act.repeat;
+    return true;
+}
+
 bool OSD::beep_on(int kind) {
     pthread_mutex_lock(&osd_mutex);
     const int beeps = prefs_.beeps;
